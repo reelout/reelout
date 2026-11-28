@@ -6,6 +6,7 @@ import '../../../test/mock/env'
 import type { ReleasePlan } from '@reelout/core'
 import { publishPackage } from '@reelout/npm'
 import { createConsola } from 'consola/core'
+import { Writable } from 'node:stream'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
 
@@ -51,47 +52,243 @@ afterEach(() => {
   outputStreams.length = 0
 })
 
+function createRecordingStream(): { stream: Writable; chunks: string[] } {
+  const chunks: string[] = []
+
+  const stream = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk))
+      callback()
+    },
+  })
+
+  return { stream, chunks }
+}
+
+function writeThrough(
+  stream: NodeJS.WritableStream | undefined,
+  chunk: string
+): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+
+  stream?.write(chunk, (error) => {
+    if (error) {
+      reject(error)
+    } else {
+      resolve()
+    }
+  })
+
+  return promise
+}
+
 test('streams publish output when attached to an interactive terminal', async () => {
   resolvePackageManager.mockResolvedValue('npm')
+
+  const stdoutChunks: string[] = []
+  const stderrChunks: string[] = []
+
+  context.stdout = new Writable({
+    write(chunk, _encoding, callback) {
+      stdoutChunks.push(String(chunk))
+      callback()
+    },
+  })
+
+  context.stderr = new Writable({
+    write(chunk, _encoding, callback) {
+      stderrChunks.push(String(chunk))
+      callback()
+    },
+  })
+
   Object.assign(context.stdout, { isTTY: true })
 
   await publishPackage(context, plan)
 
-  expect(outputStreams).toStrictEqual([
-    { stdout: context.stdout, stderr: context.stderr },
-  ])
+  const streams = outputStreams.at(-1)
+
+  expect(streams?.stdout).toBeInstanceOf(Writable)
+  expect(streams?.stdout).not.toBe(context.stdout)
+  expect(streams?.stderr).toBeInstanceOf(Writable)
+  expect(streams?.stderr).not.toBe(context.stderr)
+
+  streams?.stdout?.write('publish output')
+  streams?.stderr?.write('publish diagnostics')
+
+  await new Promise((resolve) => setImmediate(resolve))
+
+  expect(stdoutChunks).toEqual(['publish output'])
+  expect(stderrChunks).toEqual(['publish diagnostics'])
 })
 
 test('judges the environment from stdout alone', async () => {
   resolvePackageManager.mockResolvedValue('npm')
+
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
   Object.assign(context.stderr, { isTTY: true })
 
   await publishPackage(context, plan)
 
-  expect(outputStreams).toStrictEqual([
-    { stdout: undefined, stderr: undefined },
-  ])
+  const streams = outputStreams.at(-1)
+
+  expect(streams?.stdout).toBeInstanceOf(Writable)
+  expect(streams?.stderr).toBeInstanceOf(Writable)
+
+  await writeThrough(streams?.stdout, 'publish output')
+  await writeThrough(streams?.stderr, 'publish diagnostics')
+
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual([])
 })
 
 test('suppresses publish output when no terminal is attached', async () => {
   resolvePackageManager.mockResolvedValue('npm')
 
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
   await publishPackage(context, plan)
 
-  expect(outputStreams).toStrictEqual([
-    { stdout: undefined, stderr: undefined },
-  ])
+  const streams = outputStreams.at(-1)
+
+  expect(streams?.stdout).toBeInstanceOf(Writable)
+  expect(streams?.stderr).toBeInstanceOf(Writable)
+
+  await writeThrough(streams?.stdout, 'publish output')
+  await writeThrough(streams?.stderr, 'publish diagnostics')
+
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual([])
 })
 
-test('streams publish output when no terminal is attached but CI records the log', async () => {
+test('keeps publish output out of CI logs when debug is disabled', async () => {
   resolvePackageManager.mockResolvedValue('npm')
   context.env = { ...context.env, CI: 'true' }
 
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
   await publishPackage(context, plan)
 
-  expect(outputStreams).toStrictEqual([
-    { stdout: context.stdout, stderr: context.stderr },
-  ])
+  const streams = outputStreams.at(-1)
+
+  expect(streams?.stdout).toBeInstanceOf(Writable)
+  expect(streams?.stderr).toBeInstanceOf(Writable)
+
+  await writeThrough(streams?.stdout, 'publish output')
+  await writeThrough(streams?.stderr, 'publish diagnostics')
+
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual([])
+})
+
+test('streams publish output into the CI job log when debug is enabled', async () => {
+  resolvePackageManager.mockResolvedValue('npm')
+  context.env = { ...context.env, CI: 'true' }
+  context.debug = true
+
+  const chunks: string[] = []
+
+  context.stdout = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk))
+      callback()
+    },
+  })
+
+  await publishPackage(context, plan)
+
+  const streams = outputStreams.at(-1)
+
+  expect(streams?.stdout).toBeInstanceOf(Writable)
+  expect(streams?.stdout).not.toBe(context.stdout)
+
+  streams?.stdout?.write('publish output')
+
+  await new Promise((resolve) => setImmediate(resolve))
+
+  expect(chunks).toEqual(['publish output'])
+})
+
+test('attaches streamed publish output to the failure error', async () => {
+  resolvePackageManager.mockResolvedValue('npm')
+
+  const chunks: string[] = []
+
+  context.stdout = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk))
+      callback()
+    },
+  })
+
+  context.stderr = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk))
+      callback()
+    },
+  })
+
+  Object.assign(context.stdout, { isTTY: true })
+
+  execCommand.mockImplementation(async () => {
+    outputStreams.at(-1)?.stderr?.write('npm ERR! code EPUBLISHCONFLICT')
+
+    await new Promise((resolve) => setImmediate(resolve))
+
+    throw new Error("Command 'npm publish' failed (exit code 1)")
+  })
+
+  await expect(publishPackage(context, plan)).rejects.toThrow(
+    "Command 'npm publish' failed (exit code 1)\nnpm ERR! code EPUBLISHCONFLICT"
+  )
+
+  expect(chunks).toEqual(['npm ERR! code EPUBLISHCONFLICT'])
+})
+
+test('attaches captured publish output to the failure error in quiet runs', async () => {
+  resolvePackageManager.mockResolvedValue('npm')
+
+  const stdout = createRecordingStream()
+
+  context.stdout = stdout.stream
+
+  execCommand.mockImplementation(async () => {
+    await writeThrough(
+      outputStreams.at(-1)?.stderr,
+      'npm ERR! code EPUBLISHCONFLICT'
+    )
+
+    throw new Error("Command 'npm publish' failed (exit code 1)")
+  })
+
+  await expect(publishPackage(context, plan)).rejects.toThrow(
+    "Command 'npm publish' failed (exit code 1)\nnpm ERR! code EPUBLISHCONFLICT"
+  )
+
+  expect(stdout.chunks).toEqual([])
+})
+
+test('resolves with the captured publish output', async () => {
+  resolvePackageManager.mockResolvedValue('npm')
+
+  execCommand.mockImplementation(async () => {
+    await writeThrough(outputStreams.at(-1)?.stdout, '+ foo@1.1.0\n')
+  })
+
+  await expect(publishPackage(context, plan)).resolves.toBe('+ foo@1.1.0')
 })
 
 test('propagates publish failures instead of swallowing them', async () => {
@@ -102,37 +299,45 @@ test('propagates publish failures instead of swallowing them', async () => {
 })
 
 test('skips publishing when package is marked as private', async () => {
-  await publishPackage(context, {
-    ...plan,
-    package: { ...plan.package, private: true },
-  })
+  await expect(
+    publishPackage(context, {
+      ...plan,
+      package: { ...plan.package, private: true },
+    })
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('skips publishing when package name is missing', async () => {
-  await publishPackage(context, {
-    ...plan,
-    package: { ...plan.package, name: undefined },
-  })
+  await expect(
+    publishPackage(context, {
+      ...plan,
+      package: { ...plan.package, name: undefined },
+    })
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('skips publishing when release plan is null', async () => {
-  await publishPackage(context, {
-    ...plan,
-    release: null,
-  })
+  await expect(
+    publishPackage(context, {
+      ...plan,
+      release: null,
+    })
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('skips publishing when release version is null', async () => {
-  await publishPackage(context, {
-    ...plan,
-    release: { version: null },
-  } as ReleasePlan)
+  await expect(
+    publishPackage(context, {
+      ...plan,
+      release: { version: null },
+    } as ReleasePlan)
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
@@ -355,7 +560,9 @@ test('logs a debug diagnostic when a yarn 1 dry-run publish is skipped', async (
 
   context.logger = createConsola({ mockFn: () => debugLogger })
 
-  await publishPackage(context, plan, { dryRun: true })
+  await expect(
+    publishPackage(context, plan, { dryRun: true })
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 
@@ -384,6 +591,7 @@ test('publishes package successfully using yarn version 1 with supported options
         {
           "cwd": "/repo",
           "env": {
+            "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
             "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
           },
@@ -399,6 +607,7 @@ test('publishes package successfully using yarn version 1 with supported options
         {
           "cwd": "/repo",
           "env": {
+            "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
             "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
           },
@@ -414,6 +623,7 @@ test('publishes package successfully using yarn version 1 with supported options
         {
           "cwd": "/repo",
           "env": {
+            "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
             "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
           },
@@ -427,6 +637,7 @@ test('publishes package successfully using yarn version 1 with supported options
         {
           "cwd": "/repo",
           "env": {
+            "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
             "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
           },
