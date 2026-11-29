@@ -6,6 +6,7 @@ import {
   type CompleteReleasePlan,
   type SparseIndexClient,
 } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, logger } from '../../../test/mock/context'
 
@@ -63,7 +64,7 @@ test('allows versions that are already published without a warning', async () =>
   expect(warnCalls()).toEqual([])
 })
 
-test('warns for existing crates whose target version is missing', async () => {
+test('does not warn for existing crates whose target version is missing', async () => {
   getRecords.mockResolvedValue({
     status: 'found',
     records: [{ vers: '0.1.0', cksum: 'checksum-old', yanked: false }],
@@ -71,16 +72,20 @@ test('warns for existing crates whose target version is missing', async () => {
 
   await verify([plan])
 
-  expect(
-    warnCalls().some((message) =>
-      message.includes(
-        'Publish access could not be verified for "a@1.2.3": publishing will proceed and fail if access is missing.'
-      )
-    )
-  ).toBe(true)
+  expect(warnCalls()).toEqual([])
+
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  await verify([plan])
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    `Publish access is not checked for "a@1.2.3": the sparse index cannot report a registry token's publish permission for a new version of an existing crate, so crates.io will enforce it when the crate is published.`
+  )
 })
 
-test('warns for each crate whose access cannot be verified', async () => {
+test('does not warn for crates whose access is not checked', async () => {
   getRecords.mockImplementation(async (name: string) =>
     name === 'a'
       ? { status: 'absent' }
@@ -92,20 +97,7 @@ test('warns for each crate whose access cannot be verified', async () => {
 
   await verify([plan, createPlan('b', '2.0.0')])
 
-  expect(
-    warnCalls().some((message) =>
-      message.includes(
-        'Publish access could not be verified for "b@2.0.0": publishing will proceed and fail if access is missing.'
-      )
-    )
-  ).toBe(true)
-  expect(
-    warnCalls().some((message) =>
-      message.includes(
-        'Publish access could not be verified for "a@1.2.3": publishing will proceed and fail if access is missing.'
-      )
-    )
-  ).toBe(false)
+  expect(warnCalls()).toEqual([])
 })
 
 test('warns when the sparse index cannot be read', async () => {

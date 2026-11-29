@@ -3,7 +3,9 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { colors } from 'consola/utils'
+import semver from 'semver'
 import { getAuthTokenKey } from './getAuthTokenKey'
+import { getPackageManagerFullVersion } from './getPackageManagerFullVersion'
 import { hasAuth, hasConfiguredAuth } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadYarnConfig } from './loadYarnConfig'
@@ -34,6 +36,24 @@ const credentialFallbackPackages = new WeakMap<
  * instead of once per package without leaking state into other releases.
  */
 const warnedTokenRegistries = new WeakMap<ReleaseContext, Set<string>>()
+
+/**
+ * The first pnpm release whose configuration schema validation rejects
+ * URL-scoped environment credential keys.
+ */
+const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
+
+/**
+ * The first pnpm release that reads URL-scoped environment credential
+ * keys again.
+ */
+const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
+
+/**
+ * Resolved pnpm versions, keyed by release context, so the `pnpm -v`
+ * version query runs once per release instead of once per package.
+ */
+const pnpmVersions = new WeakMap<ReleaseContext, string | null>()
 
 /**
  * Record the packages whose OIDC trusted publishing fell back to
@@ -89,8 +109,9 @@ export function isCredentialFallback(
  * without its own credentials, so other registries are skipped with a
  * warning — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
  * and `npm_config_<authTokenKey>` for npm CLI commands, pnpm receives
- * `pnpm_config_<authTokenKey>`, and npm receives
- * `npm_config_<authTokenKey>`. Packages whose trusted publishing
+ * both `npm_config_<authTokenKey>` and `pnpm_config_<authTokenKey>`,
+ * because pnpm releases read the two prefixes differently, and npm
+ * receives `npm_config_<authTokenKey>`. Packages whose trusted publishing
  * `verifyTrustedPublishing` marked as credential fallbacks skip the
  * authentication check that OIDC environment tokens satisfy and inject
  * the `NPM_TOKEN` — ambient registry credentials still take precedence —
@@ -102,6 +123,9 @@ export function isCredentialFallback(
  * @param pkg Target package metadata object
  * @param packageManager Information about the active package manager
  * @returns Disposable environment object or undefined when skipping auth
+ * @throws If the active pnpm release falls into the 11.0.0 through 11.5.x
+ * schema-validation dead zone, where no URL-scoped environment credential
+ * key reaches the registry
  */
 export async function prepareAuth(
   context: ReleaseContext,
@@ -149,7 +173,21 @@ export async function prepareAuth(
   }
 
   if (packageManager.isPnpm) {
+    const version =
+      packageManager.version ?? (await resolvePnpmVersion(context))
+
+    if (
+      version !== undefined &&
+      semver.gte(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
+      semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
+    ) {
+      throw new Error(
+        `NPM_TOKEN cannot be injected for pnpm ${version}: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.`
+      )
+    }
+
     return hideSymbols<Env>({
+      [`npm_config_${getAuthTokenKey(registry)}`]: token,
       [`pnpm_config_${getAuthTokenKey(registry)}`]: token,
       async [Symbol.asyncDispose]() {},
     })
@@ -159,6 +197,38 @@ export async function prepareAuth(
     [`npm_config_${getAuthTokenKey(registry)}`]: token,
     async [Symbol.asyncDispose]() {},
   })
+}
+
+/**
+ * Resolve the full semantic version of the active pnpm release.
+ *
+ * Queries `pnpm -v` once per release context and caches the result for the
+ * release's remaining version-gated steps, so the version query does not
+ * repeat for every package. A query that fails or prints an unparseable
+ * version resolves to undefined, leaving callers to apply their
+ * conservative fallbacks.
+ *
+ * @param context Release context containing environment and working directory
+ * @returns The full semantic pnpm version, or undefined when it cannot be
+ * resolved
+ */
+export async function resolvePnpmVersion(
+  context: ReleaseContext
+): Promise<string | undefined> {
+  const cached = pnpmVersions.get(context)
+
+  if (cached !== undefined) {
+    return cached ?? undefined
+  }
+
+  const version = await getPackageManagerFullVersion(context.cwd, 'pnpm', {
+    env: context.env,
+    signal: context.signal,
+  })
+
+  pnpmVersions.set(context, version ?? null)
+
+  return version
 }
 
 /**

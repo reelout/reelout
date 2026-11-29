@@ -16,7 +16,13 @@ import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext, logger } from '../../../test/mock/context'
 
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@npmcli/config'), async (importActual) => importActual())
+
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
+}))
 
 const pkg1 = { location: '.' } as Package
 
@@ -81,19 +87,130 @@ test('returns npm configuration environment variables when package manager is np
   })
 })
 
-test('returns pnpm configuration environment variables when package manager is pnpm', async () => {
+test('returns npm and pnpm configuration environment variables when package manager is pnpm', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
+    const localContext = createMockContext()
 
-    context.env = { NPM_TOKEN: 'mock-npm-token' }
+    localContext.cwd = cwd
 
-    await using env = await prepareAuth(context, pkg1, { isPnpm: true })
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await using env = await prepareAuth(localContext, pkg1, { isPnpm: true })
 
     expect(env).toMatchInlineSnapshot(`
       {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
         "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
       }
     `)
+
+    expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, 'pnpm', {
+      env: localContext.env,
+      signal: undefined,
+    })
+  })
+})
+
+test('reads the pnpm version from the package manager information without spawning pnpm', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockClear()
+
+    await using env = await prepareAuth(localContext, pkg1, {
+      isPnpm: true,
+      version: '10.12.1',
+    })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+        "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+      }
+    `)
+
+    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+  })
+})
+
+test('injects both credential key prefixes for pnpm releases past the dead zone', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0')
+
+    await using env = await prepareAuth(localContext, pkg1, { isPnpm: true })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+        "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+      }
+    `)
+  })
+})
+
+test('resolves the pnpm version once per release context', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockClear()
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
+
+    await prepareAuth(localContext, pkg1, { isPnpm: true })
+
+    await prepareAuth(localContext, pkg1, { isPnpm: true })
+
+    expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('rejects when the active pnpm release falls into the credential dead zone', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(
+      prepareAuth(localContext, pkg1, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
+test('rejects when the active pnpm release is the first dead zone release', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(
+      prepareAuth(localContext, pkg1, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.0.0: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
   })
 })
 

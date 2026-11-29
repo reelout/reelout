@@ -3,8 +3,12 @@
 
 import { formatError } from '@reelout/core'
 import { USER_AGENT } from './cratesIoApi'
+import { requestSignal } from './requestSignal'
 
 const SPARSE_INDEX_URL = 'https://index.crates.io'
+
+/** Timeout for sparse index requests, in milliseconds. */
+const REQUEST_TIMEOUT_MS = 30_000
 
 /** One published version record of a crate in the sparse index. */
 export interface CrateIndexRecord {
@@ -41,11 +45,13 @@ export interface SparseIndexClientOptions {
 /**
  * Create a per-run client for the crates.io sparse index.
  *
- * Reads crate version records over the sparse index protocol, caching each
- * crate's result so the publish-access check and the published-version
- * probe share a single request. `reload` bypasses the cache for recovery
- * after a publish-over conflict, when the index may have changed since the
- * first read. Failed reads are not cached, so a retry starts clean.
+ * Reads crate version records over the sparse index protocol, caching
+ * each crate's result so the publish-access check and the
+ * published-version probe share a single request. `reload` bypasses
+ * the cache for recovery after a publish-over conflict, when the index
+ * may have changed since the first read. Each request aborts after
+ * the sparse index request timeout or when the release aborts.
+ * Failed reads are not cached, so a retry starts clean.
  *
  * @param options Client options carrying the release abort signal
  * @returns A sparse index client
@@ -56,13 +62,19 @@ export function createSparseIndexClient(
   const cache = new Map<string, SparseIndexResult>()
 
   const fetchRecords = async (name: string): Promise<SparseIndexResult> => {
-    const response = await fetch(
-      `${SPARSE_INDEX_URL}/${sparseIndexPath(name)}`,
-      {
+    let response: Response
+
+    try {
+      response = await fetch(`${SPARSE_INDEX_URL}/${sparseIndexPath(name)}`, {
         headers: { 'User-Agent': USER_AGENT },
-        ...(options.signal ? { signal: options.signal } : {}),
-      }
-    )
+        signal: requestSignal(options.signal, REQUEST_TIMEOUT_MS),
+      })
+    } catch (error) {
+      throw new Error(
+        `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
+        { cause: error }
+      )
+    }
 
     if (response.status === 404) {
       return { status: 'absent' }

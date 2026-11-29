@@ -22,7 +22,15 @@ const resolveCargoToken = vi.hoisted(() => vi.fn())
 
 const hasTrustedPublishingAuth = vi.hoisted(() => vi.fn())
 
-const verifyTrustedPublishing = vi.hoisted(() => vi.fn())
+const hasPreIssuedIdentityToken = vi.hoisted(() => vi.fn())
+
+const createTrustedPublishingSession = vi.hoisted(() => vi.fn())
+
+const sessionToken = vi.hoisted(() => vi.fn())
+
+const assertExistingCrates = vi.hoisted(() => vi.fn())
+
+const assertCratesIoDefaultRegistry = vi.hoisted(() => vi.fn())
 
 const refreshCargoLock = vi.hoisted(() => vi.fn())
 
@@ -42,6 +50,14 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
 
 vi.mock(import('@reelout/cargo/loadCargoPackages'), () => ({
   loadCargoPackages,
+}))
+
+vi.mock(import('@reelout/cargo/assertCratesIoDefaultRegistry'), () => ({
+  assertCratesIoDefaultRegistry,
+}))
+
+vi.mock(import('@reelout/cargo/assertExistingCrates'), () => ({
+  assertExistingCrates,
 }))
 
 vi.mock(import('@reelout/cargo/refreshCargoLock'), () => ({
@@ -74,7 +90,8 @@ vi.mock(import('@reelout/cargo/resolveCargoToken'), () => ({
 
 vi.mock(import('@reelout/cargo/verifyTrustedPublishing'), () => ({
   hasTrustedPublishingAuth,
-  verifyTrustedPublishing,
+  hasPreIssuedIdentityToken,
+  createTrustedPublishingSession,
 }))
 
 interface CreatePlanOptions {
@@ -136,7 +153,11 @@ beforeEach(() => {
   loadCargoPackages.mockResolvedValue([])
   resolveCargoToken.mockResolvedValue('mock-registry-token')
   hasTrustedPublishingAuth.mockReturnValue(false)
-  verifyTrustedPublishing.mockResolvedValue('mock-publish-token')
+  hasPreIssuedIdentityToken.mockReturnValue(false)
+  createTrustedPublishingSession.mockReturnValue({ token: sessionToken })
+  sessionToken.mockResolvedValue('mock-publish-token')
+  assertExistingCrates.mockResolvedValue(undefined)
+  assertCratesIoDefaultRegistry.mockResolvedValue(undefined)
   probePublishedCrate.mockResolvedValue({ status: 'absent' })
   isIdentical.mockResolvedValue(true)
 })
@@ -283,10 +304,11 @@ test('warns and skips publishing when the registry token is missing', async () =
   expect(
     warnCalls().some((message) =>
       message.includes(
-        'Crates will not be published: a crates.io registry token is required.'
+        'Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
       )
     )
   ).toBe(true)
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
   expect(verifyPublishAccess).not.toHaveBeenCalled()
   expect(publishCrate).not.toHaveBeenCalled()
   expect(context.outcome?.status).toBe('success')
@@ -300,7 +322,7 @@ test('rejects in strict mode when the registry token is missing', async () => {
   context.strict = true
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'The CARGO_REGISTRY_TOKEN environment variable is required in strict mode.'
+    'A crates.io registry token is required in strict mode: set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
   )
 })
 
@@ -325,9 +347,20 @@ test('publishes through trusted publishing when no registry token exists', async
     )
   ).toBe(false)
 
+  expect(assertCratesIoDefaultRegistry).toHaveBeenCalledTimes(1)
+
   expect(verifyPublishAccess).not.toHaveBeenCalled()
-  expect(verifyTrustedPublishing).toHaveBeenCalledTimes(1)
-  expect(verifyTrustedPublishing.mock.calls[0]).toEqual([context])
+
+  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
+
+  expect(assertExistingCrates.mock.calls[0]?.[0]).toEqual([plan])
+
+  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
+
+  expect(createTrustedPublishingSession.mock.calls[0]).toEqual([context])
+
+  expect(sessionToken).toHaveBeenCalledTimes(2)
+
   expect(publishCrate).toHaveBeenCalledTimes(1)
   expect(publishCrate.mock.calls[0]).toEqual([
     context,
@@ -352,7 +385,8 @@ test('prefers the registry token over trusted publishing', async () => {
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(verifyPublishAccess).toHaveBeenCalledTimes(1)
-  expect(verifyTrustedPublishing).not.toHaveBeenCalled()
+  expect(assertExistingCrates).not.toHaveBeenCalled()
+  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
   expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
     registryToken: undefined,
   })
@@ -365,7 +399,7 @@ test('fails the release when the trusted-publishing exchange is rejected', async
 
   hasTrustedPublishingAuth.mockReturnValue(true)
 
-  verifyTrustedPublishing.mockRejectedValueOnce(
+  sessionToken.mockRejectedValueOnce(
     new Error('Trusted publishing could not be verified: HTTP 404.')
   )
 
@@ -390,12 +424,13 @@ test('skips the trusted-publishing exchange when no plan is publishable', async 
 
   await executeReleaseWorkflow(context, [plugin()])
 
-  expect(verifyTrustedPublishing).not.toHaveBeenCalled()
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
+  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
   expect(verifyPublishAccess).not.toHaveBeenCalled()
   expect(context.outcome?.status).toBe('success')
 })
 
-test('skips the trusted-publishing token exchange during dry-run', async () => {
+test('discards the exchanged trusted-publishing token in dry runs', async () => {
   mountManifest()
 
   resolveCargoToken.mockResolvedValue(undefined)
@@ -410,13 +445,83 @@ test('skips the trusted-publishing token exchange during dry-run', async () => {
 
   await executeReleaseWorkflow(context, [plugin()])
 
-  expect(verifyTrustedPublishing).not.toHaveBeenCalled()
+  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
+
+  expect(sessionToken).toHaveBeenCalledTimes(1)
+
   expect(publishCrate).toHaveBeenCalledTimes(1)
   expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
     dryRun: true,
     registryToken: undefined,
   })
   expect(context.outcome?.status).toBe('success')
+})
+
+test('warns in dry runs when the exchange consumes a pre-issued identity token', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue(undefined)
+
+  hasTrustedPublishingAuth.mockReturnValue(true)
+
+  hasPreIssuedIdentityToken.mockReturnValue(true)
+
+  context.dryRun = true
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().some((message) =>
+      message.includes(
+        '[DRY RUN] The pre-issued identity token was consumed by the verification exchange: crates.io accepts each identity token once, so the real release needs a fresh identity token or a CARGO_REGISTRY_TOKEN.'
+      )
+    )
+  ).toBe(true)
+})
+
+test('fails the release when a planned crate is missing from the sparse index', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue(undefined)
+
+  hasTrustedPublishingAuth.mockReturnValue(true)
+
+  assertExistingCrates.mockRejectedValueOnce(
+    new Error(
+      'Trusted publishing cannot create the new crate "a": crates.io rejects trusted-publishing tokens for new crates ("Trusted Publishing tokens do not support creating new crates"). Publish this crate manually with a registry token first, then retry the release.'
+    )
+  )
+
+  context.plans = [createCompletePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing cannot create the new crate "a"'
+  )
+
+  expect(sessionToken).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
+})
+
+test('fails the release when the default registry is not crates.io', async () => {
+  mountManifest()
+
+  assertCratesIoDefaultRegistry.mockRejectedValueOnce(
+    new Error(
+      'The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from the cargo configuration, then retry the release.'
+    )
+  )
+
+  context.plans = [createCompletePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'The cargo default registry is set to "my-registry" instead of crates.io'
+  )
+
+  expect(verifyPublishAccess).not.toHaveBeenCalled()
+  expect(sessionToken).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
 })
 
 test('warns and skips publishing when the cargo command is not available', async () => {
@@ -551,6 +656,7 @@ test('verifies access, probes, and publishes each plan', async () => {
 
   await executeReleaseWorkflow(context, [plugin()])
 
+  expect(assertCratesIoDefaultRegistry).toHaveBeenCalledTimes(1)
   expect(verifyPublishAccess).toHaveBeenCalledTimes(1)
   expect(verifyPublishAccess.mock.calls[0]?.[0]).toBe(context)
   expect(verifyPublishAccess.mock.calls[0]?.[1]).toEqual([plan])
@@ -654,6 +760,7 @@ test('recovers when an identical version was published concurrently', async () =
   probePublishedCrate.mockResolvedValue({
     status: 'published',
     cksum: 'checksum-published',
+    yanked: false,
   })
 
   await executeReleaseWorkflow(context, [plugin()])
@@ -681,6 +788,7 @@ test('rethrows the original publish error when the concurrently published versio
   probePublishedCrate.mockResolvedValue({
     status: 'published',
     cksum: 'checksum-published',
+    yanked: false,
   })
 
   isIdentical.mockResolvedValue(false)
@@ -717,6 +825,7 @@ test('publishes private crates without registry checks', async () => {
 
   await executeReleaseWorkflow(context, [plugin()])
 
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
   expect(verifyPublishAccess).not.toHaveBeenCalled()
   expect(probeCrateReleasePlan).not.toHaveBeenCalled()
   expect(publishCrate).toHaveBeenCalledTimes(1)

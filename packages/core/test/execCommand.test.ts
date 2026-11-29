@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Fai
+
+import { execCommand } from '@reelout/core'
+import { Writable } from 'node:stream'
+import { expect, test } from 'vitest'
+
+const SECRET = 'npm_SecretToken1234567890abcdef'
+
+const EXEC_OPTIONS = { cwd: process.cwd() }
+
+test('masks secret environment values in the resolved output', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.NPM_TOKEN ?? "")'],
+    { ...EXEC_OPTIONS, env: { NPM_TOKEN: SECRET } }
+  )
+
+  expect(output).toBe('[REDACTED]')
+})
+
+test('masks secret environment values in the failure diagnostics', async () => {
+  const error: unknown = await execCommand(
+    process.execPath,
+    ['-e', 'console.error(process.env.NPM_TOKEN); process.exitCode = 1'],
+    { ...EXEC_OPTIONS, env: { NPM_TOKEN: SECRET } }
+  ).catch((caught: unknown) => caught)
+
+  expect(error).toBeInstanceOf(Error)
+
+  const message = (error as Error).message
+
+  expect(message).toContain('[REDACTED]')
+  expect(message).not.toContain(SECRET)
+
+  const cause = (error as Error).cause as { diagnostics?: string } | undefined
+
+  expect(cause?.diagnostics).toBe('[REDACTED]')
+})
+
+test('masks secrets streamed through a sink, split across chunks', async () => {
+  const chunks: string[] = []
+
+  const sink = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(chunk.toString())
+      callback()
+    },
+  })
+
+  await execCommand(
+    process.execPath,
+    [
+      '-e',
+      'const token = process.env.NPM_TOKEN ?? ""; process.stdout.write(token.slice(0, 10)); process.stdout.write(token.slice(10))',
+    ],
+    { ...EXEC_OPTIONS, env: { NPM_TOKEN: SECRET }, stdout: sink }
+  )
+
+  const streamed = chunks.join('')
+
+  expect(streamed).toBe('[REDACTED]')
+})
+
+test('keeps values of non-credential environment entries', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.BUILD_LABEL ?? "")'],
+    { ...EXEC_OPTIONS, env: { BUILD_LABEL: 'release-2026.11.30' } }
+  )
+
+  expect(output).toBe('release-2026.11.30')
+})
+
+test('keeps values of known non-secret credential-like entries', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.SSH_AUTH_SOCK ?? "")'],
+    {
+      ...EXEC_OPTIONS,
+      env: { SSH_AUTH_SOCK: '/tmp/ssh-agent.socket.12345' },
+    }
+  )
+
+  expect(output).toBe('/tmp/ssh-agent.socket.12345')
+})
+
+test('keeps request addresses of credential-like entries', async () => {
+  const output = await execCommand(
+    process.execPath,
+    [
+      '-e',
+      'process.stdout.write(process.env.ACTIONS_ID_TOKEN_REQUEST_URL ?? "")',
+    ],
+    {
+      ...EXEC_OPTIONS,
+      env: { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions.example/token' },
+    }
+  )
+
+  expect(output).toBe('https://actions.example/token')
+})
+
+test('keeps credential values shorter than the masking threshold', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.NPM_TOKEN ?? "")'],
+    { ...EXEC_OPTIONS, env: { NPM_TOKEN: 'short' } }
+  )
+
+  expect(output).toBe('short')
+})

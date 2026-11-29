@@ -14,8 +14,9 @@ import type { SparseIndexClient } from './sparseIndex'
  * published crate version.
  *
  * Re-reads the sparse index without the cache and compares the published
- * crate's checksum with a local pack: an identical version completes the
- * plan, while any other outcome rethrows the original publish error.
+ * crate's checksum with a local pack: an identical, un-yanked version
+ * completes the plan, while any other outcome rethrows the original
+ * publish error.
  *
  * @param context Release context containing environment, plans, and logger
  * @param plan The publishable plan whose publish hit the conflict
@@ -23,8 +24,8 @@ import type { SparseIndexClient } from './sparseIndex'
  * @param originalError The publish error reporting the conflict
  * @returns A promise that resolves when the concurrent publication is
  * verified
- * @throws The original publish error when the concurrent publication
- * cannot be verified as identical content
+ * @throws The original publish error when the concurrent publication is
+ * absent, yanked, or cannot be verified as identical content
  */
 export async function recoverFromCratePublishOverRejection(
   context: ReleaseContext,
@@ -47,6 +48,14 @@ export async function recoverFromCratePublishOverRejection(
   })
 
   if (probe === null || probe.status === 'absent') {
+    throw originalError
+  }
+
+  if (probe.yanked) {
+    context.logger.debug(
+      `Version "${target}" was yanked after being published concurrently, so the publish conflict cannot be treated as resolved.`
+    )
+
     throw originalError
   }
 

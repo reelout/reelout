@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import { resolveCargoToken } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
@@ -15,12 +16,13 @@ vi.mock('node:os', async (importActual) => ({
   homedir: () => osHome.dir,
 }))
 
-const writeCredentials = async (home: string, credentials: string) => {
+const writeCargoFile = async (home: string, name: string, content: string) => {
   await mkdir(path.join(home, '.cargo'), { recursive: true })
-  await writeFile(
-    path.join(home, '.cargo', 'credentials.toml'),
-    `${credentials}\n`
-  )
+  await writeFile(path.join(home, '.cargo', name), `${content}\n`)
+}
+
+const writeCredentials = async (home: string, credentials: string) => {
+  await writeCargoFile(home, 'credentials.toml', credentials)
 }
 
 beforeEach(() => {
@@ -114,5 +116,86 @@ test('returns undefined for non-string tokens', async () => {
     await writeCredentials(home, '[registry]\ntoken = 123')
 
     await expect(resolveCargoToken(context)).resolves.toBe(undefined)
+  })
+})
+
+test('reads the legacy credentials file without an extension', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'credentials', '[registry]\ntoken = "legacy"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy')
+  })
+})
+
+test('prefers the legacy credentials file over credentials.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'credentials', '[registry]\ntoken = "legacy"')
+    await writeCredentials(home, '[registry]\ntoken = "toml"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy')
+  })
+})
+
+test('skips an unparseable legacy credentials file', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
+
+    context.env = { HOME: home }
+
+    context.logger = createConsola({ mockFn: () => debugLogger })
+
+    await writeCargoFile(home, 'credentials', 'not = [valid')
+    await writeCredentials(home, '[registry]\ntoken = "toml"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('toml')
+
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be parsed')
+    )
+  })
+})
+
+test('reads the token from config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "config"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('config')
+  })
+})
+
+test('prefers credentials.toml over config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, '[registry]\ntoken = "toml"')
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "config"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('toml')
+  })
+})
+
+test('treats an empty CARGO_HOME as unset', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_HOME: '', HOME: home }
+
+    await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('credentials-token')
+  })
+})
+
+test('treats a whitespace-only CARGO_HOME as unset', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_HOME: '   ', HOME: home }
+
+    await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('credentials-token')
   })
 })

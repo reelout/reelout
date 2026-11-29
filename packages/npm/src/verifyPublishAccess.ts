@@ -310,7 +310,11 @@ async function fetchPackument(
     if (packageManager.isYarnBerry) {
       stdout = await execCommand('yarn', ['npm', 'info', name, '--json'], {
         cwd: packageDir,
-        env: { ...context.env, ...env },
+        env: {
+          ...context.env,
+          ...env,
+          YARN_NPM_REGISTRY_SERVER: registry,
+        },
         signal: context.signal,
       })
     } else {

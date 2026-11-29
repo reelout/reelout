@@ -42,7 +42,10 @@ test('reads and parses crate records', async () => {
 
   expect(fetchMock.mock.calls[0]).toEqual([
     `${INDEX_URL}/1/a`,
-    { headers: { 'User-Agent': USER_AGENT } },
+    {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: expect.any(AbortSignal),
+    },
   ])
 })
 
@@ -69,6 +72,7 @@ test('maps crate names to their sparse index paths', async () => {
 
     expect(fetchMock).toHaveBeenLastCalledWith(`${INDEX_URL}/${indexPath}`, {
       headers: { 'User-Agent': USER_AGENT },
+      signal: expect.any(AbortSignal),
     })
   }
 })
@@ -146,17 +150,43 @@ test('rejects records that are not JSON objects', async () => {
   )
 })
 
-test('forwards the abort signal to the index fetch', async () => {
+test('wraps index fetch failures with the crate name', async () => {
+  const failure = new Error('mock network failure')
+
+  fetchMock.mockRejectedValueOnce(failure)
+
+  const client = createSparseIndexClient()
+
+  const error: unknown = await client.getRecords('a').catch((err) => err)
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: The sparse index could not be read for crate "a": mock network failure]`
+  )
+
+  expect((error as Error).cause).toBe(failure)
+})
+
+test('aborts the index fetch when the release aborts', async () => {
   const controller = new AbortController()
 
   fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
 
   const client = createSparseIndexClient({ signal: controller.signal })
 
-  await client.getRecords('a')
+  const pending = client.getRecords('a')
 
-  expect(fetchMock.mock.calls[0]).toEqual([
-    `${INDEX_URL}/1/a`,
-    { headers: { 'User-Agent': USER_AGENT }, signal: controller.signal },
-  ])
+  await vi.waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  const signal = (fetchMock.mock.calls[0]?.[1] as RequestInit)
+    .signal as AbortSignal
+
+  expect(signal.aborted).toBe(false)
+
+  controller.abort()
+
+  expect(signal.aborted).toBe(true)
+
+  await expect(pending).resolves.toEqual({ status: 'absent' })
 })

@@ -11,6 +11,8 @@ import {
 } from '@reelout/core'
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
+import { assertCratesIoDefaultRegistry } from './assertCratesIoDefaultRegistry'
+import { assertExistingCrates } from './assertExistingCrates'
 import { bumpCargoManifests } from './bumpCargoManifests'
 import { hasCargoCommand } from './hasCargoCommand'
 import { hasCargoManifest } from './hasCargoManifest'
@@ -27,8 +29,10 @@ import { resolveGitRepositoryFromCargoManifest } from './resolveGitRepositoryFro
 import { createSparseIndexClient } from './sparseIndex'
 import { verifyPublishAccess } from './verifyPublishAccess'
 import {
+  createTrustedPublishingSession,
+  hasPreIssuedIdentityToken,
   hasTrustedPublishingAuth,
-  verifyTrustedPublishing,
+  type TrustedPublishingSession,
 } from './verifyTrustedPublishing'
 
 /**
@@ -55,29 +59,37 @@ export interface PluginOptions {
  * @remarks
  * **Lifecycle Stages:**
  * - `configure`: Resolves and attaches Git repository metadata from the
- *   root Cargo manifest, checks the `cargo` command, failing in strict
- *   mode or skipping the publish phase when credentials or the command
- *   are missing. Falls back to OIDC trusted publishing when no registry
- *   token exists but `CARGO_ID_TOKEN` or GitHub Actions OIDC tokens are
- *   configured. Repositories without a root `Cargo.toml` leave the
- *   plugin inactive.
+ * root Cargo manifest, checks the `cargo` command, failing in strict
+ * mode or skipping the publish phase when credentials or the command
+ * are missing. Falls back to OIDC trusted publishing when no registry
+ * token exists but a pre-issued `CARGO_ID_TOKEN` or
+ * `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, is
+ * configured. Repositories without a root `Cargo.toml` leave the
+ * plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
- *   against the `filter` patterns, and loads crate metadata into context.
+ * against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
- *   crate versions and internal dependency requirements in `Cargo.toml`
- *   files (skipped in dry-run) and refreshes `Cargo.lock` with
- *   `cargo update --workspace` when a manifest changed.
+ * crate versions and internal dependency requirements in `Cargo.toml`
+ * files (skipped in dry-run) and refreshes `Cargo.lock` with
+ * `cargo update --workspace` when a manifest changed.
  * - `publish`: Checks each planned crate against the sparse index and
- *   warns when publish access cannot be verified (skipping identical
- *   content and failing on different or unverifiable content), then
- *   publishes the remaining crates with `cargo publish`, where the
- *   registry validates the credentials and recovers when an identical
- *   version was published concurrently. For trusted-publishing releases,
- *   exchanges the GitHub Actions OIDC identity token for a short-lived
- *   crates.io publish token and injects it into `cargo publish`, skipping
- *   the registry checks because trusted-publishing tokens carry no user.
- *   Skips entirely when configure-stage verification found no registry
- *   authentication.
+ * warns when publish access cannot be verified (skipping identical
+ * content and failing on different or unverifiable content), then
+ * publishes the remaining crates with `cargo publish`, where the
+ * registry validates the credentials and recovers when an identical
+ * version was published concurrently. Fails fast when cargo's default
+ * registry is not crates.io. For trusted-publishing releases, first
+ * asserts that every planned crate already exists —
+ * trusted-publishing tokens cannot create new crates — then exchanges
+ * the OIDC identity token for a short-lived crates.io publish token,
+ * re-exchanging a fresh token whenever the current one ages out, and
+ * injects it into `cargo publish`, skipping the registry checks
+ * because trusted-publishing tokens carry no user. Dry runs perform
+ * the same probe and token exchange — warning when the exchange
+ * consumed a single-use pre-issued identity token — but discard the
+ * exchanged token, so nothing is uploaded.
+ * Skips entirely when configure-stage verification found no registry
+ * authentication.
  *
  * @param options Configuration options for Cargo workspace discovery and
  * publishing behavior.
@@ -121,7 +133,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       } else if (!trustedPublishing) {
         if (context.strict) {
           throw new Error(
-            'The CARGO_REGISTRY_TOKEN environment variable is required in strict mode.'
+            'A crates.io registry token is required in strict mode: set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
           )
         }
 
@@ -129,7 +141,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            'Crates will not be published: a crates.io registry token is required.'
+            'Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
           )
         )
       }
@@ -225,6 +237,8 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       let publishToken: string | undefined
 
+      let session: TrustedPublishingSession | undefined
+
       if (publishable.length > 0) {
         if (context.dryRun) {
           context.logger.debug(
@@ -232,14 +246,24 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           )
         }
 
+        await assertCratesIoDefaultRegistry(context)
+
         if (registryToken) {
           await verifyPublishAccess(context, publishable, index)
-        } else if (context.dryRun) {
-          context.logger.debug(
-            '[DRY RUN] The trusted-publishing token exchange will not be performed.'
-          )
         } else {
-          publishToken = await verifyTrustedPublishing(context)
+          await assertExistingCrates(publishable, index)
+
+          session = createTrustedPublishingSession(context)
+
+          publishToken = await session.token()
+
+          if (context.dryRun && hasPreIssuedIdentityToken(context.env)) {
+            context.logger.warn(
+              colors.yellow(
+                '[DRY RUN] The pre-issued identity token was consumed by the verification exchange: crates.io accepts each identity token once, so the real release needs a fresh identity token or a CARGO_REGISTRY_TOKEN.'
+              )
+            )
+          }
         }
 
         for (const plan of publishable) {
@@ -253,11 +277,15 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         }
 
         try {
+          if (session && !context.dryRun && isCompleteReleasePlan(plan)) {
+            publishToken = await session.token()
+          }
+
           await publishCrate(context, plan, {
             dryRun: context.dryRun,
             allowDirty: options.allowDirty,
             noVerify: options.noVerify,
-            registryToken: publishToken,
+            registryToken: context.dryRun ? undefined : publishToken,
           })
         } catch (error) {
           if (!isCompleteReleasePlan(plan) || !isPublishOverRejection(error)) {

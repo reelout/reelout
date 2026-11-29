@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Fai
 
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
-import type { Stream } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
+import { Transform, type Stream } from 'node:stream'
 
 export interface PromiseWithChild<T> extends Promise<T> {
   child: ChildProcessByStdio<null, Stream.Readable, Stream.Readable>
@@ -21,6 +22,15 @@ const MUTATING_GIT_COMMANDS = new Set([
 
 let deterministicCounter = 0
 
+/** Marker replacing masked credential values in captured command output. */
+const REDACTED = '[REDACTED]'
+
+/** Environment keys whose values never count as credentials. */
+const NON_SECRET_ENV_KEYS = new Set(['SSH_AUTH_SOCK'])
+
+/** Shortest environment value that counts as a maskable credential. */
+const MIN_REDACTION_LENGTH = 8
+
 export interface ExecCommandOptions {
   cwd: string
   env?: Readonly<NodeJS.ProcessEnv> | undefined
@@ -34,6 +44,23 @@ export interface ExecCommandOptions {
  *
  * Spawns the target process, collects output streams, and intercepts mutating
  * `git` operations in test mode to inject deterministic commit timestamps.
+ *
+ * The child environment is assembled in two tiers: a fixed set of ambient
+ * variables — `HOME`, `PATH`, `SSH_AUTH_SOCK`, `GIT_SSH`, `GIT_SSH_COMMAND`,
+ * and the proxy variables — is always copied from `process.env`, and
+ * `options.env` is spread on top of it. Nothing is filtered beyond that:
+ * callers pass `{ ...context.env, ... }` — and the CLI's `context.env` is
+ * the live `process.env` — so the child receives the full environment the
+ * caller provides. Pass an explicit minimal `env` to restrict what the
+ * child sees.
+ *
+ * As a backstop, the exact values of credential-like environment entries
+ * are masked with `[REDACTED]` wherever captured command output could
+ * surface them: the resolved stdout, the diagnostics embedded in failure
+ * errors, and output streamed through the `stdout` and `stderr` sinks.
+ * Credential values the child reads from its own configuration — an
+ * ambient `.npmrc` token, for example — never cross the environment and
+ * are not covered.
  *
  * @param command Executable command name or path to spawn
  * @param args Array of string arguments passed to the command
@@ -75,6 +102,13 @@ export function execCommand(
     }
   }
 
+  const secrets = collectSecretEnvValues(env)
+
+  const holdback = secrets.reduce(
+    (max, secret) => Math.max(max, secret.length),
+    0
+  )
+
   const child = spawn(command, args, {
     cwd,
     env,
@@ -110,14 +144,14 @@ export function execCommand(
       child.stdout.removeAllListeners('data')
       child.stderr.removeAllListeners('data')
 
-      if (options.stdout) {
-        child.stdout.unpipe(options.stdout)
-        options.stdout.off('error', onError)
+      if (stdoutSink) {
+        child.stdout.unpipe(stdoutSink)
+        options.stdout?.off('error', onError)
       }
 
-      if (options.stderr) {
-        child.stderr.unpipe(options.stderr)
-        options.stderr.off('error', onError)
+      if (stderrSink) {
+        child.stderr.unpipe(stderrSink)
+        options.stderr?.off('error', onError)
       }
     }
 
@@ -130,7 +164,7 @@ export function execCommand(
       if (settled) return
 
       if (code === 0) {
-        return safeResolve(bufferArrayToString(stdout))
+        return safeResolve(redactSecrets(bufferArrayToString(stdout), secrets))
       }
 
       const quotedCommand = quoteCommandForMessage([command, ...args].join(' '))
@@ -143,8 +177,11 @@ export function execCommand(
             ? `signal ${signal}`
             : 'unknown status'
 
-      const errorDiagnostics =
-        bufferArrayToString(stderr).trim() || bufferArrayToString(stdout).trim()
+      const errorDiagnostics = redactSecrets(
+        bufferArrayToString(stderr).trim() ||
+          bufferArrayToString(stdout).trim(),
+        secrets
+      )
 
       const errorMessage = [
         `Command ${quotedCommand} failed (${exitStatus})`,
@@ -168,17 +205,27 @@ export function execCommand(
     child.on('error', onError)
     child.on('close', onClose)
 
-    if (options.stdout) {
-      options.stdout.on('error', onError)
-      child.stdout.pipe(options.stdout)
-    } else {
+    const stdoutSink = pipeStream(
+      child.stdout,
+      options.stdout,
+      secrets,
+      holdback,
+      onError
+    )
+
+    if (!stdoutSink) {
       child.stdout.on('data', (chunk) => stdout.push(chunk))
     }
 
-    if (options.stderr) {
-      options.stderr.on('error', onError)
-      child.stderr.pipe(options.stderr)
-    } else {
+    const stderrSink = pipeStream(
+      child.stderr,
+      options.stderr,
+      secrets,
+      holdback,
+      onError
+    )
+
+    if (!stderrSink) {
       child.stderr.on('data', (chunk) => stderr.push(chunk))
     }
   }) as PromiseWithChild<string>
@@ -190,6 +237,130 @@ export function execCommand(
 
 function bufferArrayToString(chunks: Buffer[]): string {
   return Buffer.concat(chunks).toString('utf-8')
+}
+
+/**
+ * Collect the values of credential-like environment entries.
+ *
+ * Selects entries whose key mentions a credential and whose value is long
+ * enough to be one, skipping known non-secrets such as the `SSH_AUTH_SOCK`
+ * path and the GitHub Actions request URL. Longer values come first, so a
+ * value containing another value is masked before its substring.
+ *
+ * @param env Environment the child process receives
+ * @returns The maskable credential values, longest first
+ */
+function collectSecretEnvValues(env: NodeJS.ProcessEnv): string[] {
+  const values = new Set<string>()
+
+  for (const [key, value] of Object.entries(env)) {
+    if (
+      typeof value !== 'string' ||
+      value.length < MIN_REDACTION_LENGTH ||
+      NON_SECRET_ENV_KEYS.has(key) ||
+      /URL$/i.test(key) ||
+      !/token|secret|password|credential|auth/i.test(key)
+    ) {
+      continue
+    }
+
+    values.add(value)
+  }
+
+  return [...values].sort((left, right) => right.length - left.length)
+}
+
+/**
+ * Mask the given credential values in a text.
+ *
+ * @param text Text the credential values are masked in
+ * @param secrets Credential values to mask, longest first
+ * @returns The text with every credential value replaced by `[REDACTED]`
+ */
+function redactSecrets(text: string, secrets: readonly string[]): string {
+  let redacted = text
+
+  for (const secret of secrets) {
+    redacted = redacted.replaceAll(secret, REDACTED)
+  }
+
+  return redacted
+}
+
+/**
+ * Create a transform stream masking the given credential values.
+ *
+ * Holds back a tail long enough to complete a credential split across
+ * chunks, so the masked stream reassembles to the fully masked text; the
+ * tail is flushed when the stream ends.
+ *
+ * @param secrets Credential values to mask, longest first
+ * @param holdback Number of tail characters held back between chunks
+ * @returns The masking transform stream
+ */
+function createRedactingTransform(
+  secrets: readonly string[],
+  holdback: number
+): Transform {
+  const decoder = new StringDecoder('utf-8')
+  let carry = ''
+
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      const text = carry + decoder.write(chunk)
+      const redacted = redactSecrets(text, secrets)
+      const emitted = Math.max(0, redacted.length - holdback)
+
+      carry = redacted.slice(emitted)
+
+      callback(null, redacted.slice(0, emitted))
+    },
+    flush(callback) {
+      callback(null, redactSecrets(carry + decoder.end(), secrets))
+    },
+  })
+}
+
+/**
+ * Pipe a child stream through an optional sink, masking credentials first.
+ *
+ * Attaches the error listener to the sink and pipes the child stream into
+ * it — through a masking transform when credentials are configured — or
+ * reports that the output stays uncaptured, so the caller can collect it.
+ *
+ * @param source Child process stream to pipe
+ * @param target Sink the stream is piped through, or undefined to leave the
+ * output to the caller
+ * @param secrets Credential values to mask, longest first
+ * @param holdback Number of tail characters the masking holds back
+ * @param onError Listener attached to the sink
+ * @returns The stream the child stream was piped into — undefined when the
+ * output stays uncaptured
+ */
+function pipeStream(
+  source: Stream.Readable,
+  target: NodeJS.WritableStream | undefined,
+  secrets: readonly string[],
+  holdback: number,
+  onError: (error: Error) => void
+): NodeJS.WritableStream | undefined {
+  if (!target) {
+    return undefined
+  }
+
+  target.on('error', onError)
+
+  if (secrets.length === 0) {
+    source.pipe(target)
+
+    return target
+  }
+
+  const redacting = createRedactingTransform(secrets, holdback)
+
+  source.pipe(redacting).pipe(target)
+
+  return redacting
 }
 
 function quoteCommandForMessage(command: string): string {

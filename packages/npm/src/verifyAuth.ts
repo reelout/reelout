@@ -48,8 +48,9 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * environment tokens are ignored and token-shaped credentials decide.
  * Token-shaped credentials are validated with a `whoami` pre-flight
  * against the publish registry so expired tokens fail before packages
- * are published, reporting rejected credentials as invalid and other
- * failures as an unreachable registry; OIDC tokens are trusted without
+ * are published, reporting rejected credentials as invalid, missing
+ * package manager executables as a command failure, and other failures
+ * as an unreachable registry; OIDC tokens are trusted without
  * verification.
  *
  * The `oidc` classification is deliberately registry-agnostic.
@@ -118,9 +119,10 @@ function registryUnreachableMessage(registry: string): string {
  *
  * Runs the package manager's `whoami` command against the publish registry
  * and classifies failures: rejections that report invalid or expired
- * credentials are rethrown naming the invalid credentials, and any other
- * failure is rethrown naming the unreachable registry, so a network outage
- * is not misreported as a credentials problem.
+ * credentials are rethrown naming the invalid credentials, a missing
+ * package manager executable is rethrown naming the command, and any
+ * other failure is rethrown naming the unreachable registry, so a network
+ * outage is not misreported as a credentials problem.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -137,9 +139,15 @@ async function assertRegistryAuth(
 ): Promise<void> {
   const registry = await resolvePublishRegistry(context, pkg, packageManager)
 
+  const command = packageManager.isYarnBerry
+    ? 'yarn'
+    : packageManager.isPnpm
+      ? 'pnpm'
+      : 'npm'
+
   try {
     if (packageManager.isYarnBerry) {
-      await execCommand('yarn', ['npm', 'whoami', '--publish'], {
+      await execCommand(command, ['npm', 'whoami', '--publish'], {
         cwd: context.cwd,
         env: { ...context.env, ...env },
         signal: context.signal,
@@ -148,20 +156,38 @@ async function assertRegistryAuth(
       return
     }
 
-    await execCommand(
-      packageManager.isPnpm ? 'pnpm' : 'npm',
-      ['whoami', '--registry', registry],
-      {
-        cwd: context.cwd,
-        env: { ...context.env, ...env },
-        signal: context.signal,
-      }
-    )
+    await execCommand(command, ['whoami', '--registry', registry], {
+      cwd: context.cwd,
+      env: { ...context.env, ...env },
+      signal: context.signal,
+    })
   } catch (error) {
     if (isCredentialsRejected(error)) {
       throw new Error(INVALID_CREDENTIALS_MESSAGE, { cause: error })
     }
 
+    if (isCommandNotFound(error)) {
+      throw new Error(
+        `The "${command}" command could not be run to verify credentials.`,
+        { cause: error }
+      )
+    }
+
     throw new Error(registryUnreachableMessage(registry), { cause: error })
   }
+}
+
+/**
+ * Determine whether a `whoami` failure reports a missing package manager
+ * executable.
+ *
+ * Detects the `ENOENT` error code Node reports when the spawned executable
+ * does not exist, which is a local installation problem rather than a
+ * registry or credentials problem.
+ *
+ * @param error The `whoami` failure to classify
+ * @returns True when the package manager executable is missing
+ */
+function isCommandNotFound(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT'
 }

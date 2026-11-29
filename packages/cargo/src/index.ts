@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
+export * from './assertCratesIoDefaultRegistry'
+export * from './assertExistingCrates'
 export * from './bumpCargoManifests'
 export * from './cargo'
 export { default } from './cargo'
@@ -17,9 +19,12 @@ export * from './probeCrateReleasePlan'
 export * from './probePublishedCrate'
 export * from './proveSameCratePublication'
 export * from './publishCrate'
+export * from './readCargoConfigurationFile'
 export * from './readCargoToml'
 export * from './recoverFromCratePublishOverRejection'
 export * from './refreshCargoLock'
+export * from './requestSignal'
+export * from './resolveCargoHome'
 export * from './resolveCargoToken'
 export * from './resolveGitRepositoryFromCargoManifest'
 export * from './sparseIndex'

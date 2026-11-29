@@ -8,13 +8,15 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
 const getPackageManagerVersion = vi.hoisted(() => vi.fn())
+
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -26,6 +28,10 @@ vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
 
 vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
   getPackageManagerVersion,
+}))
+
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
@@ -112,11 +118,30 @@ test('returns token and runs pnpm whoami against the publish registry when NPM_T
           cwd,
           env: {
             NPM_TOKEN: 'mock-npm-token',
+            'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
             'pnpm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
           },
         },
       ],
     ])
+  })
+})
+
+test('rejects when the active pnpm release falls into the credential dead zone', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    resolvePackageManager.mockResolvedValue('pnpm')
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(verifyAuth(localContext)).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
   })
 })
 
@@ -358,6 +383,28 @@ test('rejects with the registry url when the whoami pre-flight check cannot reac
   })
 })
 
+test('rejects naming the command when the whoami pre-flight cannot run the package manager', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    resolvePackageManager.mockResolvedValue('npm')
+
+    const commandError = Object.assign(new Error('spawn npm ENOENT'), {
+      code: 'ENOENT',
+    })
+
+    execCommand.mockRejectedValueOnce(commandError)
+
+    const error: unknown = await verifyAuth(context).catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The "npm" command could not be run to verify credentials.]`
+    )
+    expect((error as Error).cause).toBe(commandError)
+  })
+})
+
 test('verifies existing ambient credentials without injection when NPM_TOKEN is also set', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -494,6 +541,39 @@ test('returns none when the Yarn Berry release predates OIDC trusted publishing'
     expect(await verifyAuth(context, yarnBerry('4.2.0'))).toBe('none')
 
     expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns token when configured Yarn credentials authenticate a release that predates OIDC trusted publishing', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmAuthToken: mock-ambient-token\n'
+    )
+
+    expect(await verifyAuth(context, yarnBerry('4.2.0'))).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'yarn',
+        ['npm', 'whoami', '--publish'],
+        {
+          cwd,
+          env: {
+            CI: 'true',
+            NPM_ID_TOKEN: 'mock-id-token',
+            GITHUB_ACTIONS: 'true',
+          },
+        },
+      ],
+    ])
   })
 })
 

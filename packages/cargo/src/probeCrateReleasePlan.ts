@@ -12,14 +12,20 @@ import type { SparseIndexClient } from './sparseIndex'
  * Probe a complete release plan and mark it skipped when its version is
  * already published with identical content.
  *
+ * Dry runs downgrade both rejections to warnings that skip the publish:
+ * the dry run packs the crate without its version bump, so the content
+ * comparison against a published version is not meaningful, and a
+ * yanked version that fails the real release is reported without
+ * failing the dry run.
+ *
  * @param context Release context containing environment, plans, and logger
  * @param plan The complete release plan to probe
  * @param index The shared sparse index client
  * @param skipped Set collecting plans whose publish is skipped
  * @returns A promise that resolves when the plan's registry version is
  * probed
- * @throws If the registry version is yanked, or holds content that cannot be
- * verified as identical to the local crate
+ * @throws In real runs, if the registry version is yanked, or holds
+ * content that cannot be verified as identical to the local crate
  */
 export async function probeCrateReleasePlan(
   context: ReleaseContext,
@@ -40,17 +46,41 @@ export async function probeCrateReleasePlan(
   }
 
   if (probe.yanked) {
-    throw new Error(
-      `Version "${target}" was not published: the registry already has this version and it is yanked. Un-yank it and retry the release.`
+    if (!context.dryRun) {
+      throw new Error(
+        `Version "${target}" was not published: the registry already has this version and it is yanked. Un-yank it and retry the release.`
+      )
+    }
+
+    context.logger.warn(
+      colors.yellow(
+        `[DRY RUN] Skipping publish of "${target}": the registry already has this version and it is yanked. The real release will fail until the version is un-yanked.`
+      )
     )
+
+    skipped.add(plan)
+
+    return
   }
 
   const identical = await proveSameCratePublication(context, plan, probe.cksum)
 
   if (!identical) {
-    throw new Error(
-      `Version "${target}" was not published: the registry already has this version and its content could not be verified as identical.`
+    if (!context.dryRun) {
+      throw new Error(
+        `Version "${target}" was not published: the registry already has this version and its content could not be verified as identical.`
+      )
+    }
+
+    context.logger.warn(
+      colors.yellow(
+        `[DRY RUN] Skipping publish of "${target}": the dry run packs the crate without its version bump, so the content comparison against the published version is not meaningful. The real release compares the bumped crate and skips only identical content.`
+      )
     )
+
+    skipped.add(plan)
+
+    return
   }
 
   context.logger.warn(

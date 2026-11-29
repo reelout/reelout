@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { formatError, type ReleaseContext } from '@reelout/core'
-import fs from 'node:fs/promises'
-import { homedir } from 'node:os'
+import type { ReleaseContext } from '@reelout/core'
 import path from 'node:path'
-import { parse } from 'smol-toml'
-
-/** Read `credentials.toml` inside the given cargo home directory. */
-function credentialsFilePath(cargoHome: string): string {
-  return path.join(cargoHome, 'credentials.toml')
-}
+import { readCargoConfigurationFile } from './readCargoConfigurationFile'
+import { resolveCargoHome } from './resolveCargoHome'
 
 /**
  * Resolve the crates.io registry token for a release.
  *
- * Prefers a non-empty `CARGO_REGISTRY_TOKEN` environment variable, then
- * falls back to the `token` value under `[registry]` in the cargo
- * credentials file, `$CARGO_HOME/credentials.toml` (default
- * `~/.cargo/credentials.toml`). A credentials file that exists but is not
- * valid TOML resolves to no token and logs a debug message. The resolved
- * token is passed through to `cargo` commands untouched; it is never
- * written or logged.
+ * Reads the registry token, trimmed of surrounding whitespace, from
+ * the first source that carries one, mirroring cargo's credential
+ * resolution order: the `CARGO_REGISTRY_TOKEN` environment variable,
+ * the `[registry]` table of the legacy cargo credentials file
+ * (`$CARGO_HOME/credentials`), of `$CARGO_HOME/credentials.toml`, or
+ * of `$CARGO_HOME/config.toml` (`$CARGO_HOME` defaults to `~/.cargo`,
+ * and cargo's legacy `config` file without an extension is not read).
+ * A missing source is skipped silently, and a source that cannot be
+ * read or parsed is skipped with a debug message. The resolved token
+ * is never written or logged; it only decides whether registry
+ * credentials exist and gates the trusted-publishing verification
+ * path. It is not injected into any `cargo` command, whose environment
+ * passes through untouched — the trusted-publishing exchange token is
+ * the one injected into `cargo publish` as `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing environment variables and logger
  * @returns The resolved token, or undefined when no credentials exist
@@ -35,33 +36,37 @@ export async function resolveCargoToken(
     return envToken
   }
 
-  let credentials: string
+  const cargoHome = resolveCargoHome(context.env)
 
-  try {
-    credentials = await fs.readFile(
-      credentialsFilePath(
-        context.env.CARGO_HOME ??
-          path.join(context.env.HOME ?? homedir(), '.cargo')
-      ),
-      'utf-8'
-    )
-  } catch {
-    return undefined
-  }
+  const tokenFiles = [
+    path.join(cargoHome, 'credentials'),
+    path.join(cargoHome, 'credentials.toml'),
+    path.join(cargoHome, 'config.toml'),
+  ]
 
-  let data: unknown
-
-  try {
-    data = parse(credentials)
-  } catch (error) {
-    context.logger.debug(
-      `Cargo credentials could not be parsed: ${formatError(error)}`
+  for (const tokenFile of tokenFiles) {
+    const token = readRegistryToken(
+      await readCargoConfigurationFile(context, tokenFile)
     )
 
-    return undefined
+    if (token) {
+      return token
+    }
   }
 
-  const registry = (data as { registry?: unknown }).registry
+  return undefined
+}
+
+/**
+ * Read the `[registry]` token from parsed cargo configuration data.
+ *
+ * @param data The parsed TOML data of a cargo configuration file
+ * @returns The trimmed token, or undefined when the data carries none
+ */
+function readRegistryToken(
+  data: Record<string, unknown> | undefined
+): string | undefined {
+  const registry = data?.registry
 
   const token =
     typeof registry === 'object' && registry !== null

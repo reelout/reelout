@@ -127,9 +127,11 @@ export async function prefersConfiguredYarnAuth(
  * registry.
  *
  * Yarn Berry releases resolve credentials from Yarn configuration — scope
- * settings, registry settings, and the top-level settings of the default
- * publish registry — while every other package manager resolves them from
- * the npm configuration's registry credentials.
+ * settings, registry settings, and the top-level settings, which apply to
+ * any registry without a registry-specific entry, mirroring how Yarn
+ * itself resolves npmAuthToken and npmAuthIdent values — while every
+ * other package manager resolves them from the npm configuration's
+ * registry credentials.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -172,12 +174,10 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
-    const defaultRegistry =
-      normalizeRegistry(configuration.get('npmPublishRegistry')) ??
-      normalizeRegistry(configuration.get('npmRegistryServer'))
-
-    if (defaultRegistry === registry && hasTokenOrIdent(configuration)) {
-      return true
+    // Mirror Yarn's getAuthConfiguration: only registries without their
+    // own npmRegistries entry fall back to the top-level credentials.
+    if (registryConfiguration === null) {
+      return hasTokenOrIdent(configuration)
     }
 
     return false
@@ -301,6 +301,51 @@ export function usesYarnOidcTrustedPublishing(
     normalizedRegistry === DEFAULT_REGISTRY ||
     normalizedRegistry === DEFAULT_YARN_REGISTRY
   )
+}
+
+/**
+ * Resolve why a Yarn Berry release cannot authenticate with its OIDC
+ * environment tokens, when they exist and a supported CI platform issued
+ * them.
+ *
+ * Returns the trusted-publishing version diagnosis when the resolved Yarn
+ * release predates the first release whose npm plugin exchanges the
+ * tokens — 4.3.0, or 4.4.2 on CircleCI, whose OIDC gate Yarn added later —
+ * or cannot be resolved at all, and undefined when the tokens are absent,
+ * an unsupported CI platform issued them, or the Yarn release meets the
+ * gate, leaving the caller free to apply its normal no-credentials
+ * handling. The diagnosis mirrors `assertOidcCapablePackageManager` so the
+ * real blocker — the Yarn version — is reported instead of a missing
+ * `NPM_TOKEN`.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns The version diagnosis when the Yarn release blocks the OIDC
+ * environment tokens, otherwise undefined
+ */
+export function resolveYarnOidcVersionBlocker(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): string | undefined {
+  if (
+    !packageManager.isYarnBerry ||
+    !hasOidcPlatform(env) ||
+    !hasOIDCAuth(env)
+  ) {
+    return
+  }
+
+  const minimumVersion = isTruthyString(env.CIRCLECI)
+    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
+    : MINIMUM_YARN_OIDC_VERSION
+
+  const version = packageManager.version
+
+  if (version === undefined || semver.lt(version, minimumVersion)) {
+    return `Trusted publishing requires yarn >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found.`
+  }
+
+  return
 }
 
 /**
