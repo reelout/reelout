@@ -39,7 +39,8 @@ const warnedTokenRegistries = new WeakMap<ReleaseContext, Set<string>>()
 
 /**
  * The first pnpm release whose configuration schema validation rejects
- * URL-scoped environment credential keys.
+ * URL-scoped environment credential keys. Its prereleases sort before
+ * it and are gated as part of the dead zone too.
  */
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
 
@@ -180,7 +181,8 @@ export async function prepareAuth(
 
     if (
       version !== undefined &&
-      semver.gte(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
+      semver.major(version) ===
+        semver.major(PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
       semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
     ) {
       throw new Error(

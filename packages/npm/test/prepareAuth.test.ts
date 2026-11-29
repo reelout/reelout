@@ -214,6 +214,42 @@ test('rejects when the active pnpm release is the first dead zone release', asyn
   })
 })
 
+test('rejects when the active pnpm release is a dead zone prerelease', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0-beta.1')
+
+    await expect(
+      prepareAuth(localContext, pkg1, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.0.0-beta.1: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
+test('rejects when the active pnpm release predates the dead zone end as a prerelease', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+
+    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0-beta.1')
+
+    await expect(
+      prepareAuth(localContext, pkg1, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.6.0-beta.1: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
 test('returns npm configuration environment variables when package manager is classic yarn', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

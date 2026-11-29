@@ -1296,6 +1296,46 @@ test('targets the resolved publish registry when Yarn Berry publishes to a regis
   })
 })
 
+test('warns without running commands when a Yarn Berry scope resolves through a different registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const githubRegistry = 'https://npm.pkg.github.com/'
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        `npmPublishRegistry: ${NPMJS}`,
+        'npmScopes:',
+        '  scope:',
+        `    npmRegistryServer: ${githubRegistry}`,
+        '',
+      ].join('\n')
+    )
+
+    const plan = createPlan({ name: '@scope/a' })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn', true)
+    )
+
+    expect(verdicts.get(plan)).toBe('unknown')
+
+    expect(
+      permissionWarnings().filter((message) =>
+        message.includes(
+          'Could not verify publish permission for "@scope/a@1.2.3"'
+        )
+      )
+    ).toHaveLength(1)
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
 test('warns without running commands when no registry credentials are available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

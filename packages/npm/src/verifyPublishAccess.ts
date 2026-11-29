@@ -19,7 +19,10 @@ import {
 } from './isCompleteReleasePlan'
 import { isJsonObject } from './isJsonObject'
 import { isCredentialsRejected } from './isCredentialsRejected'
-import { NOT_FOUND_PATTERN } from './probePublishedVersion'
+import {
+  NOT_FOUND_PATTERN,
+  resolvesThroughDifferentScopeRegistry,
+} from './probePublishedVersion'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
 import { isCredentialFallback, prepareAuth, type Env } from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
@@ -281,16 +284,20 @@ async function checkPlan(
 /**
  * Fetch the registry's metadata for a plan's package.
  *
- * Runs the package manager's metadata command against the bare package name,
- * reporting the package as missing on a not-found response and propagating
- * credential rejections as hard failures.
+ * Runs the package manager's metadata command against the bare package
+ * name, reporting the package as missing on a not-found response and
+ * propagating credential rejections as hard failures. Yarn Berry
+ * packages whose scope resolves through a different registry than the
+ * publish registry report no metadata, because the metadata command
+ * would consult the scope registry instead.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan whose package is looked up
  * @param registry The plan's resolved publish registry
  * @param packageDir The plan's package directory
  * @param env Prepared authentication environment, if credentials are injected
- * @returns The package's missing status or maintainers, or undefined when the
+ * @returns The package's missing status or maintainers, or undefined when a
+ * Yarn Berry scope registry diverges from the publish registry or the
  * metadata could not be retrieved or parsed
  */
 async function fetchPackument(
@@ -308,6 +315,16 @@ async function fetchPackument(
 
   try {
     if (packageManager.isYarnBerry) {
+      if (
+        await resolvesThroughDifferentScopeRegistry(
+          context,
+          plan.package,
+          registry
+        )
+      ) {
+        return undefined
+      }
+
       stdout = await execCommand('yarn', ['npm', 'info', name, '--json'], {
         cwd: packageDir,
         env: {
