@@ -5,8 +5,8 @@ import type { Package, ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
 import {
   hasAuth,
-  hasConfiguredAuth,
   hasOIDCAuth,
+  prefersConfiguredYarnAuth,
   usesYarnOidcTrustedPublishing,
 } from './hasAuth'
 import {
@@ -77,7 +77,7 @@ export async function verifyAuth(
   if (manager.isYarnBerry) {
     if (
       usesYarnOidcTrustedPublishing(manager, context.env) &&
-      !(await hasConfiguredAuth(context, rootPackage, manager))
+      !(await prefersConfiguredYarnAuth(context, rootPackage, manager))
     ) {
       return 'oidc'
     }

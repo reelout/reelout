@@ -204,23 +204,33 @@ test('forwards the context abort signal to the tarball fetch', async () => {
 })
 
 test('aborts the tarball download when the timeout elapses', async () => {
+  const controller = new AbortController()
+
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(controller.signal)
+
   fetchMock.mockImplementationOnce(
     (_url: unknown, init: { signal?: AbortSignal | undefined }) =>
       new Promise<never>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => {
           reject(new Error('The tarball download timed out.'))
         })
+
+        controller.abort()
       })
   )
 
   await expect(
-    downloadPublishedTarball(context, plan, npm, TARBALL_URL, {
-      timeoutMs: 10,
-    })
+    downloadPublishedTarball(context, plan, npm, TARBALL_URL)
   ).rejects.toThrow('The tarball download timed out.')
+
+  expect(timeout).toHaveBeenCalledWith(60_000)
 })
 
-test('completes tarball downloads that finish within the configured timeout', async () => {
+test('completes tarball downloads that finish before the timeout elapses', async () => {
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(new AbortController().signal)
+
   fetchMock.mockImplementationOnce(async () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 25)
@@ -238,8 +248,7 @@ test('completes tarball downloads that finish within the configured timeout', as
     context,
     plan,
     npm,
-    TARBALL_URL,
-    { timeoutMs: 60_000 }
+    TARBALL_URL
   )
 
   expect(tarball.equals(Buffer.from('published-tarball'))).toBe(true)

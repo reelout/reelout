@@ -11,6 +11,7 @@ import {
   hasConfiguredAuth,
   hasOIDCAuth,
   MINIMUM_YARN_OIDC_VERSION,
+  prefersConfiguredYarnAuth,
   usesYarnOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -20,7 +21,9 @@ import {
 } from './isCompleteReleasePlan'
 import { isJsonObject } from './isJsonObject'
 import { normalizeRegistry } from './normalizeRegistry'
+import { markCredentialFallbacks } from './prepareAuth'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
+import { requestSignal } from './requestSignal'
 import type { PackageManager } from './resolvePackageManager'
 import {
   DEFAULT_REGISTRY,
@@ -58,18 +61,21 @@ const MINIMUM_OIDC_CLI_VERSIONS: Readonly<
  * exist — even alongside an `NPM_TOKEN`, which the OIDC authentication
  * takes precedence over — and the package manager publishes with OIDC:
  * npm, pnpm, or Yarn Berry 4.3.0 or newer on a supported CI platform,
- * 4.4.2 or newer on CircleCI. Complete plans targeting the public npm registry are verified, Yarn
- * Berry plans on the registry's alias domain included, except Yarn Berry
- * plans with configured registry credentials, which publish with those
- * instead. Complete plans on any other registry fail the release when
- * neither an `NPM_TOKEN` nor ambient registry credentials exist for them,
- * because OIDC authentication cannot publish them. Requires a package
- * manager CLI that can publish with OIDC itself and fails the release
- * when it is too old. Identity token and exchange requests abort after
- * 30 seconds. A rejected exchange fails the release — Yarn Berry plans
- * publish with OIDC alone — unless npm or pnpm releases can fall back to
- * an `NPM_TOKEN` or ambient registry credentials, which are warned about
- * instead. Fails before a single package is published.
+ * 4.4.2 or newer on CircleCI. Complete plans targeting the public npm
+ * registry are verified, Yarn Berry plans on the registry's alias domain
+ * included, except Yarn Berry plans with configured registry credentials,
+ * which publish with those instead. Complete plans on any other registry
+ * fail the release when neither an `NPM_TOKEN` nor ambient registry
+ * credentials exist for them, because OIDC authentication cannot publish
+ * them. Requires a package manager CLI that can publish with OIDC itself
+ * and fails the release when it is too old. Identity token and exchange
+ * requests abort after 30 seconds. A rejected exchange fails the release —
+ * Yarn Berry plans publish with OIDC alone — unless npm or pnpm releases
+ * can fall back to an `NPM_TOKEN` or ambient registry credentials, which
+ * are warned about and marked as credential fallbacks instead, so the
+ * release's authentication preparation injects the `NPM_TOKEN` for them
+ * and the publish access checks verify their static credentials. Fails
+ * before a single package is published.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -136,8 +142,7 @@ export async function verifyTrustedPublishing(
     }
 
     if (
-      packageManager.isYarnBerry &&
-      (await hasConfiguredAuth(context, plan.package, packageManager))
+      await prefersConfiguredYarnAuth(context, plan.package, packageManager)
     ) {
       context.logger.debug(
         `Trusted publishing was not verified for "${plan.package.name}@${plan.release.version}": configured registry credentials take precedence over OIDC with Yarn Berry.`
@@ -202,6 +207,8 @@ export async function verifyTrustedPublishing(
   const verified = targets.filter((plan) => !failedPlans.has(plan))
 
   if (failures.length > 0) {
+    const fallbackPlans: CompleteReleasePlan[] = []
+
     const fallbacks: string[] = []
 
     const fatal: string[] = []
@@ -215,6 +222,7 @@ export async function verifyTrustedPublishing(
           (await hasConfiguredAuth(context, plan.package, packageManager)))
 
       if (canFallBackToCredentials) {
+        fallbackPlans.push(plan)
         fallbacks.push(target)
       } else {
         fatal.push(target)
@@ -226,6 +234,11 @@ export async function verifyTrustedPublishing(
         colors.yellow(
           `Trusted publishing could not be verified for ${fallbacks.join(', ')}: the release will publish with NPM_TOKEN or ambient registry credentials instead.`
         )
+      )
+
+      markCredentialFallbacks(
+        context,
+        fallbackPlans.map((plan) => plan.package.name)
       )
     }
 
@@ -288,22 +301,6 @@ export async function assertOidcCapablePackageManager(
 }
 
 /**
- * Build the abort signal for a trusted-publishing network request.
- *
- * Aborts when the release is aborted or the request outlives the
- * trusted-publishing request timeout, so a stalled CI endpoint cannot hang
- * the release.
- *
- * @param context Release context containing environment and working directory
- * @returns The combined abort signal
- */
-function requestSignal(context: ReleaseContext): AbortSignal {
-  return context.signal
-    ? AbortSignal.any([context.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
-    : AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-}
-
-/**
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
  * Returns a pre-issued `NPM_ID_TOKEN` when configured and otherwise requests
@@ -340,7 +337,7 @@ async function resolveIdentityToken(context: ReleaseContext): Promise<string> {
 
     response = await fetch(url, {
       headers: { authorization: `Bearer ${requestToken}` },
-      signal: requestSignal(context),
+      signal: requestSignal(context, REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
     throw new Error(
@@ -392,7 +389,7 @@ async function exchangeTrustedPublishingToken(
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { authorization: `Bearer ${identityToken}` },
-    signal: requestSignal(context),
+    signal: requestSignal(context, REQUEST_TIMEOUT_MS),
   })
 
   if (response.ok) {

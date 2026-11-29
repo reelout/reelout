@@ -233,10 +233,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         }
 
         if (registryToken) {
-          await verifyPublishAccess(context, publishable, {
-            token: registryToken,
-            index,
-          })
+          await verifyPublishAccess(context, publishable, index)
         } else if (context.dryRun) {
           context.logger.debug(
             '[DRY RUN] The trusted-publishing token exchange will not be performed.'

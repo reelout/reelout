@@ -9,7 +9,7 @@ import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import {
   hasAuth,
-  hasConfiguredAuth,
+  prefersConfiguredYarnAuth,
   usesOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -21,7 +21,7 @@ import { isJsonObject } from './isJsonObject'
 import { isCredentialsRejected } from './isCredentialsRejected'
 import { NOT_FOUND_PATTERN } from './probePublishedVersion'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
-import { prepareAuth, type Env } from './prepareAuth'
+import { isCredentialFallback, prepareAuth, type Env } from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { INVALID_CREDENTIALS_MESSAGE } from './verifyAuth'
@@ -88,12 +88,14 @@ type PackumentResult =
  * grants the identity publish access, `denied` when the registry shows no
  * publish access, and `unknown` when permission cannot be determined (OIDC
  * trusted publishing on the public npm registry, network failures, or
- * unsupported registries). Denied plans are aggregated into one error that
- * fails the release before any publish, while `unknown` verdicts only warn
- * because the registry rejects unauthorized publishes on its own — except for
- * plans whose trusted publishing `verifyTrustedPublishing` already verified,
- * which stay silent. Incomplete plans and plans from other plugins are
- * skipped.
+ * unsupported registries). Plans whose trusted publishing fell back to
+ * `NPM_TOKEN` or ambient registry credentials are checked against those
+ * credentials, because that is what their publish authenticates with.
+ * Denied plans are aggregated into one error that fails the release before
+ * any publish, while `unknown` verdicts only warn because the registry
+ * rejects unauthorized publishes on its own — except for plans whose trusted
+ * publishing `verifyTrustedPublishing` already verified, which stay silent.
+ * Incomplete plans and plans from other plugins are skipped.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -140,14 +142,13 @@ export async function verifyPublishAccess(
     // uses and the verdict stays inconclusive. Only the public npm registry
     // supports OIDC trusted publishing; Yarn Berry publishes with it since
     // 4.3.0, while Yarn Classic does not. Yarn Berry plans with configured
-    // registry credentials publish with those instead, so their verdict
-    // stays conclusive.
+    // registry credentials publish with those instead, and plans whose
+    // trusted publishing fell back to static credentials publish with the
+    // injected `NPM_TOKEN`, so both verdicts stay conclusive.
     const usesOidcAuth =
       usesOidcTrustedPublishing(packageManager, context.env, registry) &&
-      !(
-        packageManager.isYarnBerry &&
-        (await hasConfiguredAuth(context, plan.package, packageManager))
-      )
+      !isCredentialFallback(context, plan.package.name) &&
+      !(await prefersConfiguredYarnAuth(context, plan.package, packageManager))
 
     const verdict = usesOidcAuth
       ? 'unknown'

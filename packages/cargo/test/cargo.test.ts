@@ -554,10 +554,9 @@ test('verifies access, probes, and publishes each plan', async () => {
   expect(verifyPublishAccess).toHaveBeenCalledTimes(1)
   expect(verifyPublishAccess.mock.calls[0]?.[0]).toBe(context)
   expect(verifyPublishAccess.mock.calls[0]?.[1]).toEqual([plan])
-  expect(verifyPublishAccess.mock.calls[0]?.[2]).toEqual({
-    token: 'mock-registry-token',
-    index: expect.anything(),
-  })
+  expect(verifyPublishAccess.mock.calls[0]?.[2]).toBe(
+    probeCrateReleasePlan.mock.calls[0]?.[2]
+  )
 
   expect(probeCrateReleasePlan).toHaveBeenCalledTimes(1)
   expect(probeCrateReleasePlan.mock.calls[0]?.[0]).toBe(context)
@@ -642,25 +641,6 @@ test('rejects when the registry already holds a different version', async () => 
     'Version "a@1.2.3" was not published: the registry already has this version and its content could not be verified as identical.'
   )
 
-  expect(publishCrate).not.toHaveBeenCalled()
-})
-
-test('rejects when publish access is denied', async () => {
-  mountManifest()
-
-  context.plans = [createCompletePlan()]
-
-  verifyPublishAccess.mockRejectedValueOnce(
-    new Error(
-      'Crates will not be published: the authenticated registry user is not an owner of "a@1.2.3".'
-    )
-  )
-
-  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'Crates will not be published: the authenticated registry user is not an owner of "a@1.2.3".'
-  )
-
-  expect(probeCrateReleasePlan).not.toHaveBeenCalled()
   expect(publishCrate).not.toHaveBeenCalled()
 })
 

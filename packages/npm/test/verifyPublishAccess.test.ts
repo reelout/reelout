@@ -5,6 +5,7 @@ import '../../../test/mock/env'
 
 import type { ReleasePlan } from '@reelout/core'
 import {
+  markCredentialFallbacks,
   PLUGIN_NAME,
   verifyPublishAccess,
   type PackageManagerInfo,
@@ -13,7 +14,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { context, logger } from '../../../test/mock/context'
+import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -1021,6 +1022,37 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
     expect(verdicts.get(plan)).toBe('unknown')
     expect(execCommand).not.toHaveBeenCalled()
     expect(permissionWarnings()).toHaveLength(1)
+  })
+})
+
+test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens are also available', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-id-token',
+    }
+
+    markCredentialFallbacks(localContext, ['a'])
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      localContext,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+    expect(execCommand).toHaveBeenCalled()
+    expect(permissionWarnings()).toHaveLength(0)
   })
 })
 

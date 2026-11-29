@@ -9,6 +9,7 @@ import { createConsola } from 'consola/core'
 import { Writable } from 'node:stream'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
+import { createRecordingStream, writeThrough } from '../../../test/mock/streams'
 
 const execCommand = vi.hoisted(() => vi.fn())
 const outputStreams = vi.hoisted(
@@ -52,55 +53,14 @@ afterEach(() => {
   outputStreams.length = 0
 })
 
-function createRecordingStream(): { stream: Writable; chunks: string[] } {
-  const chunks: string[] = []
-
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  return { stream, chunks }
-}
-
-function writeThrough(
-  stream: NodeJS.WritableStream | undefined,
-  chunk: string
-): Promise<void> {
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-
-  stream?.write(chunk, (error) => {
-    if (error) {
-      reject(error)
-    } else {
-      resolve()
-    }
-  })
-
-  return promise
-}
-
 test('streams publish output when attached to an interactive terminal', async () => {
   resolvePackageManager.mockResolvedValue('npm')
 
-  const stdoutChunks: string[] = []
-  const stderrChunks: string[] = []
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      stdoutChunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  context.stderr = new Writable({
-    write(chunk, _encoding, callback) {
-      stderrChunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
 
   Object.assign(context.stdout, { isTTY: true })
 
@@ -113,13 +73,11 @@ test('streams publish output when attached to an interactive terminal', async ()
   expect(streams?.stderr).toBeInstanceOf(Writable)
   expect(streams?.stderr).not.toBe(context.stderr)
 
-  streams?.stdout?.write('publish output')
-  streams?.stderr?.write('publish diagnostics')
+  await writeThrough(streams?.stdout, 'publish output')
+  await writeThrough(streams?.stderr, 'publish diagnostics')
 
-  await new Promise((resolve) => setImmediate(resolve))
-
-  expect(stdoutChunks).toEqual(['publish output'])
-  expect(stderrChunks).toEqual(['publish diagnostics'])
+  expect(stdout.chunks).toEqual(['publish output'])
+  expect(stderr.chunks).toEqual(['publish diagnostics'])
 })
 
 test('judges the environment from stdout alone', async () => {
@@ -180,6 +138,8 @@ test('keeps publish output out of CI logs when debug is disabled', async () => {
   context.stdout = stdout.stream
   context.stderr = stderr.stream
 
+  Object.assign(context.stdout, { isTTY: true })
+
   await publishPackage(context, plan)
 
   const streams = outputStreams.at(-1)
@@ -199,14 +159,9 @@ test('streams publish output into the CI job log when debug is enabled', async (
   context.env = { ...context.env, CI: 'true' }
   context.debug = true
 
-  const chunks: string[] = []
+  const stdout = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
 
   await publishPackage(context, plan)
 
@@ -215,11 +170,9 @@ test('streams publish output into the CI job log when debug is enabled', async (
   expect(streams?.stdout).toBeInstanceOf(Writable)
   expect(streams?.stdout).not.toBe(context.stdout)
 
-  streams?.stdout?.write('publish output')
+  await writeThrough(streams?.stdout, 'publish output')
 
-  await new Promise((resolve) => setImmediate(resolve))
-
-  expect(chunks).toEqual(['publish output'])
+  expect(stdout.chunks).toEqual(['publish output'])
 })
 
 test('attaches streamed publish output to the failure error', async () => {

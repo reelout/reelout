@@ -12,6 +12,7 @@ import {
   getRegistryCredentialAliases,
   normalizeRegistry,
 } from './normalizeRegistry'
+import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 
 /** Timeout for published-tarball downloads, in milliseconds. */
@@ -27,9 +28,6 @@ export interface DownloadPublishedTarballOptions {
    * preferred over the tarball URL's own registry.
    */
   publishRegistry?: string | undefined
-
-  /** Download timeout in milliseconds, defaulting to 60 seconds. */
-  timeoutMs?: number | undefined
 }
 
 /**
@@ -70,7 +68,7 @@ export async function downloadPublishedTarball(
 
   const response = await fetch(tarballUrl, {
     headers: authorization ? { authorization } : {},
-    signal: requestSignal(context, options.timeoutMs),
+    signal: requestSignal(context, DOWNLOAD_TIMEOUT_MS),
   })
 
   if (!response.ok) {
@@ -80,25 +78,6 @@ export async function downloadPublishedTarball(
   }
 
   return Buffer.from(await response.arrayBuffer())
-}
-
-/**
- * Build the abort signal for a tarball download.
- *
- * Aborts when the release is aborted or the download outlives its
- * timeout, so a stalled registry cannot hang the release.
- *
- * @param context Release context containing environment and working directory
- * @param timeoutMs Download timeout in milliseconds, overriding the default
- * @returns The combined abort signal
- */
-function requestSignal(
-  context: ReleaseContext,
-  timeoutMs: number | undefined
-): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs ?? DOWNLOAD_TIMEOUT_MS)
-
-  return context.signal ? AbortSignal.any([context.signal, timeout]) : timeout
 }
 
 /**

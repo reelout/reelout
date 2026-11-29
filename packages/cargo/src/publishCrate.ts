@@ -74,12 +74,6 @@ export async function publishCrate(
   // or the CI job log.
   const quiet = isQuietEnvironment(context)
 
-  if (quiet) {
-    context.logger.debug(
-      'Suppressing publish output because no terminal is attached.'
-    )
-  }
-
   const capture = captureCommandOutput(context, { pipe: !quiet })
 
   try {

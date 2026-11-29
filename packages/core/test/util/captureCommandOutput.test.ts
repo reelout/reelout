@@ -4,21 +4,11 @@
 import '../../../../test/mock/env'
 
 import { appendCapturedDiagnostics, captureCommandOutput } from '@reelout/core'
-import { Writable } from 'node:stream'
 import { expect, test } from 'vitest'
-
-function createRecordingStream(): { stream: Writable; chunks: string[] } {
-  const chunks: string[] = []
-
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  return { stream, chunks }
-}
+import {
+  createRecordingStream,
+  writeThrough,
+} from '../../../../test/mock/streams'
 
 function createCapture(pipe: boolean) {
   const stdout = createRecordingStream()
@@ -34,25 +24,11 @@ function createCapture(pipe: boolean) {
   }
 }
 
-function write(stream: NodeJS.WritableStream, chunk: string): Promise<void> {
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-
-  stream.write(chunk, (error) => {
-    if (error) {
-      reject(error)
-    } else {
-      resolve()
-    }
-  })
-
-  return promise
-}
-
 test('forwards output live to the wrapped streams when piping', async () => {
   const { capture, stdout, stderr } = createCapture(true)
 
-  await write(capture.stdout, 'stdout output')
-  await write(capture.stderr, 'stderr output')
+  await writeThrough(capture.stdout, 'stdout output')
+  await writeThrough(capture.stderr, 'stderr output')
 
   expect(stdout.chunks).toEqual(['stdout output'])
   expect(stderr.chunks).toEqual(['stderr output'])
@@ -61,8 +37,8 @@ test('forwards output live to the wrapped streams when piping', async () => {
 test('keeps output out of the wrapped streams when not piping', async () => {
   const { capture, stdout, stderr } = createCapture(false)
 
-  await write(capture.stdout, 'stdout output')
-  await write(capture.stderr, 'stderr output')
+  await writeThrough(capture.stdout, 'stdout output')
+  await writeThrough(capture.stderr, 'stderr output')
 
   expect(stdout.chunks).toEqual([])
   expect(stderr.chunks).toEqual([])
@@ -71,7 +47,7 @@ test('keeps output out of the wrapped streams when not piping', async () => {
 test('reads the captured stdout when output is not piped', async () => {
   const { capture } = createCapture(false)
 
-  await write(capture.stdout, '  + foo@1.1.0\n')
+  await writeThrough(capture.stdout, '  + foo@1.1.0\n')
 
   expect(capture.readStdout()).toBe('+ foo@1.1.0')
 })
@@ -79,8 +55,8 @@ test('reads the captured stdout when output is not piped', async () => {
 test('reads diagnostics from stderr first', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stdout, 'stdout noise')
-  await write(capture.stderr, 'stderr details')
+  await writeThrough(capture.stdout, 'stdout noise')
+  await writeThrough(capture.stderr, 'stderr details')
 
   expect(capture.readDiagnostics()).toBe('stderr details')
 })
@@ -88,7 +64,7 @@ test('reads diagnostics from stderr first', async () => {
 test('falls back to stdout when stderr stayed empty', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stdout, 'stdout details')
+  await writeThrough(capture.stdout, 'stdout details')
 
   expect(capture.readDiagnostics()).toBe('stdout details')
 })
@@ -96,7 +72,7 @@ test('falls back to stdout when stderr stayed empty', async () => {
 test('trims surrounding whitespace from the captured diagnostics', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stderr, '\n  failure details  \n')
+  await writeThrough(capture.stderr, '\n  failure details  \n')
 
   expect(capture.readDiagnostics()).toBe('failure details')
 })
@@ -104,7 +80,7 @@ test('trims surrounding whitespace from the captured diagnostics', async () => {
 test('keeps the last 64 KiB of a single oversized write', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stderr, 'x'.repeat(64 * 1024) + 'tail marker')
+  await writeThrough(capture.stderr, 'x'.repeat(64 * 1024) + 'tail marker')
 
   const diagnostics = capture.readDiagnostics()
 
@@ -115,8 +91,8 @@ test('keeps the last 64 KiB of a single oversized write', async () => {
 test('drops whole chunks once the tail bound is exceeded', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stderr, 'a'.repeat(70 * 1024))
-  await write(capture.stderr, 'b'.repeat(100))
+  await writeThrough(capture.stderr, 'a'.repeat(70 * 1024))
+  await writeThrough(capture.stderr, 'b'.repeat(100))
 
   expect(capture.readDiagnostics()).toBe('b'.repeat(100))
 })
@@ -124,7 +100,7 @@ test('drops whole chunks once the tail bound is exceeded', async () => {
 test('drops a partial UTF-8 character from the tail start', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stdout, 'é'.repeat(64 * 1024) + 'x')
+  await writeThrough(capture.stdout, 'é'.repeat(64 * 1024) + 'x')
 
   const stdout = capture.readStdout()
 
@@ -136,7 +112,7 @@ test('drops a partial UTF-8 character from the tail start', async () => {
 test('appends captured diagnostics to the failure error message', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stderr, 'npm ERR! code EPUBLISHCONFLICT')
+  await writeThrough(capture.stderr, 'npm ERR! code EPUBLISHCONFLICT')
 
   const failure = new Error("Command 'npm publish' failed (exit code 1)")
 
@@ -151,7 +127,7 @@ test('appends captured diagnostics to the failure error message', async () => {
 test('wraps non-error causes in an error carrying their message', async () => {
   const { capture } = createCapture(true)
 
-  await write(capture.stderr, 'failure details')
+  await writeThrough(capture.stderr, 'failure details')
 
   const result = appendCapturedDiagnostics('boom', capture) as Error
 

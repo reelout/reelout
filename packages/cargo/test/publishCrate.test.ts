@@ -6,6 +6,7 @@ import { publishCrate } from '@reelout/cargo'
 import { Writable } from 'node:stream'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
+import { createRecordingStream, writeThrough } from '../../../test/mock/streams'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -13,6 +14,11 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command: string, args: readonly string[], options: unknown) =>
     execCommand(command, args, options),
 }))
+
+interface CommandStreams {
+  stdout?: NodeJS.WritableStream | undefined
+  stderr?: NodeJS.WritableStream | undefined
+}
 
 interface CreatePlanOptions {
   name?: string | undefined
@@ -43,23 +49,6 @@ function createPlan(options: CreatePlanOptions = {}): ReleasePlan {
 beforeEach(() => {
   vi.resetAllMocks()
 })
-
-function writeThrough(
-  stream: NodeJS.WritableStream | undefined,
-  chunk: string
-): Promise<void> {
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-
-  stream?.write(chunk, (error) => {
-    if (error) {
-      reject(error)
-    } else {
-      resolve()
-    }
-  })
-
-  return promise
-}
 
 test('skips private crates', async () => {
   await expect(
@@ -176,61 +165,11 @@ test('injects the trusted-publishing registry token into the environment', async
 test('keeps publish output out of CI logs when debug is disabled', async () => {
   context.env = { CI: 'true' }
 
-  const stdoutChunks: string[] = []
-  const stderrChunks: string[] = []
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      stdoutChunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  context.stderr = new Writable({
-    write(chunk, _encoding, callback) {
-      stderrChunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  await publishCrate(
-    context,
-    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
-    {}
-  )
-
-  const options = execCommand.mock.calls[0]?.[2] as {
-    stdout?: NodeJS.WritableStream | undefined
-    stderr?: NodeJS.WritableStream | undefined
-  }
-
-  expect(options.stdout).toBeInstanceOf(Writable)
-  expect(options.stderr).toBeInstanceOf(Writable)
-
-  await writeThrough(options.stdout, 'publish output')
-  await writeThrough(options.stderr, 'publish diagnostics')
-
-  expect(stdoutChunks).toEqual([])
-  expect(stderrChunks).toEqual([])
-})
-
-test('streams publish output when attached to a terminal', async () => {
-  const stdoutChunks: string[] = []
-  const stderrChunks: string[] = []
-
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      stdoutChunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  context.stderr = new Writable({
-    write(chunk, _encoding, callback) {
-      stderrChunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
 
   Object.assign(context.stdout, { isTTY: true })
 
@@ -240,37 +179,26 @@ test('streams publish output when attached to a terminal', async () => {
     {}
   )
 
-  const options = execCommand.mock.calls[0]?.[2] as {
-    stdout?: NodeJS.WritableStream | undefined
-    stderr?: NodeJS.WritableStream | undefined
-  }
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
 
   expect(options.stdout).toBeInstanceOf(Writable)
-  expect(options.stdout).not.toBe(context.stdout)
   expect(options.stderr).toBeInstanceOf(Writable)
-  expect(options.stderr).not.toBe(context.stderr)
 
-  options.stdout?.write('publish output')
-  options.stderr?.write('publish diagnostics')
+  await writeThrough(options.stdout, 'publish output')
+  await writeThrough(options.stderr, 'publish diagnostics')
 
-  await new Promise((resolve) => setImmediate(resolve))
-
-  expect(stdoutChunks).toEqual(['publish output'])
-  expect(stderrChunks).toEqual(['publish diagnostics'])
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual([])
 })
 
-test('streams publish output into the CI job log when debug is enabled', async () => {
-  context.env = { CI: 'true' }
-  context.debug = true
+test('streams publish output when attached to a terminal', async () => {
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
 
-  const chunks: string[] = []
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
+  Object.assign(context.stdout, { isTTY: true })
 
   await publishCrate(
     context,
@@ -278,15 +206,42 @@ test('streams publish output into the CI job log when debug is enabled', async (
     {}
   )
 
-  const options = execCommand.mock.calls[0]?.[2] as {
-    stdout?: NodeJS.WritableStream | undefined
-  }
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
 
-  options.stdout?.write('publish output')
+  expect(options.stdout).toBeInstanceOf(Writable)
+  expect(options.stdout).not.toBe(context.stdout)
+  expect(options.stderr).toBeInstanceOf(Writable)
+  expect(options.stderr).not.toBe(context.stderr)
 
-  await new Promise((resolve) => setImmediate(resolve))
+  await writeThrough(options.stdout, 'publish output')
+  await writeThrough(options.stderr, 'publish diagnostics')
 
-  expect(chunks).toEqual(['publish output'])
+  expect(stdout.chunks).toEqual(['publish output'])
+  expect(stderr.chunks).toEqual(['publish diagnostics'])
+})
+
+test('streams publish output into the CI job log when debug is enabled', async () => {
+  context.env = { CI: 'true' }
+  context.debug = true
+
+  const stdout = createRecordingStream()
+
+  context.stdout = stdout.stream
+
+  await publishCrate(
+    context,
+    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+    {}
+  )
+
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
+
+  expect(options.stdout).toBeInstanceOf(Writable)
+  expect(options.stdout).not.toBe(context.stdout)
+
+  await writeThrough(options.stdout, 'publish output')
+
+  expect(stdout.chunks).toEqual(['publish output'])
 })
 
 test('attaches streamed publish output to the failure error', async () => {
@@ -309,9 +264,7 @@ test('attaches streamed publish output to the failure error', async () => {
   Object.assign(context.stdout, { isTTY: true })
 
   execCommand.mockImplementation(async (_command, _args, options) => {
-    const { stderr } = options as {
-      stderr?: NodeJS.WritableStream | undefined
-    }
+    const { stderr } = options as CommandStreams
 
     stderr?.write('error: failed to publish')
 
@@ -334,19 +287,12 @@ test('attaches streamed publish output to the failure error', async () => {
 })
 
 test('attaches captured publish output to the failure error in quiet runs', async () => {
-  const stdoutChunks: string[] = []
+  const stdout = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      stdoutChunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
 
   execCommand.mockImplementation(async (_command, _args, options) => {
-    const { stderr } = options as {
-      stderr?: NodeJS.WritableStream | undefined
-    }
+    const { stderr } = options as CommandStreams
 
     await writeThrough(stderr, 'error: failed to publish')
 
@@ -363,14 +309,12 @@ test('attaches captured publish output to the failure error in quiet runs', asyn
     "Command 'cargo publish -p a' failed (exit code 101)\nerror: failed to publish"
   )
 
-  expect(stdoutChunks).toEqual([])
+  expect(stdout.chunks).toEqual([])
 })
 
 test('resolves with the captured publish output', async () => {
   execCommand.mockImplementation(async (_command, _args, options) => {
-    const { stdout } = options as {
-      stdout?: NodeJS.WritableStream | undefined
-    }
+    const { stdout } = options as CommandStreams
 
     await writeThrough(stdout, '  Published crate a v1.2.3\n')
   })

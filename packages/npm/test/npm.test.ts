@@ -17,6 +17,7 @@ import plugin, {
   PLUGIN_NAME,
   writePackageJson,
 } from '@reelout/npm'
+import { markCredentialFallbacks } from '@reelout/npm/prepareAuth'
 import { vol } from 'memfs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -26,6 +27,7 @@ import { c as tarCreate } from 'tar'
 import { beforeEach, expect, test, vi } from 'vitest'
 import {
   context,
+  createMockContext,
   createMockRepository,
   logger,
   repository,
@@ -96,6 +98,7 @@ vi.mock(import('@reelout/npm/loadPackages'), async (importActual) => ({
 }))
 
 vi.mock(import('@reelout/npm/prepareAuth'), async (importActual) => ({
+  ...(await importActual()),
   prepareAuth: async (...args) =>
     (await prepareAuth(...args)) ?? (await importActual()).prepareAuth(...args),
 }))
@@ -1881,6 +1884,48 @@ test('verifies trusted publishing in dry-run mode', async () => {
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(verifyTrustedPublishing).toHaveBeenCalledTimes(1)
+})
+
+test('verifies publish access and probes with the injected NPM_TOKEN when trusted publishing falls back to credentials', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    NPM_TOKEN: 'mock-npm-token',
+  }
+
+  verifyTrustedPublishing.mockImplementation(async () => {
+    markCredentialFallbacks(localContext, ['a'])
+
+    return new Set()
+  })
+
+  mountPackageFixture()
+
+  localContext.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(localContext, [plugin()])
+
+  const injectedEnv = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    NPM_TOKEN: 'mock-npm-token',
+    'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+  }
+
+  expect(execCommand.mock.calls).toEqual([
+    [
+      'npm',
+      ['view', 'a', '--json', '--registry', NPMJS],
+      { cwd: '/repo/a', env: injectedEnv, signal: undefined },
+    ],
+    [
+      'npm',
+      ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+      { cwd: '/repo/a', env: injectedEnv, signal: undefined },
+    ],
+  ])
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+  expect(localContext.outcome?.status).toBe('success')
 })
 
 test('fails configuration when the package manager cannot publish with OIDC trusted publishing', async () => {

@@ -94,6 +94,34 @@ export async function hasConfiguredAuth(
 }
 
 /**
+ * Determine whether a Yarn Berry release publishes with configured
+ * registry credentials, which take precedence over its OIDC environment
+ * tokens.
+ *
+ * Yarn Berry applies its `npmAuthToken` and `npmAuthIdent` settings in
+ * preference to the OIDC trusted-publishing exchange, so releases with
+ * configured credentials publish with those instead of trusted
+ * publishing. Other package managers take the OIDC exchange over ambient
+ * credentials, so only Yarn Berry releases prefer the configured ones.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
+ * @returns True when the release is Yarn Berry with configured registry
+ * credentials, otherwise false
+ */
+export async function prefersConfiguredYarnAuth(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>
+): Promise<boolean> {
+  return (
+    packageManager.isYarnBerry === true &&
+    (await hasConfiguredAuth(context, pkg, packageManager))
+  )
+}
+
+/**
  * Determine whether configured registry credentials exist for a resolved
  * registry.
  *

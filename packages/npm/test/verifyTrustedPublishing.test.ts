@@ -6,6 +6,7 @@ import '../../../test/mock/env'
 import type { ReleasePlan } from '@reelout/core'
 import {
   assertOidcCapablePackageManager,
+  isCredentialFallback,
   PLUGIN_NAME,
   verifyTrustedPublishing,
   type PackageManagerInfo,
@@ -14,7 +15,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { context, logger } from '../../../test/mock/context'
+import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const fetchMock = vi.hoisted(() => vi.fn())
 
@@ -900,8 +901,10 @@ test('skips Yarn Berry plans that publish with configured registry credentials',
 
 test('warns and falls back to NPM_TOKEN when the npm exchange is rejected', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
     }
@@ -909,7 +912,7 @@ test('warns and falls back to NPM_TOKEN when the npm exchange is rejected', asyn
     mockExchange(404, { message: 'not configured' })
 
     const verified = await verifyTrustedPublishing(
-      context,
+      localContext,
       [createPlan({ name: 'a' })],
       createPackageManager('npm')
     )
@@ -923,13 +926,17 @@ test('warns and falls back to NPM_TOKEN when the npm exchange is rejected', asyn
         )
       )
     ).toHaveLength(1)
+
+    expect(isCredentialFallback(localContext, 'a')).toBe(true)
   })
 })
 
 test('warns and falls back to ambient registry credentials when the npm exchange is rejected', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
     await writeFile(
       path.join(cwd, '.npmrc'),
@@ -939,7 +946,7 @@ test('warns and falls back to ambient registry credentials when the npm exchange
     mockExchange(403, { message: 'workflow not allowed' })
 
     const verified = await verifyTrustedPublishing(
-      context,
+      localContext,
       [createPlan({ name: 'a' })],
       createPackageManager('npm')
     )
@@ -953,6 +960,50 @@ test('warns and falls back to ambient registry credentials when the npm exchange
         )
       )
     ).toHaveLength(1)
+
+    expect(isCredentialFallback(localContext, 'a')).toBe(true)
+  })
+})
+
+test('does not mark credential fallbacks when the exchange fails without credentials to fall back to', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+    mockExchange(404, { message: 'not configured' })
+
+    await expect(
+      verifyTrustedPublishing(
+        localContext,
+        [createPlan({ name: 'a' })],
+        createPackageManager('npm')
+      )
+    ).rejects.toThrow(
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured).'
+    )
+
+    expect(isCredentialFallback(localContext, 'a')).toBe(false)
+  })
+})
+
+test('does not mark credential fallbacks when the exchange succeeds', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+    mockExchange()
+
+    await verifyTrustedPublishing(
+      localContext,
+      [createPlan({ name: 'a' })],
+      createPackageManager('npm')
+    )
+
+    expect(isCredentialFallback(localContext, 'a')).toBe(false)
   })
 })
 
