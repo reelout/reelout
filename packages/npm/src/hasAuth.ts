@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { isTruthyString } from '@reelout/core'
+import { isCI, isGitHubActions, isTruthyString } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -317,8 +317,8 @@ export function usesYarnOidcTrustedPublishing(
  */
 export function hasOidcPlatform(env: Readonly<NodeJS.ProcessEnv>): boolean {
   return (
-    isTruthyString(env.CI) &&
-    (isTruthyString(env.GITHUB_ACTIONS) ||
+    isCI(env) &&
+    (isGitHubActions(env) ||
       isTruthyString(env.GITLAB_CI) ||
       isTruthyString(env.CIRCLECI))
   )
