@@ -5,12 +5,16 @@ import '../../../test/mock/env'
 
 import Config from '@npmcli/config'
 import type { Package } from '@reelout/core'
-import { prepareAuth } from '@reelout/npm'
+import {
+  isCredentialFallback,
+  markCredentialFallbacks,
+  prepareAuth,
+} from '@reelout/npm'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext, logger } from '../../../test/mock/context'
 
 vi.mock(import('@npmcli/config'), async (importActual) => importActual())
 
@@ -103,6 +107,7 @@ test('returns npm configuration environment variables when package manager is cl
 
     expect(env).toMatchInlineSnapshot(`
       {
+        "NPM_AUTH_TOKEN": "mock-npm-token",
         "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
       }
     `)
@@ -122,5 +127,254 @@ test('returns YARN_NPM_AUTH_TOKEN environment variable when package manager is y
         "YARN_NPM_AUTH_TOKEN": "mock-npm-token",
       }
     `)
+  })
+})
+
+test('skips YARN_NPM_AUTH_TOKEN injection when the publish registry is outside the Yarn defaults', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN was not injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('warns about an unmatched publish registry only once per registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://registry.npmmirror.com' },
+      })
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN was not injected for "https://registry.npmmirror.com/": Yarn Berry would apply it to every registry without its own credentials.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('returns YARN_NPM_AUTH_TOKEN when the publish registry matches the configured Yarn registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmRegistryServer: https://npm.pkg.github.com\n'
+    )
+
+    await using env = await prepareAuth(context, pkg1, { isYarnBerry: true })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "YARN_NPM_AUTH_TOKEN": "mock-npm-token",
+      }
+    `)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('NPM_TOKEN was not injected for')
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test('injects NPM_TOKEN for credential fallbacks whose OIDC environment tokens no longer authenticate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+    }
+
+    markCredentialFallbacks(localContext, ['a'])
+
+    await using env = await prepareAuth(
+      localContext,
+      { location: '.', name: 'a' },
+      { isNpm: true }
+    )
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+      }
+    `)
+  })
+})
+
+test('keeps skipping authentication for unmarked packages whose OIDC environment tokens authenticate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+    }
+
+    expect(
+      await prepareAuth(
+        localContext,
+        { location: '.', name: 'a' },
+        { isNpm: true }
+      )
+    ).toBeUndefined()
+  })
+})
+
+test('prefers ambient registry credentials over injection for credential fallbacks', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    markCredentialFallbacks(localContext, ['a'])
+
+    expect(
+      await prepareAuth(
+        localContext,
+        { location: '.', name: 'a' },
+        { isNpm: true }
+      )
+    ).toBeUndefined()
+  })
+})
+
+test('reports undefined package names as no credential fallback', () => {
+  expect(isCredentialFallback(context, undefined)).toBe(false)
+})
+
+test('scopes credential fallback marks to one release context', () => {
+  const first = createMockContext()
+
+  const other = createMockContext()
+
+  markCredentialFallbacks(first, ['a'])
+
+  expect(isCredentialFallback(first, 'a')).toBe(true)
+  expect(isCredentialFallback(other, 'a')).toBe(false)
+
+  markCredentialFallbacks(other, ['a'])
+
+  expect(isCredentialFallback(other, 'a')).toBe(true)
+
+  markCredentialFallbacks(first, ['b'])
+
+  expect(isCredentialFallback(first, 'a')).toBe(true)
+  expect(isCredentialFallback(first, 'b')).toBe(true)
+  expect(isCredentialFallback(other, 'b')).toBe(false)
+})
+
+test('warns about an unmatched publish registry once per release context', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const first = createMockContext()
+
+    const second = createMockContext()
+
+    first.cwd = cwd
+
+    second.cwd = cwd
+
+    first.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    second.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://registry.npmmirror.com' },
+      })
+    )
+
+    expect(
+      await prepareAuth(first, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      await prepareAuth(second, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN was not injected for "https://registry.npmmirror.com/": Yarn Berry would apply it to every registry without its own credentials.'
+          )
+      )
+    ).toHaveLength(2)
   })
 })

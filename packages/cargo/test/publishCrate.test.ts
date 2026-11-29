@@ -3,8 +3,10 @@
 
 import type { ReleasePlan } from '@reelout/core'
 import { publishCrate } from '@reelout/cargo'
+import { Writable } from 'node:stream'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
+import { createRecordingStream, writeThrough } from '../../../test/mock/stream'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -12,6 +14,11 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command: string, args: readonly string[], options: unknown) =>
     execCommand(command, args, options),
 }))
+
+interface CommandStreams {
+  stdout?: NodeJS.WritableStream | undefined
+  stderr?: NodeJS.WritableStream | undefined
+}
 
 interface CreatePlanOptions {
   name?: string | undefined
@@ -44,29 +51,37 @@ beforeEach(() => {
 })
 
 test('skips private crates', async () => {
-  await publishCrate(context, createPlan({ name: 'a', private: true }), {})
+  await expect(
+    publishCrate(context, createPlan({ name: 'a', private: true }), {})
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('skips unnamed crates', async () => {
-  await publishCrate(context, createPlan({ name: undefined }), {})
+  await expect(
+    publishCrate(context, createPlan({ name: undefined }), {})
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('skips crates without a release version', async () => {
-  await publishCrate(context, createPlan({ name: 'a', releaseVersion: null }))
+  await expect(
+    publishCrate(context, createPlan({ name: 'a', releaseVersion: null }))
+  ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()
 })
 
 test('publishes a crate with cargo publish', async () => {
-  await publishCrate(
-    context,
-    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
-    {}
-  )
+  await expect(
+    publishCrate(
+      context,
+      createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+      {}
+    )
+  ).resolves.toBe('')
 
   expect(execCommand.mock.calls).toEqual([
     [
@@ -76,8 +91,8 @@ test('publishes a crate with cargo publish', async () => {
         cwd: '/repo',
         env: {},
         signal: undefined,
-        stdout: undefined,
-        stderr: undefined,
+        stdout: expect.any(Writable),
+        stderr: expect.any(Writable),
       },
     ],
   ])
@@ -142,13 +157,21 @@ test('injects the trusted-publishing registry token into the environment', async
       CARGO_REGISTRY_TOKEN: 'mock-publish-token',
     },
     signal: undefined,
-    stdout: undefined,
-    stderr: undefined,
+    stdout: expect.any(Writable),
+    stderr: expect.any(Writable),
   })
 })
 
-test('forwards output streams in loud environments', async () => {
+test('keeps publish output out of CI logs when debug is disabled', async () => {
   context.env = { CI: 'true' }
+
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
+  Object.assign(context.stdout, { isTTY: true })
 
   await publishCrate(
     context,
@@ -156,11 +179,142 @@ test('forwards output streams in loud environments', async () => {
     {}
   )
 
-  expect(execCommand.mock.calls[0]?.[2]).toEqual({
-    cwd: '/repo',
-    env: { CI: 'true' },
-    signal: undefined,
-    stdout: context.stdout,
-    stderr: context.stderr,
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
+
+  expect(options.stdout).toBeInstanceOf(Writable)
+  expect(options.stderr).toBeInstanceOf(Writable)
+
+  await writeThrough(options.stdout, 'publish output')
+  await writeThrough(options.stderr, 'publish diagnostics')
+
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual([])
+})
+
+test('streams publish output when attached to a terminal', async () => {
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
+  Object.assign(context.stdout, { isTTY: true })
+
+  await publishCrate(
+    context,
+    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+    {}
+  )
+
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
+
+  expect(options.stdout).toBeInstanceOf(Writable)
+  expect(options.stdout).not.toBe(context.stdout)
+  expect(options.stderr).toBeInstanceOf(Writable)
+  expect(options.stderr).not.toBe(context.stderr)
+
+  await writeThrough(options.stdout, 'publish output')
+  await writeThrough(options.stderr, 'publish diagnostics')
+
+  expect(stdout.chunks).toEqual(['publish output'])
+  expect(stderr.chunks).toEqual(['publish diagnostics'])
+})
+
+test('streams publish output into the CI job log when debug is enabled', async () => {
+  context.env = { CI: 'true' }
+  context.debug = true
+
+  const stdout = createRecordingStream()
+
+  context.stdout = stdout.stream
+
+  await publishCrate(
+    context,
+    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+    {}
+  )
+
+  const options = execCommand.mock.calls[0]?.[2] as CommandStreams
+
+  expect(options.stdout).toBeInstanceOf(Writable)
+  expect(options.stdout).not.toBe(context.stdout)
+
+  await writeThrough(options.stdout, 'publish output')
+
+  expect(stdout.chunks).toEqual(['publish output'])
+})
+
+test('attaches streamed publish output to the failure error', async () => {
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
+
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
+
+  Object.assign(context.stdout, { isTTY: true })
+
+  execCommand.mockImplementation(async (_command, _args, options) => {
+    const { stderr } = options as CommandStreams
+
+    stderr?.write('error: failed to publish')
+
+    await new Promise((resolve) => setImmediate(resolve))
+
+    throw new Error("Command 'cargo publish -p a' failed (exit code 101)")
   })
+
+  await expect(
+    publishCrate(
+      context,
+      createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+      {}
+    )
+  ).rejects.toThrow(
+    "Command 'cargo publish -p a' failed (exit code 101)\nerror: failed to publish"
+  )
+
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual(['error: failed to publish'])
+})
+
+test('attaches captured publish output to the failure error in quiet runs', async () => {
+  const stdout = createRecordingStream()
+
+  context.stdout = stdout.stream
+
+  execCommand.mockImplementation(async (_command, _args, options) => {
+    const { stderr } = options as CommandStreams
+
+    await writeThrough(stderr, 'error: failed to publish')
+
+    throw new Error("Command 'cargo publish -p a' failed (exit code 101)")
+  })
+
+  await expect(
+    publishCrate(
+      context,
+      createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+      {}
+    )
+  ).rejects.toThrow(
+    "Command 'cargo publish -p a' failed (exit code 101)\nerror: failed to publish"
+  )
+
+  expect(stdout.chunks).toEqual([])
+})
+
+test('resolves with the captured publish output', async () => {
+  execCommand.mockImplementation(async (_command, _args, options) => {
+    const { stderr } = options as CommandStreams
+
+    await writeThrough(stderr, '  Published crate a v1.2.3\n')
+  })
+
+  await expect(
+    publishCrate(
+      context,
+      createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+      {}
+    )
+  ).resolves.toBe('Published crate a v1.2.3')
 })

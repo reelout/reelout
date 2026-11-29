@@ -17,6 +17,7 @@ import plugin, {
   PLUGIN_NAME,
   writePackageJson,
 } from '@reelout/npm'
+import { markCredentialFallbacks } from '@reelout/npm/prepareAuth'
 import { vol } from 'memfs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -26,6 +27,7 @@ import { c as tarCreate } from 'tar'
 import { beforeEach, expect, test, vi } from 'vitest'
 import {
   context,
+  createMockContext,
   createMockRepository,
   logger,
   repository,
@@ -40,10 +42,9 @@ const prepareAuth = vi.hoisted(() =>
 )
 
 const publishPackage = vi.hoisted(() =>
-  vi.fn(
-    async (cwd: string, ...args: unknown[]): Promise<void> =>
-      await prepareAuth({ cwd })
-  )
+  vi.fn(async (cwd: string, ...args: unknown[]): Promise<undefined> => {
+    await prepareAuth({ cwd })
+  })
 )
 
 const isGitHubRepositoryPublic = vi.hoisted(() => vi.fn())
@@ -59,6 +60,8 @@ const resolvePackageManager = vi.hoisted(() => vi.fn())
 const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 const verifyTrustedPublishing = vi.hoisted(() => vi.fn())
+
+const assertOidcCapablePackageManager = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -95,6 +98,7 @@ vi.mock(import('@reelout/npm/loadPackages'), async (importActual) => ({
 }))
 
 vi.mock(import('@reelout/npm/prepareAuth'), async (importActual) => ({
+  ...(await importActual()),
   prepareAuth: async (...args) =>
     (await prepareAuth(...args)) ?? (await importActual()).prepareAuth(...args),
 }))
@@ -108,6 +112,7 @@ vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
 }))
 
 vi.mock(import('@reelout/npm/verifyTrustedPublishing'), () => ({
+  assertOidcCapablePackageManager,
   verifyTrustedPublishing,
 }))
 
@@ -1862,7 +1867,8 @@ test('verifies trusted publishing before probing publishable plans', async () =>
   expect(verifyTrustedPublishing).toHaveBeenCalledWith(
     context,
     context.plans,
-    expect.objectContaining({ name: 'npm', isNpm: true })
+    expect.objectContaining({ name: 'npm', isNpm: true }),
+    PLUGIN_NAME
   )
 })
 
@@ -1878,6 +1884,89 @@ test('verifies trusted publishing in dry-run mode', async () => {
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(verifyTrustedPublishing).toHaveBeenCalledTimes(1)
+})
+
+test('verifies publish access and probes with the injected NPM_TOKEN when trusted publishing falls back to credentials', async () => {
+  const context = createMockContext()
+
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    NPM_TOKEN: 'mock-npm-token',
+  }
+
+  verifyTrustedPublishing.mockImplementation(async () => {
+    markCredentialFallbacks(context, ['a'])
+
+    return new Set()
+  })
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  const injectedEnv = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    NPM_TOKEN: 'mock-npm-token',
+    'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+  }
+
+  expect(execCommand.mock.calls).toEqual([
+    [
+      'npm',
+      ['view', 'a', '--json', '--registry', NPMJS],
+      { cwd: '/repo/a', env: injectedEnv, signal: undefined },
+    ],
+    [
+      'npm',
+      ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+      { cwd: '/repo/a', env: injectedEnv, signal: undefined },
+    ],
+  ])
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('fails configuration when the package manager cannot publish with OIDC trusted publishing', async () => {
+  provideOIDCAuth()
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  assertOidcCapablePackageManager.mockRejectedValueOnce(
+    new Error(
+      'Trusted publishing requires npm >= 11.5.1, but "11.0.0" was found.'
+    )
+  )
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires npm >= 11.5.1, but "11.0.0" was found.'
+  )
+
+  expect(assertOidcCapablePackageManager).toHaveBeenCalledTimes(1)
+
+  expect(assertOidcCapablePackageManager).toHaveBeenCalledWith(
+    context,
+    expect.objectContaining({ name: 'npm', isNpm: true })
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('skips the OIDC capability assertion when publishing with tokens', async () => {
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(assertOidcCapablePackageManager).not.toHaveBeenCalled()
+
+  expect(publishPackage).toHaveBeenCalledTimes(1)
 })
 
 test('previews the authentication skip identically in dry-run mode', async () => {

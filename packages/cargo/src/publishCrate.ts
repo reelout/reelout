@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
-import { execCommand, isQuietEnvironment } from '@reelout/core'
+import {
+  appendCapturedDiagnostics,
+  captureCommandOutput,
+  execCommand,
+  isQuietEnvironment,
+} from '@reelout/core'
 
 /** Flags controlling a `cargo publish` invocation. */
 export interface PublishCrateOptions {
@@ -28,12 +33,13 @@ export interface PublishCrateOptions {
  * working directory
  * @param plan Release plan describing the target crate and release version
  * @param options Publishing flags including dry-run status
+ * @returns The captured publish output, or undefined when skipped
  */
 export async function publishCrate(
   context: ReleaseContext,
   plan: ReleasePlan,
   options: PublishCrateOptions = {}
-): Promise<void> {
+): Promise<string | undefined> {
   if (plan.package.private || !plan.package.name || !plan.release?.version) {
     context.logger.debug(
       'Crate publish was skipped: the crate is private, unnamed, or unversioned.'
@@ -58,21 +64,31 @@ export async function publishCrate(
     commandArgs.push('--no-verify')
   }
 
+  // Capture the publish output at the call site through tail-bounded
+  // wrappers in every mode: failures attach the captured output to the
+  // error (stderr first), keeping the publish-rejection classifier
+  // working, and the resolved value carries the publish output, which
+  // cargo reports on stderr. Quiet runs (CI, pipes, and other
+  // non-interactive shells without --debug) keep the capture to
+  // themselves, so a successful publish prints nothing; loud runs pipe
+  // the captured output live into the terminal or the CI job log.
   const quiet = isQuietEnvironment(context)
 
-  if (quiet) {
-    context.logger.debug(
-      'Suppressing publish output because no terminal or CI log is attached.'
-    )
+  const capture = captureCommandOutput(context, { pipe: !quiet })
+
+  try {
+    await execCommand('cargo', commandArgs, {
+      cwd: context.cwd,
+      env: options.registryToken
+        ? { ...context.env, CARGO_REGISTRY_TOKEN: options.registryToken }
+        : { ...context.env },
+      signal: context.signal,
+      stdout: capture.stdout,
+      stderr: capture.stderr,
+    })
+  } catch (cause) {
+    throw appendCapturedDiagnostics(cause, capture)
   }
 
-  await execCommand('cargo', commandArgs, {
-    cwd: context.cwd,
-    env: options.registryToken
-      ? { ...context.env, CARGO_REGISTRY_TOKEN: options.registryToken }
-      : { ...context.env },
-    signal: context.signal,
-    stdout: quiet ? undefined : context.stdout,
-    stderr: quiet ? undefined : context.stderr,
-  })
+  return capture.readDiagnostics()
 }

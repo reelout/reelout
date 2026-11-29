@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 export * from './buildTrailerPattern'
+export * from './captureCommandOutput'
 export * from './compact'
 export * from './execCommand'
 export * from './execGit'

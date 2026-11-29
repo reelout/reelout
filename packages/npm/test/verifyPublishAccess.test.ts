@@ -5,6 +5,7 @@ import '../../../test/mock/env'
 
 import type { ReleasePlan } from '@reelout/core'
 import {
+  markCredentialFallbacks,
   PLUGIN_NAME,
   verifyPublishAccess,
   type PackageManagerInfo,
@@ -13,7 +14,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { context, logger } from '../../../test/mock/context'
+import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -1024,6 +1025,37 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
   })
 })
 
+test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens are also available', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-id-token',
+    }
+
+    markCredentialFallbacks(localContext, ['a'])
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      localContext,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+    expect(execCommand).toHaveBeenCalled()
+    expect(permissionWarnings()).toHaveLength(0)
+  })
+})
+
 test('checks NPM_TOKEN credentials for plans on other registries when OIDC tokens are available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -1167,6 +1199,41 @@ test('verifies the injected token when NPM_TOKEN and OIDC tokens are both availa
       [plan],
       createPackageManager('yarn', true)
     )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['yarn', ['npm', 'info', 'a', '--json']],
+      ['yarn', ['npm', 'whoami', '--publish']],
+    ])
+  })
+})
+
+test('verifies configured credentials when Yarn Berry publishes with registry credentials on an OIDC platform', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmAuthToken: mock-configured-token\n'
+    )
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(context, [plan], {
+      ...createPackageManager('yarn', true),
+      version: '4.3.0',
+    })
 
     expect(verdicts.get(plan)).toBe('allowed')
 
@@ -1335,6 +1402,41 @@ test('resolves the identity once per registry across plans', async () => {
         (call[1] as readonly string[]).includes('whoami')
       )
     ).toHaveLength(1)
+  })
+})
+
+test('resolves the identity per package location for plans on the same registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const first = createPlan({ name: 'a', location: 'packages/a' })
+
+    const second = createPlan({
+      name: 'b',
+      version: '2.0.0',
+      location: 'packages/b',
+    })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [first, second],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(first)).toBe('allowed')
+    expect(verdicts.get(second)).toBe('allowed')
+
+    expect(
+      execCommand.mock.calls.filter((call) =>
+        (call[1] as readonly string[]).includes('whoami')
+      )
+    ).toHaveLength(2)
   })
 })
 
@@ -1556,6 +1658,36 @@ test('resolves the Yarn Berry identity from the plan package directory', async (
     expect(execCommand.mock.calls[1]).toEqual([
       'yarn',
       ['npm', 'whoami', '--publish'],
+      expect.objectContaining({
+        cwd: path.resolve(cwd, 'packages/a'),
+      }),
+    ])
+  })
+})
+
+test('resolves the npm identity from the plan package directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: 'a', location: 'packages/a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls[1]).toEqual([
+      'npm',
+      ['whoami', '--registry', NPMJS],
       expect.objectContaining({
         cwd: path.resolve(cwd, 'packages/a'),
       }),

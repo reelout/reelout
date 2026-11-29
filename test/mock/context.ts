@@ -12,7 +12,7 @@ import { createConsola, LogLevels } from 'consola/core'
 import { Writable } from 'node:stream'
 import { beforeEach, vi, type Mock } from 'vitest'
 
-const createMockContext = (): ReleaseContext => ({
+export const createMockContext = (): ReleaseContext => ({
   cwd: '/repo',
   env: {},
   today: '2026-01-01',
@@ -37,6 +37,7 @@ const createMockContext = (): ReleaseContext => ({
   allowEmpty: false,
   dryRun: false,
   strict: false,
+  debug: false,
   packages: [],
   plans: [],
   outcome: null,

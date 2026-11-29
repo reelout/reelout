@@ -7,7 +7,11 @@ import { colors } from 'consola/utils'
 import path from 'node:path'
 import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
-import { hasAuth, usesOidcTrustedPublishing } from './hasAuth'
+import {
+  hasAuth,
+  prefersConfiguredYarnAuth,
+  usesOidcTrustedPublishing,
+} from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import {
   isCompleteReleasePlan,
@@ -17,7 +21,7 @@ import { isJsonObject } from './isJsonObject'
 import { isCredentialsRejected } from './isCredentialsRejected'
 import { NOT_FOUND_PATTERN } from './probePublishedVersion'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
-import { prepareAuth, type Env } from './prepareAuth'
+import { isCredentialFallback, prepareAuth, type Env } from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { INVALID_CREDENTIALS_MESSAGE } from './verifyAuth'
@@ -84,12 +88,14 @@ type PackumentResult =
  * grants the identity publish access, `denied` when the registry shows no
  * publish access, and `unknown` when permission cannot be determined (OIDC
  * trusted publishing on the public npm registry, network failures, or
- * unsupported registries). Denied plans are aggregated into one error that
- * fails the release before any publish, while `unknown` verdicts only warn
- * because the registry rejects unauthorized publishes on its own — except for
- * plans whose trusted publishing `verifyTrustedPublishing` already verified,
- * which stay silent. Incomplete plans and plans from other plugins are
- * skipped.
+ * unsupported registries). Plans whose trusted publishing fell back to
+ * `NPM_TOKEN` or ambient registry credentials are checked against those
+ * credentials, because that is what their publish authenticates with.
+ * Denied plans are aggregated into one error that fails the release before
+ * any publish, while `unknown` verdicts only warn because the registry
+ * rejects unauthorized publishes on its own — except for plans whose trusted
+ * publishing `verifyTrustedPublishing` already verified, which stay silent.
+ * Incomplete plans and plans from other plugins are skipped.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -134,13 +140,15 @@ export async function verifyPublishAccess(
     // OIDC authentication takes precedence over an injected `NPM_TOKEN`, so
     // the spawned CLI commands would not share the credentials the publish
     // uses and the verdict stays inconclusive. Only the public npm registry
-    // supports OIDC trusted publishing, and Yarn never authenticates with
-    // OIDC tokens, so those plans stay conclusive.
-    const usesOidcAuth = usesOidcTrustedPublishing(
-      packageManager,
-      context.env,
-      registry
-    )
+    // supports OIDC trusted publishing; Yarn Berry publishes with it since
+    // 4.3.0, while Yarn Classic does not. Yarn Berry plans with configured
+    // registry credentials publish with those instead, and plans whose
+    // trusted publishing fell back to static credentials publish with the
+    // injected `NPM_TOKEN`, so both verdicts stay conclusive.
+    const usesOidcAuth =
+      usesOidcTrustedPublishing(packageManager, context.env, registry) &&
+      !isCredentialFallback(context, plan.package.name) &&
+      !(await prefersConfiguredYarnAuth(context, plan.package, packageManager))
 
     const verdict = usesOidcAuth
       ? 'unknown'
@@ -380,16 +388,18 @@ async function manifestPinsPublishRegistry(
 
 /**
  * Resolve the registry identity of the configured credentials, cached per
- * registry and, for Yarn Berry, package scope and directory.
+ * registry and package directory and, for Yarn Berry, package scope.
  *
- * Runs the package manager's `whoami` command against the publish registry.
- * Yarn Berry resolves the publish registry the same way `yarn npm publish`
- * does, so the command runs from the plan's package directory with the
+ * Runs the package manager's `whoami` command against the publish registry
+ * from the plan's package directory, the working directory the publish
+ * itself resolves configuration from. Yarn Berry resolves the publish
+ * registry the same way `yarn npm publish` does, running with the
  * `--publish` flag; scoped packages also pass `--scope` to prefer scope
  * credentials, unless the manifest pins `publishConfig.registry`, which
- * `--scope` would skip. Credential rejections fail the release, while other
- * failures and unusable output resolve to undefined so callers can fall
- * back to an unknown verdict.
+ * `--scope` would skip. npm and pnpm also read per-package `.npmrc` and
+ * `publishConfig` settings from the working directory. Credential
+ * rejections fail the release, while other failures and unusable output
+ * resolve to undefined so callers can fall back to an unknown verdict.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan whose credentials are resolved
@@ -409,7 +419,7 @@ async function resolveIdentity(
 
   const identityKey = packageManager.isYarnBerry
     ? `${registry}\0${scope ?? ''}\0${plan.package.location}`
-    : registry
+    : `${registry}\0${plan.package.location}`
 
   if (identities.has(identityKey)) {
     return identities.get(identityKey)
@@ -442,7 +452,7 @@ async function resolveIdentity(
         packageManager.isPnpm ? 'pnpm' : 'npm',
         ['whoami', '--registry', registry],
         {
-          cwd: context.cwd,
+          cwd: path.resolve(context.cwd, plan.package.location),
           env: { ...context.env, ...env },
           signal: context.signal,
         }
