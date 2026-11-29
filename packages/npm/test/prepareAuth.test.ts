@@ -132,6 +132,8 @@ test('returns YARN_NPM_AUTH_TOKEN environment variable when package manager is y
 
 test('skips YARN_NPM_AUTH_TOKEN injection when the publish registry is outside the Yarn defaults', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
@@ -163,6 +165,8 @@ test('skips YARN_NPM_AUTH_TOKEN injection when the publish registry is outside t
 
 test('warns about an unmatched publish registry only once per registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }

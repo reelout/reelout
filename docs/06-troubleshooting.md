@@ -6,9 +6,11 @@ Pass `--debug` for verbose output. In GitHub Actions, ReelOut enables debug
 logging automatically when `RUNNER_DEBUG` or `ACTIONS_STEP_DEBUG` is truthy.
 
 `--debug` also streams publish command output, such as `npm publish` or
-`cargo publish`, into the terminal or the CI job log. Without it, publish
-commands stay silent unless they fail, and failed commands attach their
-output to the error message instead.
+`cargo publish`, into the terminal or the CI job log. Interactive terminals
+stream that output live either way; without `--debug`, non-interactive
+runs — CI jobs and redirected output — keep publish commands silent unless
+they fail, and failed commands attach their output to the error message
+instead.
 
 ## Common errors
 
@@ -275,7 +277,7 @@ These warnings are non-fatal but usually worth investigating:
 - `Crates will not be published: a crates.io registry token is required.` — crate publishing was skipped for missing registry credentials.
 - `Crates will not be published: the cargo command is not available.` — crate publishing was skipped because `cargo` is not installed.
 - `Cargo.lock will not be refreshed: the cargo command is not available.` — the lockfile refresh was skipped because `cargo` is not installed.
-- `Publish access could not be verified for "<name>@<version>": publishing will proceed and fail if access is missing.` — crates.io ownership could not be determined for the crate; the publish attempt decides.
+- `Publish access could not be verified for "<name>@<version>": publishing will proceed and fail if access is missing.` — the sparse index could not be read, or the crate's planned version is missing from it and crates.io reports no endpoint for a token's publish permission; the publish attempt decides.
 - `GitHub releases will not be created: GITHUB_TOKEN is not set.` — GitHub releases were skipped for a missing token.
 - `GitLab releases will not be created: GITLAB_TOKEN is not set.` — GitLab releases were skipped for a missing token.
 - `Skipping publish of "<name>@<version>": already published with identical content.` — the registry already holds this exact version; npm also syncs the release-channel dist-tag.

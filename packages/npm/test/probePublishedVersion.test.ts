@@ -5,13 +5,17 @@ import '../../../test/mock/env'
 
 import type { Package, ReleasePlan } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
-import { probePublishedVersion } from '@reelout/npm'
+import { probePublishedVersion, writePackageJson } from '@reelout/npm'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { stringify } from 'yaml'
 import { context } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
+
+const fetchMock = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command: string, args: readonly string[], options: unknown) =>
@@ -21,6 +25,15 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
 vi.mock(import('@reelout/npm/prepareAuth'), () => ({
   prepareAuth: async () => undefined,
 }))
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.stubGlobal('fetch', (...args: unknown[]) => fetchMock(...args))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const packageManager = { name: 'npm' } as PackageManagerInfo
 
@@ -37,6 +50,59 @@ const plan = {
   history: [],
   release: { type: 'patch', version: '1.2.3' },
 } as ReleasePlan
+
+const scopedPkg = { name: '@babel/a', location: 'a' } as Package
+
+const scopedPlan = {
+  package: scopedPkg,
+  history: [],
+  release: { type: 'patch', version: '1.2.3' },
+} as ReleasePlan
+
+const NPMJS = 'https://registry.npmjs.org/'
+
+const MIRROR = 'https://mirror.example.com/'
+
+const PACKUMENT_URL = `${NPMJS}@babel%2Fa`
+
+/**
+ * Yarn Berry scope settings written to the fixture's `.yarnrc.yml`.
+ */
+interface YarnScopeSettings {
+  npmRegistryServer?: string
+  npmAuthToken?: string
+}
+
+/**
+ * Write a Yarn Berry project whose `@babel/a` package publishes to the npm
+ * registry while its scope resolves through the given settings.
+ */
+const writeScopedYarnProject = async (
+  cwd: string,
+  babelScope: YarnScopeSettings
+) => {
+  await mkdir(path.join(cwd, 'a'), { recursive: true })
+
+  await writeFile(
+    path.join(cwd, '.yarnrc.yml'),
+    stringify({ npmScopes: { babel: babelScope } })
+  )
+
+  await writePackageJson(path.join(cwd, 'a'), {
+    name: '@babel/a',
+    publishConfig: { registry: NPMJS },
+  })
+}
+
+/**
+ * Mock a packument response with the given status and body.
+ */
+const mockPackumentResponse = (status: number, body?: string) =>
+  fetchMock.mockResolvedValueOnce({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => body ?? '',
+  })
 
 test('drops non-string dist-tag values from the published probe result', async () => {
   execCommand.mockImplementationOnce(async () =>
@@ -187,5 +253,164 @@ test('reports absent when Yarn Berry falls back to the latest manifest', async (
     )
 
     expect(probe).toEqual({ status: 'absent' })
+  })
+})
+
+test('probes the publish registry directly when a Yarn Berry scope registry diverges', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: MIRROR })
+
+    mockPackumentResponse(
+      200,
+      JSON.stringify({
+        versions: {
+          '1.2.3': {
+            dist: {
+              tarball: 'https://registry.npmjs.org/@babel/a/-/a-1.2.3.tgz',
+              integrity: 'sha512-recorded-digest',
+            },
+          },
+        },
+        'dist-tags': { latest: '1.2.3' },
+      })
+    )
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({
+      status: 'published',
+      tarballUrl: 'https://registry.npmjs.org/@babel/a/-/a-1.2.3.tgz',
+      integrity: 'sha512-recorded-digest',
+      distTags: { latest: '1.2.3' },
+    })
+
+    expect(fetchMock.mock.calls[0]).toEqual([
+      PACKUMENT_URL,
+      { headers: {}, signal: expect.any(AbortSignal) },
+    ])
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('sends the Yarn scope credentials with the direct registry request', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, {
+      npmRegistryServer: MIRROR,
+      npmAuthToken: 'mock-scope-token',
+    })
+
+    mockPackumentResponse(200, JSON.stringify({ versions: { '1.2.3': {} } }))
+
+    await probePublishedVersion(context, scopedPlan, yarnBerryPackageManager)
+
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({
+      headers: { authorization: 'Bearer mock-scope-token' },
+      signal: expect.any(AbortSignal),
+    })
+  })
+})
+
+test('reports absent when the direct registry request returns not found', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: MIRROR })
+
+    mockPackumentResponse(404)
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({ status: 'absent' })
+  })
+})
+
+test('reports absent when the packument lacks the target version', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: MIRROR })
+
+    mockPackumentResponse(
+      200,
+      JSON.stringify({
+        versions: { '1.0.0': {} },
+        'dist-tags': { latest: '1.0.0' },
+      })
+    )
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({ status: 'absent' })
+  })
+})
+
+test('fails the probe when the direct registry request errors', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: MIRROR })
+
+    mockPackumentResponse(500)
+
+    await expect(
+      probePublishedVersion(context, scopedPlan, yarnBerryPackageManager)
+    ).rejects.toThrow(
+      'Registry metadata for "@babel/a@1.2.3" could not be fetched: HTTP 500'
+    )
+  })
+})
+
+test('keeps probing through the CLI when the Yarn Berry scope registry matches the publish registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: NPMJS })
+
+    execCommand.mockImplementationOnce(async () =>
+      JSON.stringify({
+        name: '@babel/a',
+        version: '1.2.3',
+        'dist-tags': { latest: '1.2.3' },
+      })
+    )
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({
+      status: 'published',
+      distTags: { latest: '1.2.3' },
+    })
+
+    expect(execCommand).toHaveBeenCalledWith(
+      'yarn',
+      ['npm', 'info', '@babel/a@1.2.3', '--json'],
+      {
+        cwd: path.resolve(cwd, 'a'),
+        env: { YARN_NPM_REGISTRY_SERVER: NPMJS },
+      }
+    )
+
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

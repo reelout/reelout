@@ -245,21 +245,11 @@ test('streams publish output into the CI job log when debug is enabled', async (
 })
 
 test('attaches streamed publish output to the failure error', async () => {
-  const chunks: string[] = []
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  context.stderr = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
 
   Object.assign(context.stdout, { isTTY: true })
 
@@ -283,7 +273,8 @@ test('attaches streamed publish output to the failure error', async () => {
     "Command 'cargo publish -p a' failed (exit code 101)\nerror: failed to publish"
   )
 
-  expect(chunks).toEqual(['error: failed to publish'])
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual(['error: failed to publish'])
 })
 
 test('attaches captured publish output to the failure error in quiet runs', async () => {

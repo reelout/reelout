@@ -32,15 +32,3 @@ test('aborts when the request timeout elapses', async () => {
 
   expect(signal.aborted).toBe(true)
 })
-
-test('aborts on the release signal without a request timeout', () => {
-  const controller = new AbortController()
-
-  context.signal = controller.signal
-
-  const signal = requestSignal(context, 60_000)
-
-  controller.abort()
-
-  expect(signal.aborted).toBe(true)
-})

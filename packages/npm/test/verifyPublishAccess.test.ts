@@ -1213,6 +1213,7 @@ test('verifies configured credentials when Yarn Berry publishes with registry cr
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
+      CI: 'true',
       NPM_ID_TOKEN: 'mock-id-token',
       GITHUB_ACTIONS: 'true',
     }

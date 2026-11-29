@@ -12,8 +12,9 @@ import { isCI } from './isCI'
  * where the provider records a job log that publish noise would pollute.
  * The debug flag opts back in: a debug run is never quiet, not even inside
  * CI, so `--debug` keeps the verbose output flowing. Quiet runs still
- * surface command output through `execCommand`'s failure diagnostics, so
- * failures stay diagnosable.
+ * surface command output on failure — `execCommand` attaches it to the
+ * failure diagnostics and captured commands attach their recorded output
+ * to the thrown error — so failures stay diagnosable.
  *
  * CI runs stay quiet even when the provider attaches a pseudo-terminal: the
  * `isCI` check guarantees it on top of the TTY check, so the job log keeps

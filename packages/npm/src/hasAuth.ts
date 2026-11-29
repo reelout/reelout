@@ -306,13 +306,16 @@ export function usesYarnOidcTrustedPublishing(
  * Determine whether a supported CI platform issued the OIDC environment
  * tokens.
  *
- * Yarn Berry offers its OIDC trusted-publishing exchange only on GitHub
- * Actions, GitLab CI, and CircleCI, so tokens from any other environment
- * never count as Yarn Berry credentials.
+ * Yarn Berry offers its OIDC trusted-publishing exchange only inside CI
+ * on GitHub Actions, GitLab CI, and CircleCI — its gate requires the
+ * generic `CI` flag alongside the platform variable — so tokens from any
+ * other environment never count as Yarn Berry credentials.
  *
  * @param env Environment variables to inspect
  * @returns True if a supported CI platform is active
  */
 export function hasOidcPlatform(env: Readonly<NodeJS.ProcessEnv>): boolean {
-  return Boolean(env.GITHUB_ACTIONS || env.GITLAB_CI || env.CIRCLECI)
+  return Boolean(
+    env.CI && (env.GITHUB_ACTIONS || env.GITLAB_CI || env.CIRCLECI)
+  )
 }

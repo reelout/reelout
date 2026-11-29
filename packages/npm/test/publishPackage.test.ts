@@ -178,21 +178,11 @@ test('streams publish output into the CI job log when debug is enabled', async (
 test('attaches streamed publish output to the failure error', async () => {
   resolvePackageManager.mockResolvedValue('npm')
 
-  const chunks: string[] = []
+  const stdout = createRecordingStream()
+  const stderr = createRecordingStream()
 
-  context.stdout = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
-
-  context.stderr = new Writable({
-    write(chunk, _encoding, callback) {
-      chunks.push(String(chunk))
-      callback()
-    },
-  })
+  context.stdout = stdout.stream
+  context.stderr = stderr.stream
 
   Object.assign(context.stdout, { isTTY: true })
 
@@ -208,7 +198,8 @@ test('attaches streamed publish output to the failure error', async () => {
     "Command 'npm publish' failed (exit code 1)\nnpm ERR! code EPUBLISHCONFLICT"
   )
 
-  expect(chunks).toEqual(['npm ERR! code EPUBLISHCONFLICT'])
+  expect(stdout.chunks).toEqual([])
+  expect(stderr.chunks).toEqual(['npm ERR! code EPUBLISHCONFLICT'])
 })
 
 test('attaches captured publish output to the failure error in quiet runs', async () => {

@@ -758,14 +758,18 @@ test('forwards the abort signal to the identity token request and the exchange',
   })
 })
 
-test('verifies trusted publishing for Yarn Berry releases on a supported CI platform', async () => {
+test('verifies trusted publishing for Yarn Berry releases with an identity token minted on GitHub Actions', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
-      NPM_ID_TOKEN: 'mock-id-token',
+      CI: 'true',
       GITHUB_ACTIONS: 'true',
+      NPM_ID_TOKEN: 'stale-id-token',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
     }
 
+    mockIdentityToken('mock-id-token')
     mockExchange()
 
     const verified = await verifyTrustedPublishing(
@@ -776,16 +780,31 @@ test('verifies trusted publishing for Yarn Berry releases on a supported CI plat
 
     expect(verified.size).toBe(1)
 
-    expect(fetchMock.mock.calls).toEqual([
-      [
-        exchangeEndpoint('a'),
-        {
-          method: 'POST',
-          headers: { authorization: 'Bearer mock-id-token' },
-          signal: expect.any(AbortSignal),
-        },
-      ],
-    ])
+    const [identityUrl, identityOptions] = fetchMock.mock.calls[0] as [
+      URL,
+      RequestInit,
+    ]
+
+    const [exchangeUrl, exchangeOptions] = fetchMock.mock.calls[1] as [
+      string,
+      RequestInit,
+    ]
+
+    expect(String(identityUrl)).toBe(
+      'https://github-actions-token/?audience=npm%3Aregistry.npmjs.org'
+    )
+
+    expect(identityOptions.headers).toEqual({
+      authorization: 'Bearer mock-request-token',
+    })
+
+    expect(exchangeUrl).toBe(exchangeEndpoint('a'))
+
+    expect(exchangeOptions.method).toBe('POST')
+
+    expect(exchangeOptions.headers).toEqual({
+      authorization: 'Bearer mock-id-token',
+    })
 
     expect(infoMessages()).toEqual([
       'Trusted publishing verified for "a@1.2.3".',
@@ -793,10 +812,32 @@ test('verifies trusted publishing for Yarn Berry releases on a supported CI plat
   })
 })
 
+test('fails the release when Yarn Berry cannot mint an identity token on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      GITHUB_ACTIONS: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+    }
+
+    await expect(
+      verifyTrustedPublishing(context, [createPlan({ name: 'a' })], {
+        ...createPackageManager('yarn', true),
+        version: '4.3.0',
+      })
+    ).rejects.toThrow('OIDC identity token is not available.')
+  })
+})
+
 test('verifies trusted publishing for Yarn Berry releases on CircleCI', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', CIRCLECI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
 
     mockExchange()
 
@@ -813,7 +854,11 @@ test('verifies trusted publishing for Yarn Berry releases on CircleCI', async ()
 test('skips trusted publishing for Yarn Berry releases that predate the CircleCI OIDC gate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', CIRCLECI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
 
     const verified = await verifyTrustedPublishing(
       context,
@@ -840,8 +885,23 @@ test('skips trusted publishing for Yarn Berry releases without a supported CI pl
   expect(logger.mock.calls).toEqual([])
 })
 
+test('skips trusted publishing when the generic CI flag is missing', async () => {
+  context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+
+  const verified = await verifyTrustedPublishing(
+    context,
+    [createPlan({ name: 'a' })],
+    { ...createPackageManager('yarn', true), version: '4.3.0' }
+  )
+
+  expect(verified.size).toBe(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(logger.mock.calls).toEqual([])
+})
+
 test('skips trusted publishing when the Yarn Berry release predates OIDC support', async () => {
   context.env = {
+    CI: 'true',
     NPM_ID_TOKEN: 'mock-id-token',
     GITHUB_ACTIONS: 'true',
   }
@@ -859,6 +919,7 @@ test('skips trusted publishing when the Yarn Berry release predates OIDC support
 
 test('skips trusted publishing when the Yarn Berry version is unknown', async () => {
   context.env = {
+    CI: 'true',
     NPM_ID_TOKEN: 'mock-id-token',
     GITHUB_ACTIONS: 'true',
   }
@@ -878,6 +939,7 @@ test('skips Yarn Berry plans that publish with configured registry credentials',
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
+      CI: 'true',
       NPM_ID_TOKEN: 'mock-id-token',
       GITHUB_ACTIONS: 'true',
     }
@@ -1013,7 +1075,8 @@ test('fails the release when the Yarn Berry exchange is rejected despite NPM_TOK
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
-      GITHUB_ACTIONS: 'true',
+      CI: 'true',
+      GITLAB_CI: 'true',
     }
 
     mockExchange(404, { message: 'not configured' })

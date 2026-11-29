@@ -574,7 +574,11 @@ test('returns true when a scoped package successfully matches both the custom sc
 test('returns true when Yarn Berry publishes with OIDC trusted publishing on GitHub Actions', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
       true
@@ -585,7 +589,11 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Git
 test('returns true when Yarn Berry publishes with OIDC trusted publishing against the npm registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     const yarnrc = path.join(cwd, '.yarnrc.yml')
 
@@ -600,7 +608,11 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing agains
 test('returns true when Yarn Berry publishes with OIDC trusted publishing on GitLab CI', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITLAB_CI: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
       true
@@ -611,7 +623,11 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Git
 test('returns true when Yarn Berry publishes with OIDC trusted publishing on CircleCI', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', CIRCLECI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.4.2' })).toBe(
       true
@@ -622,7 +638,11 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Cir
 test('returns false when Yarn Berry predates the CircleCI OIDC gate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', CIRCLECI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
       false
@@ -641,10 +661,25 @@ test('returns false when Yarn Berry OIDC tokens lack a supported CI platform', a
   })
 })
 
-test('returns false when the Yarn Berry release predates OIDC trusted publishing', async () => {
+test('returns false when the generic CI flag is missing', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+      false
+    )
+  })
+})
+
+test('returns false when the Yarn Berry release predates OIDC trusted publishing', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.2.0' })).toBe(
       false
@@ -655,7 +690,11 @@ test('returns false when the Yarn Berry release predates OIDC trusted publishing
 test('returns false when the Yarn Berry version is unknown', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
   })
@@ -664,7 +703,11 @@ test('returns false when the Yarn Berry version is unknown', async () => {
 test('returns false when Yarn Berry OIDC tokens target a custom publish registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     const yarnrc = path.join(cwd, '.yarnrc.yml')
 

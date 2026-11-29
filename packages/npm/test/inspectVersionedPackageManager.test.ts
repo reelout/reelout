@@ -35,7 +35,11 @@ beforeEach(() => {
 test('resolves the full yarn version when OIDC tokens could publish with yarn berry on GitHub Actions', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     expect(await inspectVersionedPackageManager(context))
       .toMatchInlineSnapshot(`
@@ -60,7 +64,11 @@ test('resolves the full yarn version when OIDC tokens could publish with yarn be
 test('resolves the full yarn version when OIDC tokens could publish with yarn berry on GitLab CI', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITLAB_CI: 'true',
+    }
 
     expect((await inspectVersionedPackageManager(context)).version).toBe(
       '4.9.0'
@@ -71,7 +79,11 @@ test('resolves the full yarn version when OIDC tokens could publish with yarn be
 test('resolves the full yarn version when OIDC tokens could publish with yarn berry on CircleCI', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', CIRCLECI: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
 
     expect((await inspectVersionedPackageManager(context)).version).toBe(
       '4.9.0'
@@ -96,6 +108,19 @@ test('skips the version query without a supported CI platform', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+    const packageManager = await inspectVersionedPackageManager(context)
+
+    expect(packageManager.isYarnBerry).toBe(true)
+    expect(packageManager.version).toBeUndefined()
+    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+  })
+})
+
+test('skips the version query without the generic CI flag', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
 
     const packageManager = await inspectVersionedPackageManager(context)
 
@@ -142,7 +167,11 @@ test('skips the version query for npm and pnpm', async () => {
 test('keeps the metadata without a version when the full version query fails', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     getPackageManagerFullVersion.mockResolvedValue(undefined)
 

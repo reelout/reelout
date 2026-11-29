@@ -186,7 +186,7 @@ export async function verifyTrustedPublishing(
 
   await assertOidcCapablePackageManager(context, packageManager)
 
-  const identityToken = await resolveIdentityToken(context)
+  const identityToken = await resolveIdentityToken(context, yarnBerryOidc)
 
   const failures: Array<{ plan: CompleteReleasePlan; reason: string }> = []
 
@@ -303,20 +303,31 @@ export async function assertOidcCapablePackageManager(
 /**
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
- * Returns a pre-issued `NPM_ID_TOKEN` when configured and otherwise requests
- * a fresh identity token from the GitHub Actions endpoint, scoped to the
- * public npm registry's trusted-publishing audience. The request aborts
- * after the trusted-publishing request timeout.
+ * Returns a pre-issued `NPM_ID_TOKEN` when the package manager reads it —
+ * npm and pnpm always do, Yarn Berry only on GitLab CI and CircleCI,
+ * because Yarn Berry on GitHub Actions ignores pre-issued tokens and
+ * mints its own — and otherwise requests a fresh identity token from the
+ * GitHub Actions endpoint, scoped to the public npm registry's
+ * trusted-publishing audience. The request aborts after the
+ * trusted-publishing request timeout.
  *
  * @param context Release context containing environment and working directory
+ * @param yarnBerryOidc Whether Yarn Berry publishes with OIDC trusted
+ * publishing
  * @returns The OIDC identity token
  * @throws If no identity token source is configured, or GitHub Actions
  * returned no usable identity token
  */
-async function resolveIdentityToken(context: ReleaseContext): Promise<string> {
+async function resolveIdentityToken(
+  context: ReleaseContext,
+  yarnBerryOidc: boolean
+): Promise<string> {
   const identityToken = context.env.NPM_ID_TOKEN?.trim()
 
-  if (identityToken) {
+  const readsPreissuedToken =
+    !yarnBerryOidc || Boolean(context.env.GITLAB_CI || context.env.CIRCLECI)
+
+  if (identityToken && readsPreissuedToken) {
     return identityToken
   }
 

@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext, ReleasePlan } from '@reelout/core'
+import type { Package, ReleaseContext, ReleasePlan } from '@reelout/core'
 import { execCommand, formatError } from '@reelout/core'
+import { structUtils } from '@yarnpkg/core'
+import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import path from 'node:path'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { isJsonObject } from './isJsonObject'
+import { loadYarnConfig } from './loadYarnConfig'
+import { normalizeRegistry } from './normalizeRegistry'
 import { prepareAuth } from './prepareAuth'
+import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
+import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
+
+/** Timeout for direct packument probes, in milliseconds. */
+const PROBE_TIMEOUT_MS = 60_000
 
 /**
  * The result of probing the publish registry for a plan's target package
@@ -47,13 +56,23 @@ export const NOT_FOUND_PATTERN =
  * latest manifest, so a manifest whose version differs from the target
  * counts as absent as well.
  *
+ * A Yarn Berry scope's `npmRegistryServer` overrides that environment
+ * variable, so a scoped package whose Yarn scope resolves through a
+ * different registry is probed with a direct registry request instead.
+ * Its packument is fetched from the publish registry with the ambient
+ * credential resolution a published-tarball download uses — OIDC
+ * identity tokens are not sent, because registry metadata endpoints do
+ * not accept them. The same absent and published semantics apply to its
+ * response.
+ *
  * @param context Release context containing environment and working directory
  * @param plan Release plan whose package version is probed
  * @param packageManager Information about the active package manager
  * @returns The published version's tarball URL, integrity, and dist-tags,
  * or absent status
- * @throws If the probe command fails without reporting not found, or its
- * output cannot be parsed as registry metadata
+ * @throws If the probe command fails without reporting not found, its
+ * output cannot be parsed as registry metadata, or the direct registry
+ * request fails or returns unparseable metadata
  */
 export async function probePublishedVersion(
   context: ReleaseContext,
@@ -77,6 +96,24 @@ export async function probePublishedVersion(
     plan.package,
     packageManager
   )
+
+  if (
+    packageManager.isYarnBerry &&
+    (await resolvesThroughDifferentScopeRegistry(
+      context,
+      plan.package,
+      registry
+    ))
+  ) {
+    return probeWithPackumentRequest(
+      context,
+      plan.package,
+      packageManager,
+      name,
+      version,
+      registry
+    )
+  }
 
   await using env = await prepareAuth(context, plan.package, packageManager)
 
@@ -120,6 +157,158 @@ export async function probePublishedVersion(
     integrity: readIntegrity(metadata),
     distTags: readDistTags(metadata),
   }
+}
+
+/**
+ * Check whether Yarn Berry resolves a package's registry requests through
+ * a scope registry other than the given one.
+ *
+ * Reads the package scope's `npmRegistryServer` setting the same way the
+ * Yarn CLI does, because that setting overrides the registry passed
+ * through the environment. An unreadable Yarn configuration reports no
+ * divergence, leaving the probe to surface the failure.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param publishRegistry Registry URL the package publishes to
+ * @returns True when the scope's registry differs from the publish registry
+ */
+async function resolvesThroughDifferentScopeRegistry(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'name'>,
+  publishRegistry: string
+): Promise<boolean> {
+  const ident = pkg.name ? structUtils.parseIdent(pkg.name) : undefined
+
+  if (!ident?.scope) {
+    return false
+  }
+
+  let configuration
+
+  try {
+    configuration = await loadYarnConfig(context.cwd)
+  } catch (error) {
+    context.logger.debug(
+      `Yarn configuration could not be loaded while probing the published version: ${formatError(error)}`
+    )
+
+    return false
+  }
+
+  const scopeRegistry = npmConfigUtils
+    .getScopeConfiguration(ident.scope, { configuration })
+    ?.get('npmRegistryServer')
+
+  return (
+    typeof scopeRegistry === 'string' &&
+    normalizeRegistry(scopeRegistry) !== normalizeRegistry(publishRegistry)
+  )
+}
+
+/**
+ * Probe a package version with a direct registry request.
+ *
+ * Fetches the package's packument from the publish registry with the
+ * ambient credential resolution a published-tarball download uses. A
+ * missing packument, or a packument without the target version, reports
+ * the version as absent, matching how the metadata commands report a
+ * version that was never published.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
+ * @param name Package name the packument is addressed by
+ * @param version Package version the probe looks for
+ * @param publishRegistry Registry URL the package publishes to
+ * @returns The published version's tarball URL, integrity, and dist-tags,
+ * or absent status
+ * @throws If the packument cannot be fetched or parsed
+ */
+async function probeWithPackumentRequest(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: PackageManagerInfo,
+  name: string,
+  version: string,
+  publishRegistry: string
+): Promise<PublishedVersionStatus> {
+  const target = `${name}@${version}`
+
+  const url = `${publishRegistry}${name.replace('/', '%2F')}`
+
+  const authorization = await resolveRegistryAuthorization(
+    context,
+    pkg,
+    packageManager,
+    url,
+    publishRegistry
+  )
+
+  const response = await fetch(url, {
+    headers: authorization ? { authorization } : {},
+    signal: requestSignal(context, PROBE_TIMEOUT_MS),
+  })
+
+  if (response.status === 404) {
+    return { status: 'absent' }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Registry metadata for "${target}" could not be fetched: HTTP ${response.status}`
+    )
+  }
+
+  const packument = parsePackument(target, await response.text())
+
+  const versions = packument.versions
+
+  if (!isJsonObject(versions)) {
+    return { status: 'absent' }
+  }
+
+  const manifest = versions[version]
+
+  if (!isJsonObject(manifest)) {
+    return { status: 'absent' }
+  }
+
+  return {
+    status: 'published',
+    tarballUrl: readTarballUrl(manifest),
+    integrity: readIntegrity(manifest),
+    distTags: readDistTags(packument),
+  }
+}
+
+/**
+ * Parse a fetched packument response body into an object.
+ *
+ * @param target The package version the packument was fetched for
+ * @param body The response body to parse
+ * @returns The parsed packument object
+ * @throws If the body is not JSON or does not contain an object
+ */
+function parsePackument(target: string, body: string): Record<string, unknown> {
+  let packument: unknown
+
+  try {
+    packument = JSON.parse(body)
+  } catch (error) {
+    throw new Error(
+      `Registry metadata for "${target}" could not be parsed: ${formatError(error)}`,
+      { cause: error }
+    )
+  }
+
+  if (!isJsonObject(packument)) {
+    throw new Error(
+      `Registry metadata for "${target}" could not be parsed: unexpected metadata format`
+    )
+  }
+
+  return packument
 }
 
 /**
