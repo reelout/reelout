@@ -25,8 +25,20 @@ let deterministicCounter = 0
 /** Marker replacing masked credential values in captured command output. */
 const REDACTED = '[REDACTED]'
 
-/** Environment keys whose values never count as credentials. */
-const NON_SECRET_ENV_KEYS = new Set(['SSH_AUTH_SOCK'])
+/**
+ * Environment keys whose values never count as credentials: the SSH agent
+ * socket, and the git author and committer identity, whose credential-like
+ * names mask nothing.
+ */
+const NON_SECRET_ENV_KEYS = new Set([
+  'SSH_AUTH_SOCK',
+  'GIT_AUTHOR_DATE',
+  'GIT_COMMITTER_DATE',
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_COMMITTER_NAME',
+  'GIT_COMMITTER_EMAIL',
+])
 
 /** Shortest environment value that counts as a maskable credential. */
 const MIN_REDACTION_LENGTH = 8

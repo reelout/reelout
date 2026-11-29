@@ -52,13 +52,13 @@ export async function probeCrateReleasePlan(
       )
     }
 
-    context.logger.warn(
-      colors.yellow(
-        `[DRY RUN] Skipping publish of "${target}": the registry already has this version and it is yanked. The real release will fail until the version is un-yanked.`
-      )
+    skipDryRunPlan(
+      context,
+      plan,
+      target,
+      'the registry already has this version and it is yanked. The real release will fail until the version is un-yanked.',
+      skipped
     )
-
-    skipped.add(plan)
 
     return
   }
@@ -72,13 +72,13 @@ export async function probeCrateReleasePlan(
       )
     }
 
-    context.logger.warn(
-      colors.yellow(
-        `[DRY RUN] Skipping publish of "${target}": the dry run packs the crate without its version bump, so the content comparison against the published version is not meaningful. The real release compares the bumped crate and skips only identical content.`
-      )
+    skipDryRunPlan(
+      context,
+      plan,
+      target,
+      'the dry run packs the crate without its version bump, so the content comparison against the published version is not meaningful. The real release compares the bumped crate and skips only identical content.',
+      skipped
     )
-
-    skipped.add(plan)
 
     return
   }
@@ -87,6 +87,29 @@ export async function probeCrateReleasePlan(
     colors.yellow(
       `Skipping publish of "${target}": already published with identical content.`
     )
+  )
+
+  skipped.add(plan)
+}
+
+/**
+ * Skip a plan's publish in a dry run, warning with the reason.
+ *
+ * @param context Release context containing the logger
+ * @param plan The plan whose publish is skipped
+ * @param target The "name@version" release target
+ * @param reason Why the publish is skipped, without the dry-run prefix
+ * @param skipped Set collecting plans whose publish is skipped
+ */
+function skipDryRunPlan(
+  context: ReleaseContext,
+  plan: ReleasePlan,
+  target: string,
+  reason: string,
+  skipped: Set<ReleasePlan>
+): void {
+  context.logger.warn(
+    colors.yellow(`[DRY RUN] Skipping publish of "${target}": ${reason}`)
   )
 
   skipped.add(plan)

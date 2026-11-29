@@ -18,8 +18,7 @@ import type { SparseIndexClient } from './sparseIndex'
  * @param plans The complete release plans whose crates are checked
  * @param index The shared sparse index client
  * @returns A promise that resolves when every planned crate exists
- * @throws If a planned crate is absent from the sparse index, or the
- * index could not be read
+ * @throws If a planned crate is absent from the sparse index
  */
 export async function assertExistingCrates(
   plans: readonly CompleteReleasePlan[],
@@ -53,9 +52,9 @@ export async function assertExistingCrates(
 
   const crateNoun = newCrates.length === 1 ? 'crate' : 'crates'
 
-  const demonstrative = newCrates.length === 1 ? 'this crate' : 'these crates'
+  const crateReference = newCrates.length === 1 ? 'this crate' : 'these crates'
 
   throw new Error(
-    `Trusted publishing cannot create the new ${crateNoun} ${quotedCrates}: crates.io rejects trusted-publishing tokens for new crates ("Trusted Publishing tokens do not support creating new crates"). Publish ${demonstrative} manually with a registry token first, then retry the release.`
+    `Trusted publishing cannot create the new ${crateNoun} ${quotedCrates}: crates.io rejects trusted-publishing tokens for new crates ("Trusted Publishing tokens do not support creating new crates"). Publish ${crateReference} manually with a registry token first, then retry the release.`
   )
 }

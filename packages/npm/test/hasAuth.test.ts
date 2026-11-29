@@ -739,7 +739,7 @@ test('returns false when Yarn Berry OIDC tokens target a custom publish registry
   })
 })
 
-test('hasConfiguredAuth ignores OIDC environment tokens', async () => {
+test('does not count OIDC environment tokens as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
@@ -749,7 +749,7 @@ test('hasConfiguredAuth ignores OIDC environment tokens', async () => {
   })
 })
 
-test('hasConfiguredAuth detects npm registry credentials', async () => {
+test('detects .npmrc registry credentials as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -761,7 +761,7 @@ test('hasConfiguredAuth detects npm registry credentials', async () => {
   })
 })
 
-test('hasConfiguredAuth detects Yarn Berry registry credentials', async () => {
+test('detects .yarnrc.yml registry credentials as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -806,25 +806,25 @@ const oidcEnv = {
   ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
 }
 
-test('resolveYarnOidcVersionBlocker diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
+test('diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
   expect(
     resolveYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
   ).toBe('Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.')
 })
 
-test('resolveYarnOidcVersionBlocker diagnoses a Yarn Berry release whose version cannot be resolved', () => {
+test('diagnoses a Yarn Berry release whose version cannot be resolved', () => {
   expect(resolveYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
     'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
   )
 })
 
-test('resolveYarnOidcVersionBlocker passes a Yarn Berry release that meets the OIDC version gate', () => {
+test('passes a Yarn Berry release that meets the OIDC version gate', () => {
   expect(
     resolveYarnOidcVersionBlocker({ ...yarn2, version: '4.3.0' }, oidcEnv)
   ).toBeUndefined()
 })
 
-test('resolveYarnOidcVersionBlocker diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () => {
+test('diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () => {
   expect(
     resolveYarnOidcVersionBlocker(
       { ...yarn2, version: '4.4.1' },
@@ -833,7 +833,7 @@ test('resolveYarnOidcVersionBlocker diagnoses a Yarn Berry release that predates
   ).toBe('Trusted publishing requires yarn >= 4.4.2, but "4.4.1" was found.')
 })
 
-test('resolveYarnOidcVersionBlocker ignores Yarn Classic and token-less environments', () => {
+test('ignores Yarn Classic and token-less environments', () => {
   expect(
     resolveYarnOidcVersionBlocker({ ...yarn1, version: '1.22.22' }, oidcEnv)
   ).toBeUndefined()

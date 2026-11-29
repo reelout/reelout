@@ -72,6 +72,30 @@ const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
 }
 
 /**
+ * Resolve the full version of the active package manager CLI, preferring the
+ * inspected version and falling back to querying the CLI, with the pnpm
+ * query cached per release context.
+ *
+ * @param context Release context used to resolve the CLI version
+ * @param packageManager Information about the active package manager
+ * @returns The resolved CLI version, or undefined when it cannot be resolved
+ */
+async function resolveActiveCliVersion(
+  context: ReleaseContext,
+  packageManager: PackageManagerInfo
+): Promise<string | undefined> {
+  return (
+    packageManager.version ??
+    (packageManager.isPnpm
+      ? resolvePnpmVersion(context)
+      : await getPackageManagerFullVersion(context.cwd, packageManager.name, {
+          env: context.env,
+          signal: context.signal,
+        }))
+  )
+}
+
+/**
  * Fail fast when the active package manager CLI is too old to run the
  * staged publish command, so an unsupported staged publish is never
  * attempted. Resolves the pnpm version through the cached
@@ -89,18 +113,11 @@ async function assertStageCapablePackageManager(
 ): Promise<void> {
   const minimumVersion = MINIMUM_STAGE_CLI_VERSIONS[packageManager.name]
 
-  const version =
-    packageManager.version ??
-    (packageManager.isPnpm
-      ? await resolvePnpmVersion(context)
-      : await getPackageManagerFullVersion(context.cwd, packageManager.name, {
-          env: context.env,
-          signal: context.signal,
-        }))
+  const version = await resolveActiveCliVersion(context, packageManager)
 
   if (version === undefined || semver.lt(version, minimumVersion)) {
     throw new Error(
-      `Staged publishing requires ${packageManager.name} >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found. Upgrade ${packageManager.name} to ${minimumVersion} or newer to publish with staged publishing.`
+      `Staged publishing requires ${packageManager.name} >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found. Upgrade ${packageManager.name} to ${minimumVersion} or newer, or disable staged publishing, then retry the release.`
     )
   }
 }
@@ -207,7 +224,7 @@ export async function publishPackage(
   // consume it natively. An unknown pnpm version conservatively receives
   // the flag, which every pnpm release understands.
   const pnpmVersion = isPnpm
-    ? (packageManager.version ?? (await resolvePnpmVersion(context)))
+    ? await resolveActiveCliVersion(context, packageManager)
     : undefined
 
   const pnpmLegacyGitChecks =

@@ -91,8 +91,90 @@ test('fails when config.toml defaults to another registry', async () => {
     await writeCargoConfig(cargoHome, '[registry]\ndefault = "my-registry"')
 
     await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
-      'The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from the cargo configuration, then retry the release.'
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}", then retry the release.`
     )
+  })
+})
+
+test('fails when the extension-less legacy config file defaults to another registry', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await fs.mkdir(cargoHome, { recursive: true })
+
+    await fs.writeFile(
+      path.join(cargoHome, 'config'),
+      '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}", then retry the release.`
+    )
+  })
+})
+
+test('prefers config.toml over the legacy config file of the same directory', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "crates-io"')
+
+    await fs.writeFile(
+      path.join(cargoHome, 'config'),
+      '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
+  })
+})
+
+test('fails when a project-level config.toml defaults to another registry', async () => {
+  await temporaryDirectoryTask(async (project) => {
+    context.env = { CARGO_HOME: path.join(project, 'cargo-home') }
+    context.cwd = project
+
+    await fs.mkdir(path.join(project, '.cargo'), { recursive: true })
+
+    await fs.writeFile(
+      path.join(project, '.cargo', 'config.toml'),
+      '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(project, '.cargo', 'config.toml')}", then retry the release.`
+    )
+  })
+})
+
+test('prefers deeper configuration directories over the cargo home and shallower ancestors', async () => {
+  await temporaryDirectoryTask(async (project) => {
+    context.env = { CARGO_HOME: path.join(project, 'cargo-home') }
+    context.cwd = path.join(project, 'nested')
+
+    await writeCargoConfig(
+      path.join(project, 'cargo-home'),
+      '[registry]\ndefault = "my-registry"'
+    )
+
+    await fs.mkdir(path.join(project, '.cargo'), { recursive: true })
+
+    await fs.writeFile(
+      path.join(project, '.cargo', 'config.toml'),
+      '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await fs.mkdir(path.join(project, 'nested', '.cargo'), { recursive: true })
+
+    await fs.writeFile(
+      path.join(project, 'nested', '.cargo', 'config.toml'),
+      '[registry]\ndefault = "crates-io"\n'
+    )
+
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
   })
 })
 

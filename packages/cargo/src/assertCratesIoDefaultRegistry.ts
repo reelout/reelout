@@ -6,29 +6,39 @@ import path from 'node:path'
 import { readCargoConfigurationFile } from './readCargoConfigurationFile'
 import { resolveCargoHome } from './resolveCargoHome'
 
+/** A `[registry]` default entry found in a cargo configuration file. */
+interface ConfiguredDefaultRegistry {
+  name: string
+  file: string
+}
+
 /**
  * Assert that cargo's default registry resolves to crates.io.
  *
  * `cargo publish` without `--registry` or `--index` publishes to the
  * default registry — the `CARGO_REGISTRY_DEFAULT` environment variable
- * or the `[registry]` default entry of `$CARGO_HOME/config.toml`,
- * falling back to crates.io — while the whole release pipeline probes
- * and exchanges tokens against crates.io. A default registry other
- * than crates.io fails the release before anything is published,
- * because passing `--registry crates-io` would break cargo releases
- * older than 1.66 and `--index` would require the registry token on
- * the command line. Only `config.toml` is read; cargo's legacy
- * `config` file without an extension is not. A configuration file
- * that is missing, unreadable, or unparseable is treated as carrying
- * no default registry.
+ * or the `[registry]` default entry of the cargo configuration — while
+ * the whole release pipeline probes and exchanges tokens against
+ * crates.io. The configuration is discovered the way cargo discovers
+ * it: `CARGO_REGISTRY_DEFAULT` decides alone when set, and otherwise
+ * the `[registry]` default entry is collected from `$CARGO_HOME`'s
+ * `config.toml` or legacy extension-less `config` file and from every
+ * `.cargo` directory between the working directory and the filesystem
+ * root, with `config.toml` taking priority over the legacy file of the
+ * same directory and deeper directories overriding shallower ones. A
+ * default registry other than crates.io fails the release before
+ * anything is published, because passing `--registry crates-io` would
+ * break cargo releases older than 1.66 and `--index` would require the
+ * registry token on the command line. A configuration file that is
+ * missing, unreadable, or unparseable is treated as carrying no
+ * default registry.
  *
- * @param context Release context containing environment variables and logger
+ * @param context Release context containing environment, working
+ * directory, and logger
  * @returns A promise that resolves when the default registry is crates.io
- * @throws If the default registry is set to a registry other than
- * crates.io
  */
 export async function assertCratesIoDefaultRegistry(
-  context: Pick<ReleaseContext, 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
 ): Promise<void> {
   const envDefault = context.env.CARGO_REGISTRY_DEFAULT?.trim()
 
@@ -38,24 +48,104 @@ export async function assertCratesIoDefaultRegistry(
     return
   }
 
-  const data = await readCargoConfigurationFile(
-    context,
-    path.join(resolveCargoHome(context.env), 'config.toml')
-  )
+  const configured = await findConfiguredDefaultRegistry(context)
+
+  if (configured) {
+    assertCratesIo(
+      configured.name,
+      `Remove the [registry] default entry from "${configured.file}"`
+    )
+  }
+}
+
+/**
+ * Find the effective `[registry]` default entry of the cargo
+ * configuration, following cargo's configuration discovery.
+ *
+ * @param context Release context containing environment, working
+ * directory, and logger
+ * @returns The effective default registry and its configuration file,
+ * or undefined when no configuration carries one
+ */
+async function findConfiguredDefaultRegistry(
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+): Promise<ConfiguredDefaultRegistry | undefined> {
+  const directories = [
+    resolveCargoHome(context.env),
+    ...candidateCargoDirectories(context.cwd),
+  ]
+
+  let configured: ConfiguredDefaultRegistry | undefined
+
+  for (const directory of directories) {
+    for (const file of [
+      path.join(directory, 'config.toml'),
+      path.join(directory, 'config'),
+    ]) {
+      const name = await readRegistryDefault(context, file)
+
+      if (name !== undefined) {
+        configured = { name, file }
+
+        break
+      }
+    }
+  }
+
+  return configured
+}
+
+/**
+ * List the `.cargo` directories cargo searches for configuration, from
+ * the filesystem root down to the working directory.
+ *
+ * @param cwd The working directory whose ancestors are searched
+ * @returns The candidate directories, shallower ones first
+ */
+function candidateCargoDirectories(cwd: string): string[] {
+  const ancestors: string[] = []
+
+  for (
+    let directory = path.resolve(cwd);
+    ;
+    directory = path.dirname(directory)
+  ) {
+    ancestors.push(directory)
+
+    const parent = path.dirname(directory)
+
+    if (parent === directory) {
+      break
+    }
+  }
+
+  return ancestors.reverse().map((directory) => path.join(directory, '.cargo'))
+}
+
+/**
+ * Read the `[registry]` default entry of a cargo configuration file.
+ *
+ * @param context Release context containing the logger
+ * @param file The candidate configuration file
+ * @returns The trimmed default registry name, or undefined when the
+ * file carries none
+ */
+async function readRegistryDefault(
+  context: Pick<ReleaseContext, 'logger'>,
+  file: string
+): Promise<string | undefined> {
+  const data = await readCargoConfigurationFile(context, file)
 
   const registry = data?.registry
 
-  const configDefault =
+  const defaultRegistry =
     typeof registry === 'object' && registry !== null
       ? (registry as { default?: unknown }).default
       : undefined
 
-  if (typeof configDefault === 'string' && configDefault.trim()) {
-    assertCratesIo(
-      configDefault.trim(),
-      'Remove the [registry] default entry from the cargo configuration'
-    )
-  }
+  return typeof defaultRegistry === 'string' && defaultRegistry.trim()
+    ? defaultRegistry.trim()
+    : undefined
 }
 
 /**

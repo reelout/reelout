@@ -281,9 +281,7 @@ export function usesYarnOidcTrustedPublishing(
     return false
   }
 
-  const minimumVersion = isTruthyString(env.CIRCLECI)
-    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
-    : MINIMUM_YARN_OIDC_VERSION
+  const minimumVersion = minimumYarnOidcVersion(env)
 
   const version = packageManager.version
 
@@ -335,9 +333,7 @@ export function resolveYarnOidcVersionBlocker(
     return
   }
 
-  const minimumVersion = isTruthyString(env.CIRCLECI)
-    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
-    : MINIMUM_YARN_OIDC_VERSION
+  const minimumVersion = minimumYarnOidcVersion(env)
 
   const version = packageManager.version
 
@@ -346,6 +342,20 @@ export function resolveYarnOidcVersionBlocker(
   }
 
   return
+}
+
+/**
+ * Resolve the minimum Yarn release whose OIDC gate covers the active CI
+ * platform.
+ *
+ * @param env Environment variables to inspect
+ * @returns The minimum Yarn version that exchanges the platform's OIDC
+ * tokens
+ */
+function minimumYarnOidcVersion(env: Readonly<NodeJS.ProcessEnv>): string {
+  return isTruthyString(env.CIRCLECI)
+    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
+    : MINIMUM_YARN_OIDC_VERSION
 }
 
 /**

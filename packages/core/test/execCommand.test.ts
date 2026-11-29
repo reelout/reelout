@@ -85,6 +85,18 @@ test('keeps values of known non-secret credential-like entries', async () => {
   expect(output).toBe('/tmp/ssh-agent.socket.12345')
 })
 
+test('keeps git author and committer dates despite credential-like names', async () => {
+  const date = '2026-01-01T00:00:00.000Z'
+
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.GIT_AUTHOR_DATE ?? "")'],
+    { ...EXEC_OPTIONS, env: { GIT_AUTHOR_DATE: date } }
+  )
+
+  expect(output).toBe(date)
+})
+
 test('keeps request addresses of credential-like entries', async () => {
   const output = await execCommand(
     process.execPath,
