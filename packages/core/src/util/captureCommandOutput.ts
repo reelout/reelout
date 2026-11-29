@@ -4,6 +4,7 @@
 import { Writable } from 'node:stream'
 import type { ReleaseContext } from '../types'
 
+/** Maximum bytes of command output kept per stream for failure diagnostics. */
 const MAX_TAIL_BYTES = 64 * 1024
 
 /** Wrapping streams that keep a bounded tail of everything written through them. */
