@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.8.0...%40reelout%2Fconfig%400.8.1) (2026-11-29)
+
+### Bug Fixes
+
+- correct registry credential resolution, OIDC trusted publishing, and publish output handling ([#37](https://github.com/reelout/reelout/issues/37)) ([d6c01ee](https://github.com/reelout/reelout/commit/d6c01eeb03c35e87a2ebef87838ec77e85738f59))
+
 ## [0.8.0](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.7.2...%40reelout%2Fconfig%400.8.0) (2026-11-27)
 
 ### ⚠ BREAKING CHANGES
