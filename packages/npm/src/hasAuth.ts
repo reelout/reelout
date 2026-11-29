@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
+import { isTruthyString } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -280,7 +281,7 @@ export function usesYarnOidcTrustedPublishing(
     return false
   }
 
-  const minimumVersion = env.CIRCLECI
+  const minimumVersion = isTruthyString(env.CIRCLECI)
     ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
     : MINIMUM_YARN_OIDC_VERSION
 
@@ -315,7 +316,10 @@ export function usesYarnOidcTrustedPublishing(
  * @returns True if a supported CI platform is active
  */
 export function hasOidcPlatform(env: Readonly<NodeJS.ProcessEnv>): boolean {
-  return Boolean(
-    env.CI && (env.GITHUB_ACTIONS || env.GITLAB_CI || env.CIRCLECI)
+  return (
+    isTruthyString(env.CI) &&
+    (isTruthyString(env.GITHUB_ACTIONS) ||
+      isTruthyString(env.GITLAB_CI) ||
+      isTruthyString(env.CIRCLECI))
   )
 }
