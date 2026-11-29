@@ -40,8 +40,9 @@ export interface TrustedPublishingSession {
  * token from the GitHub Actions endpoint: pre-issued identity tokens
  * (`CARGO_ID_TOKEN` and `CRATES_IO_ID_TOKEN`) are single-use and were
  * consumed by the first exchange, so a renewal without the GitHub
- * Actions token pair fails the release. Calls are expected to run
- * sequentially, one per crate publish.
+ * Actions token pair fails the release. Concurrent calls share one
+ * in-flight exchange, so a pre-issued identity token is never spent
+ * twice.
  *
  * @param context Release context containing environment, logger, and abort
  * signal
@@ -52,6 +53,8 @@ export function createTrustedPublishingSession(
 ): TrustedPublishingSession {
   let current: { token: string; exchangedAt: number } | undefined
 
+  let inFlight: Promise<string> | undefined
+
   return {
     async token(): Promise<string> {
       if (
@@ -61,14 +64,29 @@ export function createTrustedPublishingSession(
         return current.token
       }
 
-      const token =
-        current === undefined
-          ? await verifyTrustedPublishing(context)
-          : await renewTrustedPublishingToken(context)
+      if (inFlight === undefined) {
+        const exchange =
+          current === undefined
+            ? verifyTrustedPublishing(context)
+            : renewTrustedPublishingToken(context)
 
-      current = { token, exchangedAt: Date.now() }
+        inFlight = exchange.then(
+          (token) => {
+            current = { token, exchangedAt: Date.now() }
 
-      return token
+            inFlight = undefined
+
+            return token
+          },
+          (error: unknown) => {
+            inFlight = undefined
+
+            throw error
+          }
+        )
+      }
+
+      return inFlight
     },
   }
 }

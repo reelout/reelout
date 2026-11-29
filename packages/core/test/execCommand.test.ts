@@ -38,6 +38,29 @@ test('masks secret environment values in the failure diagnostics', async () => {
   expect(cause?.diagnostics).toBe('[REDACTED]')
 })
 
+test('masks AWS access key identifiers', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.AWS_ACCESS_KEY_ID ?? "")'],
+    {
+      ...EXEC_OPTIONS,
+      env: { AWS_ACCESS_KEY_ID: 'AKIAIOSFODNN7EXAMPLE' },
+    }
+  )
+
+  expect(output).toBe('[REDACTED]')
+})
+
+test('masks signing keys', async () => {
+  const output = await execCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write(process.env.GPG_KEY ?? "")'],
+    { ...EXEC_OPTIONS, env: { GPG_KEY: 'gpg-secret-key-0123456789' } }
+  )
+
+  expect(output).toBe('[REDACTED]')
+})
+
 test('masks secrets streamed through a sink, split across chunks', async () => {
   const chunks: string[] = []
 
@@ -52,14 +75,16 @@ test('masks secrets streamed through a sink, split across chunks', async () => {
     process.execPath,
     [
       '-e',
-      'const token = process.env.NPM_TOKEN ?? ""; process.stdout.write(token.slice(0, 10)); process.stdout.write(token.slice(10))',
+      'const token = process.env.NPM_TOKEN ?? ""; process.stdout.write(token.slice(0, 10)); setTimeout(() => process.stdout.write(token.slice(10)), 100)',
     ],
     { ...EXEC_OPTIONS, env: { NPM_TOKEN: SECRET }, stdout: sink }
   )
 
-  const streamed = chunks.join('')
+  for (const chunk of chunks) {
+    expect(chunk).not.toContain(SECRET)
+  }
 
-  expect(streamed).toBe('[REDACTED]')
+  expect(chunks.join('')).toBe('[REDACTED]')
 })
 
 test('keeps values of non-credential environment entries', async () => {

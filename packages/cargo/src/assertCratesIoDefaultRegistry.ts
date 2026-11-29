@@ -3,7 +3,10 @@
 
 import type { ReleaseContext } from '@reelout/core'
 import path from 'node:path'
-import { readCargoConfigurationFile } from './readCargoConfigurationFile'
+import {
+  readCargoConfigurationFile,
+  resolveCargoConfigurationFile,
+} from './readCargoConfigurationFile'
 import { resolveCargoHome } from './resolveCargoHome'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
@@ -24,9 +27,9 @@ interface ConfiguredDefaultRegistry {
  * the `[registry]` default entry is collected from `$CARGO_HOME`'s
  * `config.toml` or legacy extension-less `config` file and from every
  * `.cargo` directory between the working directory and the filesystem
- * root, with `config.toml` taking priority over the legacy file of the
- * same directory and deeper directories overriding shallower ones. A
- * default registry other than crates.io fails the release before
+ * root, with the legacy extension-less file taking priority over
+ * `config.toml` of the same directory when both exist and deeper
+ * directories overriding shallower ones. A default registry other than crates.io fails the release before
  * anything is published, because passing `--registry crates-io` would
  * break cargo releases older than 1.66 and `--index` would require the
  * registry token on the command line. A configuration file that is
@@ -78,17 +81,14 @@ async function findConfiguredDefaultRegistry(
   let configured: ConfiguredDefaultRegistry | undefined
 
   for (const directory of directories) {
-    for (const file of [
-      path.join(directory, 'config.toml'),
-      path.join(directory, 'config'),
-    ]) {
-      const name = await readRegistryDefault(context, file)
+    // Cargo reads only the extension-less file when both exist, so each
+    // directory contributes one configuration file.
+    const file = await resolveCargoConfigurationFile(directory, 'config')
 
-      if (name !== undefined) {
-        configured = { name, file }
+    const name = await readRegistryDefault(context, file)
 
-        break
-      }
+    if (name !== undefined) {
+      configured = { name, file }
     }
   }
 

@@ -299,6 +299,8 @@ test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing 
 
   mountPackageFixture()
 
+  context.strict = true
+
   execCommand.mockImplementation(
     async (command: string, args: readonly string[]) => {
       if (args.includes('-v')) return '4.2.2'
@@ -314,6 +316,41 @@ test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing 
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('skips the publish phase with a version warning when Yarn predates OIDC trusted-publishing support', async () => {
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('-v')) return '4.2.2'
+
+      return ''
+    }
+  )
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.'
+      )
+    )
+  ).toHaveLength(1)
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes('Packages will not be published')
+    )
+  ).toHaveLength(1)
+
+  expect(publishPackage).not.toHaveBeenCalled()
+  expect(context.outcome?.status).toBe('success')
 })
 
 test('authenticates through OIDC trusted publishing when Yarn meets the version gate', async () => {
@@ -346,6 +383,8 @@ test('fails with a version diagnosis when the Yarn version cannot be resolved', 
   provideYarnOidcAuth()
 
   mountPackageFixture()
+
+  context.strict = true
 
   context.plans = [createCompleteReleasePlan()]
 

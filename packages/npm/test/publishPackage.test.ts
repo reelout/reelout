@@ -757,10 +757,16 @@ test('publishes package successfully using yarn version 2 or higher with npm wor
 })
 
 test('rejects a staged npm publish when npm predates staged publishing support', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
   resolvePackageManager.mockResolvedValue('npm')
   getPackageManagerFullVersion.mockResolvedValue('12.0.1')
 
-  await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
+  await expect(
+    publishPackage(localContext, plan, { stage: true })
+  ).rejects.toThrow(
     'Staged publishing requires npm >= 12.1.0, but "12.0.1" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
   )
 
@@ -785,11 +791,17 @@ test('rejects a staged pnpm publish when pnpm predates staged publishing support
 })
 
 test('rejects a staged Yarn Berry publish when yarn predates staged publishing support', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
   resolvePackageManager.mockResolvedValue('yarn')
   getPackageManagerVersion.mockResolvedValue(2)
   getPackageManagerFullVersion.mockResolvedValue('4.4.2')
 
-  await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
+  await expect(
+    publishPackage(localContext, plan, { stage: true })
+  ).rejects.toThrow(
     'Staged publishing requires yarn >= 4.5.0, but "4.4.2" was found. Upgrade yarn to 4.5.0 or newer, or disable staged publishing, then retry the release.'
   )
 
@@ -797,14 +809,36 @@ test('rejects a staged Yarn Berry publish when yarn predates staged publishing s
 })
 
 test('rejects a staged npm publish when the npm version cannot be resolved', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
   resolvePackageManager.mockResolvedValue('npm')
   getPackageManagerFullVersion.mockResolvedValue(undefined)
 
-  await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
+  await expect(
+    publishPackage(localContext, plan, { stage: true })
+  ).rejects.toThrow(
     'Staged publishing requires npm >= 12.1.0, but "an unknown version" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
   )
 
   expect(execCommand).not.toHaveBeenCalled()
+})
+
+test('queries the package manager version once per release', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  resolvePackageManager.mockResolvedValue('npm')
+  getPackageManagerFullVersion.mockResolvedValue('12.1.0')
+
+  await publishPackage(localContext, plan, { stage: true })
+  await publishPackage(localContext, plan, { stage: true })
+
+  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+
+  expect(execCommand).toHaveBeenCalledTimes(2)
 })
 
 const completePlan: CompleteReleasePlan = {
@@ -832,12 +866,16 @@ const npmPackageManager: PackageManagerInfo = {
 }
 
 test('gates the staged publish fallback on the package manager version', async () => {
+  const localContext = createMockContext()
+
+  localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+
   resolvePackageManager.mockResolvedValue('npm')
   getPackageManagerFullVersion.mockResolvedValue('12.0.1')
 
   await expect(
     fallbackToStagedPublish(
-      context,
+      localContext,
       completePlan,
       npmPackageManager,
       {},

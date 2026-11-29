@@ -526,6 +526,28 @@ test('reuses a young publish token across session calls', async () => {
   ])
 })
 
+test('shares one in-flight exchange across concurrent session calls', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(
+    Promise.all([session.token(), session.token(), session.token()])
+  ).resolves.toEqual([
+    'mock-publish-token',
+    'mock-publish-token',
+    'mock-publish-token',
+  ])
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
 test('renews the publish token after it ages out', async () => {
   context.env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',

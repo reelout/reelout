@@ -113,7 +113,7 @@ test('fails when the extension-less legacy config file defaults to another regis
   })
 })
 
-test('prefers config.toml over the legacy config file of the same directory', async () => {
+test('prefers the legacy config file over config.toml of the same directory', async () => {
   await temporaryDirectoryTask(async (cargoHome) => {
     context.env = { CARGO_HOME: cargoHome }
 
@@ -122,6 +122,23 @@ test('prefers config.toml over the legacy config file of the same directory', as
     await fs.writeFile(
       path.join(cargoHome, 'config'),
       '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}", then retry the release.`
+    )
+  })
+})
+
+test('ignores config.toml when the legacy config file of the same directory has no default registry', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "my-registry"')
+
+    await fs.writeFile(
+      path.join(cargoHome, 'config'),
+      '[other]\nkey = "value"\n'
     )
 
     await expect(

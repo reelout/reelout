@@ -4,7 +4,36 @@
 import type { ReleaseContext } from '@reelout/core'
 import { formatError } from '@reelout/core'
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import { parse } from 'smol-toml'
+
+/**
+ * Resolve the configuration file cargo reads for a directory and file
+ * stem.
+ *
+ * Finds `<stem>` or `<stem>.toml` in the directory the way cargo finds
+ * its configuration and credential files: the file without the `.toml`
+ * extension is preferred when both exist.
+ *
+ * @param directory Directory the configuration file is resolved in
+ * @param stem File stem of the configuration file, without extension
+ * @returns The preferred configuration file, defaulting to the `.toml`
+ * file when the extension-less file does not exist
+ */
+export async function resolveCargoConfigurationFile(
+  directory: string,
+  stem: string
+): Promise<string> {
+  const extensionless = path.join(directory, stem)
+
+  try {
+    await fs.access(extensionless)
+
+    return extensionless
+  } catch {
+    return `${extensionless}.toml`
+  }
+}
 
 /**
  * Read and parse a cargo configuration file.

@@ -151,11 +151,52 @@ test('skips an unparseable legacy credentials file', async () => {
     await writeCargoFile(home, 'credentials', 'not = [valid')
     await writeCredentials(home, '[registry]\ntoken = "toml"')
 
-    await expect(resolveCargoToken(context)).resolves.toBe('toml')
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
 
     expect(debugLogger).toHaveBeenCalledWith(
       expect.stringContaining('could not be parsed')
     )
+  })
+})
+
+test('reads the top-level token of the legacy credentials layout', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'credentials', 'token = "legacy-top-level"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy-top-level')
+  })
+})
+
+test('reads the top-level token of the legacy credentials layout from credentials.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'token = "legacy-top-level"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy-top-level')
+  })
+})
+
+test('ignores a top-level token in config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'config.toml', 'token = "top-level"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
+  })
+})
+
+test('ignores credentials.toml when the legacy credentials file carries no token', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'credentials', '[other]\nkey = "value"')
+    await writeCredentials(home, '[registry]\ntoken = "toml"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
   })
 })
 

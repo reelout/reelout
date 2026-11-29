@@ -45,7 +45,9 @@ const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
 
 /**
  * The first pnpm release that reads URL-scoped environment credential
- * keys again.
+ * keys again. Earlier pnpm releases were not verified to read them, so
+ * treating them as dead keeps the release conservative, and pnpm
+ * prereleases sort before this release and stay in the dead zone.
  */
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
 

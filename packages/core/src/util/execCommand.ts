@@ -271,7 +271,7 @@ function collectSecretEnvValues(env: NodeJS.ProcessEnv): string[] {
       value.length < MIN_REDACTION_LENGTH ||
       NON_SECRET_ENV_KEYS.has(key) ||
       /URL$/i.test(key) ||
-      !/token|secret|password|credential|auth/i.test(key)
+      !/token|secret|password|credential|auth|key|access/i.test(key)
     ) {
       continue
     }

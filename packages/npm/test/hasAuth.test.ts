@@ -498,7 +498,7 @@ test('returns true when evaluating a scoped package against a scope configuratio
   })
 })
 
-test('returns true when a scoped package matches a scope registry server that has a corresponding registry-specific auth token', async () => {
+test('returns true when a scoped package matches a scope publish registry that has a corresponding registry-specific auth token', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 

@@ -122,7 +122,11 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
         )
 
         if (oidcVersionBlocker) {
-          throw new Error(oidcVersionBlocker)
+          if (context.strict) {
+            throw new Error(oidcVersionBlocker)
+          }
+
+          context.logger.warn(colors.yellow(oidcVersionBlocker))
         }
 
         if (context.strict) {

@@ -3,26 +3,33 @@
 
 import type { ReleaseContext } from '@reelout/core'
 import path from 'node:path'
-import { readCargoConfigurationFile } from './readCargoConfigurationFile'
+import {
+  readCargoConfigurationFile,
+  resolveCargoConfigurationFile,
+} from './readCargoConfigurationFile'
 import { resolveCargoHome } from './resolveCargoHome'
 
 /**
  * Resolve the crates.io registry token for a release.
  *
  * Reads the registry token, trimmed of surrounding whitespace, from
- * the first source that carries one, mirroring cargo's credential
- * resolution order: the `CARGO_REGISTRY_TOKEN` environment variable,
- * the `[registry]` table of the legacy cargo credentials file
- * (`$CARGO_HOME/credentials`), of `$CARGO_HOME/credentials.toml`, or
- * of `$CARGO_HOME/config.toml` (`$CARGO_HOME` defaults to `~/.cargo`,
- * and cargo's legacy `config` file without an extension is not read).
- * A missing source is skipped silently, and a source that cannot be
- * read or parsed is skipped with a debug message. The resolved token
- * is never written or logged; it only decides whether registry
- * credentials exist and gates the trusted-publishing verification
- * path. It is not injected into any `cargo` command, whose environment
- * passes through untouched — the trusted-publishing exchange token is
- * the one injected into `cargo publish` as `CARGO_REGISTRY_TOKEN`.
+ * the first source that carries one: the `CARGO_REGISTRY_TOKEN`
+ * environment variable, the `[registry]` token — or the top-level
+ * token of cargo's pre-1.39 credentials layout — of cargo's
+ * credentials file (`$CARGO_HOME/credentials`, or
+ * `$CARGO_HOME/credentials.toml` when the extension-less file does not
+ * exist, cargo reading the extension-less file when both exist), or
+ * the `[registry]` token of `$CARGO_HOME/config.toml` (`CARGO_HOME`
+ * defaults to `~/.cargo`, and cargo's legacy `config` file without an
+ * extension is not read). Unlike cargo, which also merges `[registry]`
+ * tokens from project-level configuration files, this gate only
+ * decides whether registry credentials exist and does not scan those
+ * files. The resolved token is never written or logged; it only
+ * decides whether registry credentials exist and gates the
+ * trusted-publishing verification path. It is not injected into any
+ * `cargo` command, whose environment passes through untouched — the
+ * trusted-publishing exchange token is the one injected into `cargo
+ * publish` as `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing environment variables and logger
  * @returns The resolved token, or undefined when no credentials exist
@@ -38,23 +45,30 @@ export async function resolveCargoToken(
 
   const cargoHome = resolveCargoHome(context.env)
 
-  const tokenFiles = [
-    path.join(cargoHome, 'credentials'),
-    path.join(cargoHome, 'credentials.toml'),
-    path.join(cargoHome, 'config.toml'),
-  ]
+  // Cargo reads only the extension-less credentials file when both
+  // exist.
+  const credentialsFile = await resolveCargoConfigurationFile(
+    cargoHome,
+    'credentials'
+  )
 
-  for (const tokenFile of tokenFiles) {
-    const token = readRegistryToken(
-      await readCargoConfigurationFile(context, tokenFile)
-    )
+  const credentials = await readCargoConfigurationFile(context, credentialsFile)
 
-    if (token) {
-      return token
-    }
+  // The credentials file may predate the `[registry]` table layout and
+  // carry its token at the top level, which cargo still reads.
+  const credentialsToken =
+    readRegistryToken(credentials) ?? readTopLevelToken(credentials)
+
+  if (credentialsToken) {
+    return credentialsToken
   }
 
-  return undefined
+  return readRegistryToken(
+    await readCargoConfigurationFile(
+      context,
+      path.join(cargoHome, 'config.toml')
+    )
+  )
 }
 
 /**
@@ -72,6 +86,23 @@ function readRegistryToken(
     typeof registry === 'object' && registry !== null
       ? (registry as { token?: unknown }).token
       : undefined
+
+  return typeof token === 'string' && token.trim() ? token.trim() : undefined
+}
+
+/**
+ * Read the top-level token of parsed cargo credentials data.
+ *
+ * Cargo's original credentials layout stored the token at the top
+ * level, and cargo still reads it as the registry token.
+ *
+ * @param data The parsed TOML data of a cargo credentials file
+ * @returns The trimmed token, or undefined when the data carries none
+ */
+function readTopLevelToken(
+  data: Record<string, unknown> | undefined
+): string | undefined {
+  const token = data?.token
 
   return typeof token === 'string' && token.trim() ? token.trim() : undefined
 }
