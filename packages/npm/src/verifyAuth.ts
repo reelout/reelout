@@ -9,10 +9,8 @@ import {
   prefersConfiguredYarnAuth,
   usesYarnOidcTrustedPublishing,
 } from './hasAuth'
-import {
-  inspectVersionedPackageManager,
-  type PackageManagerInfo,
-} from './inspectPackageManager'
+import type { PackageManagerInfo } from './inspectPackageManager'
+import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCredentialsRejected } from './isCredentialsRejected'
 import { prepareAuth, type Env } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
