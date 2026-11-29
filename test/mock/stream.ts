@@ -29,15 +29,20 @@ export function createRecordingStream(): {
  *
  * @param stream Stream to write to, if any
  * @param chunk Chunk to write
- * @returns A promise that resolves once the chunk was written
+ * @returns A promise that resolves once the chunk was written, or
+ * immediately when no stream is given
  */
 export function writeThrough(
   stream: NodeJS.WritableStream | undefined,
   chunk: string
 ): Promise<void> {
+  if (!stream) {
+    return Promise.resolve()
+  }
+
   const { promise, resolve, reject } = Promise.withResolvers<void>()
 
-  stream?.write(chunk, (error) => {
+  stream.write(chunk, (error) => {
     if (error) {
       reject(error)
     } else {

@@ -1404,6 +1404,41 @@ test('resolves the identity once per registry across plans', async () => {
   })
 })
 
+test('resolves the identity per package location for plans on the same registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const first = createPlan({ name: 'a', location: 'packages/a' })
+
+    const second = createPlan({
+      name: 'b',
+      version: '2.0.0',
+      location: 'packages/b',
+    })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [first, second],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(first)).toBe('allowed')
+    expect(verdicts.get(second)).toBe('allowed')
+
+    expect(
+      execCommand.mock.calls.filter((call) =>
+        (call[1] as readonly string[]).includes('whoami')
+      )
+    ).toHaveLength(2)
+  })
+})
+
 test('resolves the identity once per scope for Yarn Berry plans on the same registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

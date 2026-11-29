@@ -39,13 +39,41 @@ test('matches the not logged in rejection phrase', () => {
 test('matches the pnpm whoami unauthorized error code', () => {
   expect(
     isCredentialsRejected(
-      new Error('ERR_PNPM_WHOAMI_UNAUTHORIZED 401 Unauthorized')
+      new Error(
+        'ERR_PNPM_WHOAMI_UNAUTHORIZED You must be logged in to use whoami'
+      )
     )
   ).toBe(true)
 })
 
-test('matches the pnpm whoami failed error code', () => {
-  expect(isCredentialsRejected(new Error('ERR_PNPM_WHOAMI_FAILED'))).toBe(true)
+test('matches the pnpm whoami failure for a rejected token', () => {
+  expect(
+    isCredentialsRejected(
+      new Error(
+        'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 401 Unauthorized'
+      )
+    )
+  ).toBe(true)
+})
+
+test('ignores the pnpm whoami failure from a registry outage', () => {
+  expect(
+    isCredentialsRejected(
+      new Error(
+        'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 502 Bad Gateway'
+      )
+    )
+  ).toBe(false)
+})
+
+test('ignores the pnpm whoami failure for a missing registry route', () => {
+  expect(
+    isCredentialsRejected(
+      new Error(
+        'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 404 Not Found'
+      )
+    )
+  ).toBe(false)
 })
 
 test('matches a rejection carried as a plain string', () => {

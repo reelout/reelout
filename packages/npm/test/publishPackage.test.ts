@@ -9,7 +9,7 @@ import { createConsola } from 'consola/core'
 import { Writable } from 'node:stream'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
-import { createRecordingStream, writeThrough } from '../../../test/mock/streams'
+import { createRecordingStream, writeThrough } from '../../../test/mock/stream'
 
 const execCommand = vi.hoisted(() => vi.fn())
 const outputStreams = vi.hoisted(

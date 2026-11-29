@@ -388,7 +388,7 @@ async function manifestPinsPublishRegistry(
 
 /**
  * Resolve the registry identity of the configured credentials, cached per
- * registry and, for Yarn Berry, package scope and directory.
+ * registry and package directory and, for Yarn Berry, package scope.
  *
  * Runs the package manager's `whoami` command against the publish registry
  * from the plan's package directory, the working directory the publish
@@ -419,7 +419,7 @@ async function resolveIdentity(
 
   const identityKey = packageManager.isYarnBerry
     ? `${registry}\0${scope ?? ''}\0${plan.package.location}`
-    : registry
+    : `${registry}\0${plan.package.location}`
 
   if (identities.has(identityKey)) {
     return identities.get(identityKey)

@@ -1887,24 +1887,24 @@ test('verifies trusted publishing in dry-run mode', async () => {
 })
 
 test('verifies publish access and probes with the injected NPM_TOKEN when trusted publishing falls back to credentials', async () => {
-  const localContext = createMockContext()
+  const context = createMockContext()
 
-  localContext.env = {
+  context.env = {
     NPM_ID_TOKEN: 'mock-id-token',
     NPM_TOKEN: 'mock-npm-token',
   }
 
   verifyTrustedPublishing.mockImplementation(async () => {
-    markCredentialFallbacks(localContext, ['a'])
+    markCredentialFallbacks(context, ['a'])
 
     return new Set()
   })
 
   mountPackageFixture()
 
-  localContext.plans = [createCompleteReleasePlan()]
+  context.plans = [createCompleteReleasePlan()]
 
-  await executeReleaseWorkflow(localContext, [plugin()])
+  await executeReleaseWorkflow(context, [plugin()])
 
   const injectedEnv = {
     NPM_ID_TOKEN: 'mock-id-token',
@@ -1925,7 +1925,7 @@ test('verifies publish access and probes with the injected NPM_TOKEN when truste
     ],
   ])
   expect(publishPackage).toHaveBeenCalledTimes(1)
-  expect(localContext.outcome?.status).toBe('success')
+  expect(context.outcome?.status).toBe('success')
 })
 
 test('fails configuration when the package manager cannot publish with OIDC trusted publishing', async () => {

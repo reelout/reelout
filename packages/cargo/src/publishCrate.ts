@@ -67,11 +67,11 @@ export async function publishCrate(
   // Capture the publish output at the call site through tail-bounded
   // wrappers in every mode: failures attach the captured output to the
   // error (stderr first), keeping the publish-rejection classifier
-  // working, and the resolved value carries the publish output. Quiet
-  // runs (CI, pipes, and other non-interactive shells without --debug)
-  // keep the capture to themselves, so a successful publish prints
-  // nothing; loud runs pipe the captured output live into the terminal
-  // or the CI job log.
+  // working, and the resolved value carries the publish output, which
+  // cargo reports on stderr. Quiet runs (CI, pipes, and other
+  // non-interactive shells without --debug) keep the capture to
+  // themselves, so a successful publish prints nothing; loud runs pipe
+  // the captured output live into the terminal or the CI job log.
   const quiet = isQuietEnvironment(context)
 
   const capture = captureCommandOutput(context, { pipe: !quiet })
@@ -90,5 +90,5 @@ export async function publishCrate(
     throw appendCapturedDiagnostics(cause, capture)
   }
 
-  return capture.readStdout()
+  return capture.readDiagnostics()
 }

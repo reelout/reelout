@@ -311,22 +311,24 @@ test('reports undefined package names as no credential fallback', () => {
   expect(isCredentialFallback(context, undefined)).toBe(false)
 })
 
-test('scopes credential fallbacks and their warnings to one release context', async () => {
+test('scopes credential fallback marks to one release context', () => {
+  const first = createMockContext()
+
   const other = createMockContext()
 
-  markCredentialFallbacks(context, ['a'])
+  markCredentialFallbacks(first, ['a'])
 
-  expect(isCredentialFallback(context, 'a')).toBe(true)
+  expect(isCredentialFallback(first, 'a')).toBe(true)
   expect(isCredentialFallback(other, 'a')).toBe(false)
 
   markCredentialFallbacks(other, ['a'])
 
   expect(isCredentialFallback(other, 'a')).toBe(true)
 
-  markCredentialFallbacks(context, ['b'])
+  markCredentialFallbacks(first, ['b'])
 
-  expect(isCredentialFallback(context, 'a')).toBe(true)
-  expect(isCredentialFallback(context, 'b')).toBe(true)
+  expect(isCredentialFallback(first, 'a')).toBe(true)
+  expect(isCredentialFallback(first, 'b')).toBe(true)
   expect(isCredentialFallback(other, 'b')).toBe(false)
 })
 

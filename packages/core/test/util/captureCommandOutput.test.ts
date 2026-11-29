@@ -8,7 +8,7 @@ import { expect, test } from 'vitest'
 import {
   createRecordingStream,
   writeThrough,
-} from '../../../../test/mock/streams'
+} from '../../../../test/mock/stream'
 
 function createCapture(pipe: boolean) {
   const stdout = createRecordingStream()

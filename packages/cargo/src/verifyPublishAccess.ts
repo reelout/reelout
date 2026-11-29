@@ -12,7 +12,8 @@ import type { SparseIndexClient, SparseIndexResult } from './sparseIndex'
  *
  * - `allowed`: the crate's sparse-index state permits the publish.
  * - `unknown`: publish access could not be determined, because the sparse
- *   index could not be read or the crate's ownership could not be resolved.
+ *   index could not be read or the planned version is missing from it and
+ *   crates.io reports no endpoint for a token's publish permission.
  */
 export type PublishAccessVerdict = 'allowed' | 'unknown'
 

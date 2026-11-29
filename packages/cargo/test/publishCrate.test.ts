@@ -6,7 +6,7 @@ import { publishCrate } from '@reelout/cargo'
 import { Writable } from 'node:stream'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
-import { createRecordingStream, writeThrough } from '../../../test/mock/streams'
+import { createRecordingStream, writeThrough } from '../../../test/mock/stream'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -314,9 +314,9 @@ test('attaches captured publish output to the failure error in quiet runs', asyn
 
 test('resolves with the captured publish output', async () => {
   execCommand.mockImplementation(async (_command, _args, options) => {
-    const { stdout } = options as CommandStreams
+    const { stderr } = options as CommandStreams
 
-    await writeThrough(stdout, '  Published crate a v1.2.3\n')
+    await writeThrough(stderr, '  Published crate a v1.2.3\n')
   })
 
   await expect(
