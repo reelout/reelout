@@ -357,6 +357,8 @@ test('fails the release when the exchange response carries no publish token', as
   expect(error).toMatchInlineSnapshot(
     `[Error: Trusted publishing could not be verified: the response carries no publish token.]`
   )
+
+  expect((error as Error).cause).toBeUndefined()
 })
 
 test('fails the release when the exchange request fails', async () => {

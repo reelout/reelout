@@ -330,11 +330,10 @@ async function requestIdentityTokenFromGitHubActions(
  * and returns the issued token, which the caller injects into `cargo
  * publish` as `CARGO_REGISTRY_TOKEN`, because cargo cannot perform the
  * exchange itself. The request aborts after the trusted-publishing
- * request timeout, and every failure — the request itself, a rejected
- * exchange, or a response without a publish token — is thrown as a
- * fully descriptive `Trusted publishing could not be verified` error,
- * mirroring how identity-token failures carry their own description
- * instead of being wrapped by the caller.
+ * request timeout, and every failure is thrown as a fully descriptive
+ * `Trusted publishing could not be verified` error, mirroring how
+ * identity-token failures carry their own description instead of
+ * being wrapped by the caller.
  *
  * @param context Release context containing environment and abort signal
  * @param identityToken The OIDC identity token to exchange
