@@ -13,6 +13,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
+  describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
   isCompleteReleasePlan,
@@ -22,7 +23,6 @@ import {
   resolveGitRepositoryFromPackage,
   resolveProvenance,
   resolveWorkspaceMembers,
-  resolveYarnOidcVersionBlocker,
   verifyAuth,
   verifyPublishAccess,
   verifyTrustedPublishing,
@@ -116,17 +116,17 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       const authKind = await verifyAuth(context, packageManager)
 
       if (authKind === 'none') {
-        const oidcVersionBlocker = resolveYarnOidcVersionBlocker(
+        const oidcVersionDiagnosis = describeYarnOidcVersionBlocker(
           packageManager,
           context.env
         )
 
-        if (oidcVersionBlocker) {
+        if (oidcVersionDiagnosis) {
           if (context.strict) {
-            throw new Error(oidcVersionBlocker)
+            throw new Error(oidcVersionDiagnosis)
           }
 
-          context.logger.warn(colors.yellow(oidcVersionBlocker))
+          context.logger.warn(colors.yellow(oidcVersionDiagnosis))
         }
 
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and

@@ -71,7 +71,8 @@ export async function verifyPublishAccess(
  * @param context Release context containing environment and logger
  * @param plan The complete release plan to verify
  * @param index Sparse-index client the crate records are read from
- * @returns The publish-access verdict for the plan
+ * @returns The internal publish-access verdict for the plan, including
+ * the routine `'unchecked'` case
  */
 async function resolveVerdict(
   context: ReleaseContext,

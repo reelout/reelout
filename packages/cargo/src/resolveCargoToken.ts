@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { candidateCargoDirectories } from './candidateCargoDirectories'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
 } from './readCargoConfigurationFile'
+import { readCargoConfigurations } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
 
 /**
@@ -71,17 +71,8 @@ export async function resolveCargoToken(
   // directory.
   let token: string | undefined
 
-  for (const directory of [
-    cargoHome,
-    ...candidateCargoDirectories(context.cwd),
-  ]) {
-    token =
-      readRegistryToken(
-        await readCargoConfigurationFile(
-          context,
-          await resolveCargoConfigurationFile(directory, 'config')
-        )
-      ) ?? token
+  for (const { data } of await readCargoConfigurations(context)) {
+    token = readRegistryToken(data) ?? token
   }
 
   return token

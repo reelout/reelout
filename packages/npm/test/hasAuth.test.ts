@@ -3,10 +3,10 @@
 
 import type { Package } from '@reelout/core'
 import {
+  describeYarnOidcVersionBlocker,
   hasAuth,
   hasConfiguredAuth,
   type PackageManagerInfo,
-  resolveYarnOidcVersionBlocker,
 } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -826,25 +826,25 @@ const oidcEnv = {
 
 test('diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
   expect(
-    resolveYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
   ).toBe('Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.')
 })
 
 test('diagnoses a Yarn Berry release whose version cannot be resolved', () => {
-  expect(resolveYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
+  expect(describeYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
     'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
   )
 })
 
 test('passes a Yarn Berry release that meets the OIDC version gate', () => {
   expect(
-    resolveYarnOidcVersionBlocker({ ...yarn2, version: '4.3.0' }, oidcEnv)
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.3.0' }, oidcEnv)
   ).toBeUndefined()
 })
 
 test('diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () => {
   expect(
-    resolveYarnOidcVersionBlocker(
+    describeYarnOidcVersionBlocker(
       { ...yarn2, version: '4.4.1' },
       { ...oidcEnv, GITHUB_ACTIONS: undefined, CIRCLECI: 'true' }
     )
@@ -853,10 +853,10 @@ test('diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () =
 
 test('ignores Yarn Classic and token-less environments', () => {
   expect(
-    resolveYarnOidcVersionBlocker({ ...yarn1, version: '1.22.22' }, oidcEnv)
+    describeYarnOidcVersionBlocker({ ...yarn1, version: '1.22.22' }, oidcEnv)
   ).toBeUndefined()
   expect(
-    resolveYarnOidcVersionBlocker(
+    describeYarnOidcVersionBlocker(
       { ...yarn2, version: '4.2.2' },
       { CI: 'true' }
     )

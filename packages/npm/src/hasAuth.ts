@@ -165,6 +165,11 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
+    // Credentials configured under the registry's credential-sharing
+    // alias host do not count: Yarn's own exact registry lookup decides
+    // authentication, and alias awareness belongs to credential
+    // injection and ReelOut's HTTP resolution, where Yarn itself
+    // applies the alias.
     const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
       registry,
       { configuration }
@@ -274,18 +279,9 @@ export function usesYarnOidcTrustedPublishing(
   registry?: string | undefined
 ): boolean {
   if (
-    !packageManager.isYarnBerry ||
-    !hasOidcPlatform(env) ||
-    !hasOIDCAuth(env)
+    !isEligibleForYarnOidc(packageManager, env) ||
+    failsYarnOidcVersionGate(packageManager, env)
   ) {
-    return false
-  }
-
-  const minimumVersion = minimumYarnOidcVersion(env)
-
-  const version = packageManager.version
-
-  if (version === undefined || semver.lt(version, minimumVersion)) {
     return false
   }
 
@@ -302,7 +298,7 @@ export function usesYarnOidcTrustedPublishing(
 }
 
 /**
- * Resolve why a Yarn Berry release cannot authenticate with its OIDC
+ * Describe why a Yarn Berry release cannot authenticate with its OIDC
  * environment tokens, when they exist and a supported CI platform issued
  * them.
  *
@@ -321,14 +317,13 @@ export function usesYarnOidcTrustedPublishing(
  * @returns The version diagnosis when the Yarn release blocks the OIDC
  * environment tokens, otherwise undefined
  */
-export function resolveYarnOidcVersionBlocker(
+export function describeYarnOidcVersionBlocker(
   packageManager: Partial<PackageManagerInfo>,
   env: Readonly<NodeJS.ProcessEnv>
 ): string | undefined {
   if (
-    !packageManager.isYarnBerry ||
-    !hasOidcPlatform(env) ||
-    !hasOIDCAuth(env)
+    !isEligibleForYarnOidc(packageManager, env) ||
+    !failsYarnOidcVersionGate(packageManager, env)
   ) {
     return
   }
@@ -337,11 +332,54 @@ export function resolveYarnOidcVersionBlocker(
 
   const version = packageManager.version
 
-  if (version === undefined || semver.lt(version, minimumVersion)) {
-    return `Trusted publishing requires yarn >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found.`
-  }
+  return `Trusted publishing requires yarn >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found.`
+}
 
-  return
+/**
+ * Determine whether a Yarn release carries the prerequisites for OIDC
+ * trusted publishing.
+ *
+ * Requires the Yarn Berry family, a supported CI platform, and OIDC
+ * environment tokens, the shared guard every Yarn OIDC gate checks
+ * before applying its version or registry rules.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns True when the Yarn release carries the OIDC prerequisites
+ */
+function isEligibleForYarnOidc(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
+  return (
+    packageManager.isYarnBerry === true &&
+    hasOidcPlatform(env) &&
+    hasOIDCAuth(env)
+  )
+}
+
+/**
+ * Determine whether the resolved Yarn release fails the OIDC
+ * trusted-publishing version gate.
+ *
+ * Fails closed: a Yarn release whose version cannot be resolved fails
+ * the gate, because older Yarn Berry releases cannot exchange the
+ * tokens they are handed.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns True when the resolved version is unknown or predates the
+ * first Yarn release whose npm plugin exchanges the OIDC tokens
+ */
+function failsYarnOidcVersionGate(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
+  const version = packageManager.version
+
+  return (
+    version === undefined || semver.lt(version, minimumYarnOidcVersion(env))
+  )
 }
 
 /**

@@ -5,7 +5,6 @@ import type { Package, ReleaseContext } from '@reelout/core'
 import { colors } from 'consola/utils'
 import semver from 'semver'
 import { getAuthTokenKey } from './getAuthTokenKey'
-import { getPackageManagerFullVersion } from './getPackageManagerFullVersion'
 import { hasAuth, hasConfiguredAuth } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadYarnConfig } from './loadYarnConfig'
@@ -13,6 +12,7 @@ import {
   getRegistryCredentialAliases,
   normalizeRegistry,
 } from './normalizeRegistry'
+import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import {
   DEFAULT_YARN_REGISTRY,
   resolvePublishRegistry,
@@ -51,13 +51,6 @@ const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
  * prereleases sort before this release and stay in the dead zone.
  */
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
-
-/**
- * In-flight pnpm version queries, keyed by release context, so the
- * `pnpm -v` version query runs once per release instead of once per
- * package, with concurrent callers sharing the same query.
- */
-const pnpmVersions = new WeakMap<ReleaseContext, Promise<string | undefined>>()
 
 /**
  * Record the packages whose OIDC trusted publishing fell back to
@@ -183,12 +176,7 @@ export async function prepareAuth(
     // releases drop these environment keys during their configuration
     // schema validation, so an injected token never reaches the
     // registry through them either way.
-    if (
-      version !== undefined &&
-      semver.major(version) ===
-        semver.major(PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
-      semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
-    ) {
+    if (version !== undefined && isInPnpmEnvCredentialDeadZone(version)) {
       throw new Error(
         `NPM_TOKEN cannot be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.`
       )
@@ -208,36 +196,26 @@ export async function prepareAuth(
 }
 
 /**
- * Resolve the full semantic version of the active pnpm release.
+ * Determine whether a pnpm release falls into the URL-scoped
+ * environment credential dead zone.
  *
- * Queries `pnpm -v` once per release context and caches the in-flight
- * query for the release's remaining version-gated steps — concurrent
- * callers share one query — so the version query does not repeat for
- * every package. A query that fails or prints an unparseable version
- * resolves to undefined, leaving callers to apply their conservative
- * fallbacks.
+ * Checks the release's major version against the dead zone's starting
+ * major version instead of a plain `semver.gte` lower bound, so the
+ * starting release's prereleases — which sort before it — stay inside
+ * the dead zone too, and compares against the first release that reads
+ * the keys again, because earlier pnpm releases were not verified to
+ * read them.
  *
- * @param context Release context containing environment and working directory
- * @returns The full semantic pnpm version, or undefined when it cannot be
- * resolved
+ * @param version The resolved full pnpm version
+ * @returns True when the pnpm release reads no URL-scoped environment
+ * credential keys
  */
-export async function resolvePnpmVersion(
-  context: ReleaseContext
-): Promise<string | undefined> {
-  const cached = pnpmVersions.get(context)
-
-  if (cached) {
-    return cached
-  }
-
-  const version = getPackageManagerFullVersion(context.cwd, 'pnpm', {
-    env: context.env,
-    signal: context.signal,
-  })
-
-  pnpmVersions.set(context, version)
-
-  return version
+function isInPnpmEnvCredentialDeadZone(version: string): boolean {
+  return (
+    semver.major(version) ===
+      semver.major(PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
+    semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
+  )
 }
 
 /**

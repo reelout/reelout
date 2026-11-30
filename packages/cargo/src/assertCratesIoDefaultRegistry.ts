@@ -2,12 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { candidateCargoDirectories } from './candidateCargoDirectories'
-import {
-  readCargoConfigurationFile,
-  resolveCargoConfigurationFile,
-} from './readCargoConfigurationFile'
-import { resolveCargoHome } from './resolveCargoHome'
+import { readCargoConfigurations } from './readCargoConfigurations'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
 interface ConfiguredDefaultRegistry {
@@ -73,19 +68,10 @@ export async function assertCratesIoDefaultRegistry(
 async function findConfiguredDefaultRegistry(
   context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
 ): Promise<ConfiguredDefaultRegistry | undefined> {
-  const directories = [
-    resolveCargoHome(context.env),
-    ...candidateCargoDirectories(context.cwd),
-  ]
-
   let configured: ConfiguredDefaultRegistry | undefined
 
-  for (const directory of directories) {
-    // Cargo reads only the extension-less file when both exist, so each
-    // directory contributes one configuration file.
-    const file = await resolveCargoConfigurationFile(directory, 'config')
-
-    const name = await readRegistryDefault(context, file)
+  for (const { file, data } of await readCargoConfigurations(context)) {
+    const name = readRegistryDefault(data)
 
     if (name !== undefined) {
       configured = { name, file }
@@ -96,19 +82,16 @@ async function findConfiguredDefaultRegistry(
 }
 
 /**
- * Read the `[registry]` default entry of a cargo configuration file.
+ * Read the `[registry]` default entry of parsed cargo configuration
+ * data.
  *
- * @param context Release context containing the logger
- * @param file The candidate configuration file
+ * @param data The parsed TOML data of a cargo configuration file
  * @returns The trimmed default registry name, or undefined when the
- * file carries none
+ * data carries none
  */
-async function readRegistryDefault(
-  context: Pick<ReleaseContext, 'logger'>,
-  file: string
-): Promise<string | undefined> {
-  const data = await readCargoConfigurationFile(context, file)
-
+function readRegistryDefault(
+  data: Record<string, unknown> | undefined
+): string | undefined {
   const registry = data?.registry
 
   const defaultRegistry =
@@ -126,7 +109,6 @@ async function readRegistryDefault(
  *
  * @param name The configured default registry name
  * @param remedy The action that restores the crates.io default
- * @returns Nothing
  * @throws If the default registry name is not crates.io
  */
 function assertCratesIo(name: string, remedy: string): void {

@@ -36,6 +36,16 @@ import {
 } from './verifyTrustedPublishing'
 
 /**
+ * Remedy for a missing crates.io registry token, shared by the
+ * strict-mode failure and the non-strict skip warning.
+ *
+ * The `~/.cargo` paths honor `CARGO_HOME`, mirroring the cargo home
+ * the token lookup resolves.
+ */
+const CARGO_TOKEN_REMEDY =
+  "Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of a cargo configuration file, such as ~/.cargo/config.toml or the project's .cargo/config.toml (the ~/.cargo paths honor CARGO_HOME)."
+
+/**
  * Configuration options for the Cargo release plugin.
  */
 export interface PluginOptions {
@@ -133,7 +143,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       } else if (!trustedPublishing) {
         if (context.strict) {
           throw new Error(
-            "A crates.io registry token is required in strict mode: set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of a cargo configuration file, such as ~/.cargo/config.toml or the project's .cargo/config.toml."
+            `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
           )
         }
 
@@ -141,7 +151,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            "Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of a cargo configuration file, such as ~/.cargo/config.toml or the project's .cargo/config.toml."
+            `Crates will not be published: a crates.io registry token is required. ${CARGO_TOKEN_REMEDY}`
           )
         )
       }

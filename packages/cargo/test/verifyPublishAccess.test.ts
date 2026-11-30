@@ -73,10 +73,17 @@ test('does not warn for existing crates whose target version is missing', async 
   await verify([plan])
 
   expect(warnCalls()).toEqual([])
+})
 
+test('logs a debug message when the target version of an existing crate is missing', async () => {
   const debugLogger = vi.fn()
 
   context.logger = createConsola({ mockFn: () => debugLogger })
+
+  getRecords.mockResolvedValue({
+    status: 'found',
+    records: [{ vers: '0.1.0', cksum: 'checksum-old', yanked: false }],
+  })
 
   await verify([plan])
 

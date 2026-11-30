@@ -72,6 +72,19 @@ const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
 }
 
 /**
+ * The first pnpm release that filters `--no-git-checks` from the flags
+ * forwarded to the npm publish delegate.
+ *
+ * pnpm releases before it forward the flag to the delegate, which
+ * hard-fails their publish on npm 12 with EUNKNOWNCONFIG, so they
+ * receive the `npm_config_git_checks=false` environment fallback
+ * instead, which those releases ingest without forwarding. This
+ * release and newer receive the flag: this release filters it before
+ * delegating, and pnpm 11 and newer consume it natively.
+ */
+const PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION = '10.19.0'
+
+/**
  * Fail fast when the active package manager CLI is too old to run the
  * staged publish command, so an unsupported staged publish is never
  * attempted. Resolves the CLI version through the cached
@@ -192,21 +205,16 @@ export async function publishPackage(
     }
   }
 
-  // pnpm releases before 10.19.0 forward `--no-git-checks` to the npm
-  // publish delegate, which hard-fails on npm 12 with EUNKNOWNCONFIG, so
-  // they get the `npm_config_git_checks=false` environment setting
-  // instead, which those releases ingest without forwarding. pnpm 10.19.0
-  // and newer receive the flag: pnpm 10.19.0 filters it before
-  // delegating, and pnpm 11 and newer consume it natively. An unknown
-  // pnpm version conservatively receives the flag: a release too old for
-  // it fails explicitly with EUNKNOWNCONFIG instead of silently running
-  // the git checks the flag exists to skip.
   const pnpmVersion = isPnpm
     ? await resolveActiveCliVersion(context, packageManager)
     : undefined
 
+  // An unknown pnpm version conservatively receives the flag: a release
+  // too old for it fails explicitly with EUNKNOWNCONFIG instead of
+  // silently running the git checks the flag exists to skip.
   const pnpmLegacyGitChecks =
-    pnpmVersion !== undefined && semver.lt(pnpmVersion, '10.19.0')
+    pnpmVersion !== undefined &&
+    semver.lt(pnpmVersion, PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION)
 
   if (isPnpm && !pnpmLegacyGitChecks) commandArgs.push('--no-git-checks')
 
