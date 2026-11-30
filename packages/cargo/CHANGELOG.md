@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.3](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.4.2...%40reelout%2Fcargo%400.4.3) (2026-11-30)
+
+### Features
+
+- **core:** redact secrets from command output at a single egress ([#39](https://github.com/reelout/reelout/issues/39)) ([acc220b](https://github.com/reelout/reelout/commit/acc220b6632d6fb852d38b47e54532f50b4daa54))
+
 ## [0.4.2](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.4.1...%40reelout%2Fcargo%400.4.2) (2026-11-30)
 
 ### Bug Fixes

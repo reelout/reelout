@@ -1,6 +1,6 @@
 {
   "name": "@reelout/github",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "GitHub plugin for publishing releases from ReelOut release plans.",
   "keywords": [
     "release",
