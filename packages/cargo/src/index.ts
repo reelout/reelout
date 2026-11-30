@@ -4,6 +4,7 @@
 export * from './assertCratesIoDefaultRegistry'
 export * from './assertExistingCrates'
 export * from './bumpCargoManifests'
+export * from './candidateCargoDirectories'
 export * from './cargo'
 export { default } from './cargo'
 export * from './cratesIoApi'

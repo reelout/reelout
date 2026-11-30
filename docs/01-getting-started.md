@@ -94,9 +94,10 @@ warning, and still exits `0`:
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC)? Packages are not published.
 - No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
-  `~/.cargo/credentials.toml`, a `[registry]` token in
-  `~/.cargo/config.toml` (all honoring `CARGO_HOME`), or trusted publishing?
-  Crates are not published.
+  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`), or a `[registry]`
+  token in a cargo configuration file such as `~/.cargo/config.toml` or
+  the project's `.cargo/config.toml`, or trusted publishing? Crates are
+  not published.
 - No `GITHUB_TOKEN` or `GITLAB_TOKEN`? The matching hosting releases are not
   created.
 

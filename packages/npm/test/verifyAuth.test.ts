@@ -140,7 +140,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
     getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(verifyAuth(localContext)).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
     )
   })
 })

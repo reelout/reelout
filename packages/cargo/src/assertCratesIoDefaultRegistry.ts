@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import path from 'node:path'
+import { candidateCargoDirectories } from './candidateCargoDirectories'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -93,33 +93,6 @@ async function findConfiguredDefaultRegistry(
   }
 
   return configured
-}
-
-/**
- * List the `.cargo` directories cargo searches for configuration, from
- * the filesystem root down to the working directory.
- *
- * @param cwd The working directory whose ancestors are searched
- * @returns The candidate directories, shallower ones first
- */
-function candidateCargoDirectories(cwd: string): string[] {
-  const ancestors: string[] = []
-
-  for (
-    let directory = path.resolve(cwd);
-    ;
-    directory = path.dirname(directory)
-  ) {
-    ancestors.push(directory)
-
-    const parent = path.dirname(directory)
-
-    if (parent === directory) {
-      break
-    }
-  }
-
-  return ancestors.reverse().map((directory) => path.join(directory, '.cargo'))
 }
 
 /**

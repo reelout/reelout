@@ -261,6 +261,101 @@ test('prefers credentials.toml over config.toml', async () => {
   })
 })
 
+test('reads the token from a project-level config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeCargoFile(
+      project,
+      'config.toml',
+      '[registry]\ntoken = "project"'
+    )
+
+    await expect(resolveCargoToken(context)).resolves.toBe('project')
+  })
+})
+
+test('prefers a deeper project config over a shallower one', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const workspace = path.join(home, 'workspace')
+    const project = path.join(workspace, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeCargoFile(
+      workspace,
+      'config.toml',
+      '[registry]\ntoken = "workspace"'
+    )
+    await writeCargoFile(
+      project,
+      'config.toml',
+      '[registry]\ntoken = "project"'
+    )
+
+    await expect(resolveCargoToken(context)).resolves.toBe('project')
+  })
+})
+
+test('prefers the project config over the home config', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "home"')
+    await writeCargoFile(
+      project,
+      'config.toml',
+      '[registry]\ntoken = "project"'
+    )
+
+    await expect(resolveCargoToken(context)).resolves.toBe('project')
+  })
+})
+
+test('keeps the home config token when the project config carries none', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "home"')
+    await writeCargoFile(project, 'config.toml', '[other]\nkey = "value"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('home')
+  })
+})
+
+test('reads the token from a project-level config file without an extension', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeCargoFile(project, 'config', '[registry]\ntoken = "project"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('project')
+  })
+})
+
 test('treats an empty CARGO_HOME as unset', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { CARGO_HOME: '', HOME: home }

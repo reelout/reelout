@@ -338,14 +338,16 @@ test('aggregates rejected exchanges across packages', async () => {
 
 test('fails the release when the package manager is too old for OIDC trusted publishing', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
     getPackageManagerFullVersionMock.mockResolvedValue('11.5.0')
 
     await expect(
       verifyTrustedPublishing(
-        context,
+        localContext,
         [createPlan({ name: 'a' })],
         createPackageManager('npm')
       )
@@ -363,14 +365,16 @@ test('fails the release when the package manager is too old for OIDC trusted pub
 
 test('fails the release when the package manager version is unknown', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
     getPackageManagerFullVersionMock.mockResolvedValue(undefined)
 
     await expect(
       verifyTrustedPublishing(
-        context,
+        localContext,
         [createPlan({ name: 'a' })],
         createPackageManager('npm')
       )
@@ -384,14 +388,16 @@ test('fails the release when the package manager version is unknown', async () =
 
 test('fails the release when pnpm predates OIDC publishing support', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    const localContext = createMockContext()
+
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
     getPackageManagerFullVersionMock.mockResolvedValue('10.15.1')
 
     await expect(
       verifyTrustedPublishing(
-        context,
+        localContext,
         [createPlan({ name: 'a' })],
         createPackageManager('pnpm')
       )
@@ -1146,10 +1152,15 @@ test('asserts the package manager can publish with OIDC trusted publishing', asy
 
 test('queries the full version when the asserted package manager carries none', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    const localContext = createMockContext()
 
-    await assertOidcCapablePackageManager(context, createPackageManager('npm'))
+    localContext.cwd = cwd
+    localContext.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+    await assertOidcCapablePackageManager(
+      localContext,
+      createPackageManager('npm')
+    )
 
     expect(getPackageManagerFullVersionMock).toHaveBeenCalledWith(cwd, 'npm', {
       env: { NPM_ID_TOKEN: 'mock-id-token' },
@@ -1170,10 +1181,12 @@ test('rejects the assertion when the Yarn Berry release predates OIDC support', 
 })
 
 test('rejects the assertion when the package manager version is unknown', async () => {
+  const localContext = createMockContext()
+
   getPackageManagerFullVersionMock.mockResolvedValue(undefined)
 
   await expect(
-    assertOidcCapablePackageManager(context, createPackageManager('npm'))
+    assertOidcCapablePackageManager(localContext, createPackageManager('npm'))
   ).rejects.toThrow(
     'Trusted publishing requires npm >= 11.5.1, but "an unknown version" was found.'
   )

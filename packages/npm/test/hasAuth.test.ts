@@ -358,6 +358,24 @@ test('returns true when Yarn Berry configuration provides a registry-specific au
   })
 })
 
+test("returns true when Yarn Berry credentials are configured under the registry's credential-sharing alias host", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const yarnrc = path.join(cwd, '.yarnrc.yml')
+
+    await writeFile(
+      yarnrc,
+      stringify({
+        npmRegistries: { [NPMJS]: { npmAuthToken: 'mock-npm-token' } },
+      })
+    )
+
+    expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(true)
+    expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
+  })
+})
+
 test('returns false when Yarn Berry configuration defines an npmRegistryServer without an auth token', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

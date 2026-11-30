@@ -548,6 +548,44 @@ test('shares one in-flight exchange across concurrent session calls', async () =
   ])
 })
 
+test('shares one failed in-flight exchange across concurrent session calls', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange(404, {
+    errors: [{ detail: 'crate is not configured for trusted publishing' }],
+  })
+
+  const session = createTrustedPublishingSession(context)
+
+  const failures = await Promise.allSettled([
+    session.token(),
+    session.token(),
+    session.token(),
+  ])
+
+  for (const failure of failures) {
+    expect(failure).toMatchObject({
+      status: 'rejected',
+      reason: expect.objectContaining({
+        message:
+          'Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing',
+      }),
+    })
+  }
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  mockExchange()
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
 test('renews the publish token after it ages out', async () => {
   context.env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',

@@ -38,7 +38,7 @@ const credentialFallbackPackages = new WeakMap<
 const warnedTokenRegistries = new WeakMap<ReleaseContext, Set<string>>()
 
 /**
- * The first pnpm release whose configuration schema validation rejects
+ * The first pnpm release whose configuration schema validation drops
  * URL-scoped environment credential keys. Its prereleases sort before
  * it and are gated as part of the dead zone too.
  */
@@ -127,9 +127,8 @@ export function isCredentialFallback(
  * @param pkg Target package metadata object
  * @param packageManager Information about the active package manager
  * @returns Disposable environment object or undefined when skipping auth
- * @throws If the active pnpm release falls into the 11.0.0 through 11.5.x
- * schema-validation dead zone, where no URL-scoped environment credential
- * key reaches the registry
+ * @throws If the active pnpm release is one of the pnpm 11 releases
+ * before 11.6.0, which read no URL-scoped environment credential keys
  */
 export async function prepareAuth(
   context: ReleaseContext,
@@ -191,7 +190,7 @@ export async function prepareAuth(
       semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
     ) {
       throw new Error(
-        `NPM_TOKEN cannot be injected for pnpm ${version}: pnpm releases 11.0.0 through 11.5.x read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.`
+        `NPM_TOKEN cannot be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.`
       )
     }
 

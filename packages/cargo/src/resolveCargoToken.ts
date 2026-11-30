@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { candidateCargoDirectories } from './candidateCargoDirectories'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -18,25 +19,26 @@ import { resolveCargoHome } from './resolveCargoHome'
  * credentials file (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
  * exist, cargo reading the extension-less file when both exist), or
- * the `[registry]` token of cargo's home configuration file
- * (`$CARGO_HOME/config`, or `$CARGO_HOME/config.toml` when the
- * extension-less file does not exist, cargo preferring the
+ * the `[registry]` token of cargo's configuration files — the home
+ * configuration (`$CARGO_HOME/config`, or `$CARGO_HOME/config.toml`
+ * when the extension-less file does not exist, cargo preferring the
  * extension-less file when both exist; `CARGO_HOME` defaults to
- * `~/.cargo`). Unlike cargo, which also merges `[registry]`
- * tokens from project-level configuration files, this gate only
- * decides whether registry credentials exist and does not scan those
- * files. The resolved token is never written or logged; it only
+ * `~/.cargo`) and the configuration of every `.cargo` directory
+ * between the filesystem root and the working directory, deeper
+ * directories overriding shallower ones, the way cargo merges them.
+ * The resolved token is never written or logged; it only
  * decides whether registry credentials exist and gates the
  * trusted-publishing verification path. It is not injected into any
  * `cargo` command, whose environment passes through untouched — the
  * trusted-publishing exchange token is the one injected into `cargo
  * publish` as `CARGO_REGISTRY_TOKEN`.
  *
- * @param context Release context containing environment variables and logger
+ * @param context Release context containing working directory,
+ * environment variables, and logger
  * @returns The resolved token, or undefined when no credentials exist
  */
 export async function resolveCargoToken(
-  context: Pick<ReleaseContext, 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
 ): Promise<string | undefined> {
   const envToken = context.env.CARGO_REGISTRY_TOKEN?.trim()
 
@@ -64,12 +66,25 @@ export async function resolveCargoToken(
     return credentialsToken
   }
 
-  return readRegistryToken(
-    await readCargoConfigurationFile(
-      context,
-      await resolveCargoConfigurationFile(cargoHome, 'config')
-    )
-  )
+  // Deeper configuration files override shallower ones, so keep the
+  // last token seen while walking from cargo's home toward the working
+  // directory.
+  let token: string | undefined
+
+  for (const directory of [
+    cargoHome,
+    ...candidateCargoDirectories(context.cwd),
+  ]) {
+    token =
+      readRegistryToken(
+        await readCargoConfigurationFile(
+          context,
+          await resolveCargoConfigurationFile(directory, 'config')
+        )
+      ) ?? token
+  }
+
+  return token
 }
 
 /**

@@ -11,12 +11,12 @@ import {
 import { colors } from 'consola/utils'
 import path from 'node:path'
 import semver from 'semver'
-import { getPackageManagerFullVersion } from './getPackageManagerFullVersion'
 import {
   inspectPackageManager,
   type PackageManagerInfo,
 } from './inspectPackageManager'
-import { prepareAuth, resolvePnpmVersion } from './prepareAuth'
+import { prepareAuth } from './prepareAuth'
+import { resolveActiveCliVersion } from './resolveActiveCliVersion'
 import type { PackageManager } from './resolvePackageManager'
 import type { PublishAccess } from './types'
 
@@ -72,65 +72,10 @@ const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
 }
 
 /**
- * CLI versions queried from the package manager binary, keyed by
- * release context and package manager, so the `-v` version query runs
- * once per release instead of once per staged package.
- */
-const queriedCliVersions = new WeakMap<
-  ReleaseContext,
-  Map<PackageManager, Promise<string | undefined>>
->()
-
-/**
- * Resolve the full version of the active package manager CLI, preferring the
- * inspected version and falling back to querying the CLI once per release
- * context, with the pnpm query served by the cached `resolvePnpmVersion`
- * lookup.
- *
- * @param context Release context used to resolve the CLI version
- * @param packageManager Information about the active package manager
- * @returns The resolved CLI version, or undefined when it cannot be resolved
- */
-async function resolveActiveCliVersion(
-  context: ReleaseContext,
-  packageManager: PackageManagerInfo
-): Promise<string | undefined> {
-  if (packageManager.version) {
-    return packageManager.version
-  }
-
-  if (packageManager.isPnpm) {
-    return resolvePnpmVersion(context)
-  }
-
-  let contextVersions = queriedCliVersions.get(context)
-
-  if (contextVersions === undefined) {
-    contextVersions = new Map()
-
-    queriedCliVersions.set(context, contextVersions)
-  }
-
-  let version = contextVersions.get(packageManager.name)
-
-  if (version === undefined) {
-    version = getPackageManagerFullVersion(context.cwd, packageManager.name, {
-      env: context.env,
-      signal: context.signal,
-    })
-
-    contextVersions.set(packageManager.name, version)
-  }
-
-  return version
-}
-
-/**
  * Fail fast when the active package manager CLI is too old to run the
  * staged publish command, so an unsupported staged publish is never
- * attempted. Resolves the pnpm version through the cached
- * `resolvePnpmVersion` lookup and every other CLI through
- * `getPackageManagerFullVersion`.
+ * attempted. Resolves the CLI version through the cached
+ * `resolveActiveCliVersion` lookup.
  *
  * @param context Release context used to resolve the CLI version
  * @param packageManager Information about the active package manager
@@ -252,7 +197,9 @@ export async function publishPackage(
   // those releases ingest without forwarding. pnpm 10 and newer receive
   // the flag: pnpm 10 filters it before delegating, and pnpm 11 and newer
   // consume it natively. An unknown pnpm version conservatively receives
-  // the flag, which every pnpm release understands.
+  // the flag: a release too old for it fails explicitly with
+  // EUNKNOWNCONFIG instead of silently running the git checks the flag
+  // exists to skip.
   const pnpmVersion = isPnpm
     ? await resolveActiveCliVersion(context, packageManager)
     : undefined
