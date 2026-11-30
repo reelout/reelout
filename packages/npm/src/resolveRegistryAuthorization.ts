@@ -112,11 +112,11 @@ function registryFromRequestUrl(requestUrl: string): string | undefined {
  * Resolve ambient Yarn Berry registry credentials for a registry.
  *
  * Checks the package scope's settings, the registry's `npmRegistries`
- * entry, and the top-level configuration when the registry is the
- * configured default, mirroring how Yarn itself resolves `npmAuthToken`
- * and `npmAuthIdent` values. Registries sharing credentials with this
- * one, such as the public npm registry's alias host, are checked
- * alongside it.
+ * entry, and the top-level configuration, which applies to any registry
+ * without a registry-specific entry of its own, mirroring how Yarn
+ * itself resolves `npmAuthToken` and `npmAuthIdent` values. Registries
+ * sharing credentials with this one, such as the public npm registry's
+ * alias host, are checked alongside it.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -153,34 +153,30 @@ async function resolveYarnRegistryAuthorization(
     return scopeAuthorization
   }
 
-  const defaultRegistry =
-    normalizeRegistry(configuration.get('npmPublishRegistry')) ??
-    normalizeRegistry(configuration.get('npmRegistryServer'))
+  const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
+    registry,
+    { configuration }
+  )
 
   for (const candidate of getRegistryCredentialAliases(registry)) {
-    const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
+    const candidateConfiguration = npmConfigUtils.getRegistryConfiguration(
       candidate,
       { configuration }
     )
 
-    const registryAuthorization = authorizationFromYarnConfig(
-      registryConfiguration
+    const candidateAuthorization = authorizationFromYarnConfig(
+      candidateConfiguration
     )
 
-    if (registryAuthorization) {
-      return registryAuthorization
+    if (candidateAuthorization) {
+      return candidateAuthorization
     }
+  }
 
-    if (
-      defaultRegistry !== undefined &&
-      getRegistryCredentialAliases(defaultRegistry).includes(candidate)
-    ) {
-      const defaultAuthorization = authorizationFromYarnConfig(configuration)
-
-      if (defaultAuthorization) {
-        return defaultAuthorization
-      }
-    }
+  // Mirror Yarn's getAuthConfiguration: only registries without their
+  // own npmRegistries entry fall back to the top-level credentials.
+  if (registryConfiguration === null) {
+    return authorizationFromYarnConfig(configuration)
   }
 
   return undefined

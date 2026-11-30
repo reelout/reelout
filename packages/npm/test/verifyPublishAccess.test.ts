@@ -18,8 +18,14 @@ import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
+}))
+
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
@@ -1027,15 +1033,15 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
 
 test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens are also available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
-    localContext.env = {
+    context.cwd = cwd
+    context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
     }
 
-    markCredentialFallbacks(localContext, ['a'])
+    markCredentialFallbacks(context, ['a'])
 
     const plan = createPlan({ name: 'a' })
 
@@ -1045,7 +1051,7 @@ test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens 
     })
 
     const verdicts = await verifyPublishAccess(
-      localContext,
+      context,
       [plan],
       createPackageManager('npm')
     )
@@ -1241,6 +1247,92 @@ test('verifies configured credentials when Yarn Berry publishes with registry cr
       ['yarn', ['npm', 'info', 'a', '--json']],
       ['yarn', ['npm', 'whoami', '--publish']],
     ])
+  })
+})
+
+test('targets the resolved publish registry when Yarn Berry publishes to a registry that differs from the default registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    const githubRegistry = 'https://npm.pkg.github.com/'
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        `npmPublishRegistry: ${githubRegistry}`,
+        'npmRegistries:',
+        `  ${githubRegistry}:`,
+        '    npmAuthToken: mock-yarn-token',
+        '',
+      ].join('\n')
+    )
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn', true)
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['yarn', ['npm', 'info', 'a', '--json']],
+      ['yarn', ['npm', 'whoami', '--publish']],
+    ])
+
+    expect(execCommand.mock.calls[0]?.[2]).toMatchObject({
+      env: expect.objectContaining({
+        YARN_NPM_REGISTRY_SERVER: githubRegistry,
+      }),
+    })
+  })
+})
+
+test('warns without running commands when a Yarn Berry scope resolves through a different registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const githubRegistry = 'https://npm.pkg.github.com/'
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        `npmPublishRegistry: ${NPMJS}`,
+        'npmScopes:',
+        '  scope:',
+        `    npmRegistryServer: ${githubRegistry}`,
+        '',
+      ].join('\n')
+    )
+
+    const plan = createPlan({ name: '@scope/a' })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn', true)
+    )
+
+    expect(verdicts.get(plan)).toBe('unknown')
+
+    expect(
+      permissionWarnings().filter((message) =>
+        message.includes(
+          'Could not verify publish permission for "@scope/a@1.2.3"'
+        )
+      )
+    ).toHaveLength(1)
+
+    expect(execCommand).not.toHaveBeenCalled()
   })
 })
 
@@ -1605,6 +1697,41 @@ test('passes the injected registry token to spawned npm access commands for pnpm
         }),
       }),
     ])
+  })
+})
+
+test('passes both credential key prefixes to spawned pnpm commands', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('pnpm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls).toHaveLength(2)
+
+    for (const call of execCommand.mock.calls) {
+      expect(call[2]).toEqual(
+        expect.objectContaining({
+          env: expect.objectContaining({
+            'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+            'pnpm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+          }),
+        })
+      )
+    }
   })
 })
 

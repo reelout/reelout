@@ -23,6 +23,11 @@ export interface CreateContextOptions extends Omit<
   'plugins'
 > {
   cwd: string
+  /**
+   * Environment of the release, stored on the context by reference rather
+   * than copied: the CLI passes the live `process.env`, so later mutations
+   * of that object are visible through the context.
+   */
   env: Readonly<NodeJS.ProcessEnv>
   signal?: AbortSignal | undefined
   stdout: NodeJS.WritableStream

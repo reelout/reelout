@@ -127,9 +127,11 @@ export async function prefersConfiguredYarnAuth(
  * registry.
  *
  * Yarn Berry releases resolve credentials from Yarn configuration — scope
- * settings, registry settings, and the top-level settings of the default
- * publish registry — while every other package manager resolves them from
- * the npm configuration's registry credentials.
+ * settings, registry settings, and the top-level settings, which apply to
+ * any registry without a registry-specific entry, mirroring how Yarn
+ * itself resolves npmAuthToken and npmAuthIdent values — while every
+ * other package manager resolves them from the npm configuration's
+ * registry credentials.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -163,6 +165,11 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
+    // Credentials configured under the registry's credential-sharing
+    // alias host do not count: Yarn's own exact registry lookup decides
+    // authentication, and alias awareness belongs to credential
+    // injection and ReelOut's HTTP resolution, where Yarn itself
+    // applies the alias.
     const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
       registry,
       { configuration }
@@ -172,12 +179,10 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
-    const defaultRegistry =
-      normalizeRegistry(configuration.get('npmPublishRegistry')) ??
-      normalizeRegistry(configuration.get('npmRegistryServer'))
-
-    if (defaultRegistry === registry && hasTokenOrIdent(configuration)) {
-      return true
+    // Mirror Yarn's getAuthConfiguration: only registries without their
+    // own npmRegistries entry fall back to the top-level credentials.
+    if (registryConfiguration === null) {
+      return hasTokenOrIdent(configuration)
     }
 
     return false
@@ -274,20 +279,9 @@ export function usesYarnOidcTrustedPublishing(
   registry?: string | undefined
 ): boolean {
   if (
-    !packageManager.isYarnBerry ||
-    !hasOidcPlatform(env) ||
-    !hasOIDCAuth(env)
+    !isEligibleForYarnOidc(packageManager, env) ||
+    failsYarnOidcVersionGate(packageManager, env)
   ) {
-    return false
-  }
-
-  const minimumVersion = isTruthyString(env.CIRCLECI)
-    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
-    : MINIMUM_YARN_OIDC_VERSION
-
-  const version = packageManager.version
-
-  if (version === undefined || semver.lt(version, minimumVersion)) {
     return false
   }
 
@@ -301,6 +295,105 @@ export function usesYarnOidcTrustedPublishing(
     normalizedRegistry === DEFAULT_REGISTRY ||
     normalizedRegistry === DEFAULT_YARN_REGISTRY
   )
+}
+
+/**
+ * Describe why a Yarn Berry release cannot authenticate with its OIDC
+ * environment tokens, when they exist and a supported CI platform issued
+ * them.
+ *
+ * Returns the trusted-publishing version diagnosis when the resolved Yarn
+ * release predates the first release whose npm plugin exchanges the
+ * tokens — 4.3.0, or 4.4.2 on CircleCI, whose OIDC gate Yarn added later —
+ * or cannot be resolved at all, and undefined when the tokens are absent,
+ * an unsupported CI platform issued them, or the Yarn release meets the
+ * gate, leaving the caller free to apply its normal no-credentials
+ * handling. The diagnosis mirrors `assertOidcCapablePackageManager` so the
+ * real blocker — the Yarn version — is reported instead of a missing
+ * `NPM_TOKEN`.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns The version diagnosis when the Yarn release blocks the OIDC
+ * environment tokens, otherwise undefined
+ */
+export function describeYarnOidcVersionBlocker(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): string | undefined {
+  if (
+    !isEligibleForYarnOidc(packageManager, env) ||
+    !failsYarnOidcVersionGate(packageManager, env)
+  ) {
+    return
+  }
+
+  const minimumVersion = minimumYarnOidcVersion(env)
+
+  const version = packageManager.version
+
+  return `Trusted publishing requires yarn >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found.`
+}
+
+/**
+ * Determine whether a Yarn release carries the prerequisites for OIDC
+ * trusted publishing.
+ *
+ * Requires the Yarn Berry family, a supported CI platform, and OIDC
+ * environment tokens, the shared guard every Yarn OIDC gate checks
+ * before applying its version or registry rules.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns True when the Yarn release carries the OIDC prerequisites
+ */
+function isEligibleForYarnOidc(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
+  return (
+    packageManager.isYarnBerry === true &&
+    hasOidcPlatform(env) &&
+    hasOIDCAuth(env)
+  )
+}
+
+/**
+ * Determine whether the resolved Yarn release fails the OIDC
+ * trusted-publishing version gate.
+ *
+ * Fails closed: a Yarn release whose version cannot be resolved fails
+ * the gate, because older Yarn Berry releases cannot exchange the
+ * tokens they are handed.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns True when the resolved version is unknown or predates the
+ * first Yarn release whose npm plugin exchanges the OIDC tokens
+ */
+function failsYarnOidcVersionGate(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
+  const version = packageManager.version
+
+  return (
+    version === undefined || semver.lt(version, minimumYarnOidcVersion(env))
+  )
+}
+
+/**
+ * Resolve the minimum Yarn release whose OIDC gate covers the active CI
+ * platform.
+ *
+ * @param env Environment variables to inspect
+ * @returns The minimum Yarn version that exchanges the platform's OIDC
+ * tokens
+ */
+function minimumYarnOidcVersion(env: Readonly<NodeJS.ProcessEnv>): string {
+  return isTruthyString(env.CIRCLECI)
+    ? MINIMUM_YARN_CIRCLECI_OIDC_VERSION
+    : MINIMUM_YARN_OIDC_VERSION
 }
 
 /**

@@ -1674,7 +1674,7 @@ test('skips publishing when registry authentication is unavailable', async () =>
       ([message]) =>
         typeof message === 'string' &&
         message.includes(
-          'Packages will not be published: NPM_TOKEN is required for NPM authentication.'
+          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
         )
     )
   ).toHaveLength(1)
@@ -1698,7 +1698,7 @@ test('fails fast before publishing when registry authentication is unavailable i
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN is required for NPM authentication in strict mode.'
+    'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.'
   )
 
   expect(vol.toJSON()).toEqual({
@@ -1994,7 +1994,7 @@ test('previews the authentication skip identically in dry-run mode', async () =>
       ([message]) =>
         typeof message === 'string' &&
         message.includes(
-          'Packages will not be published: NPM_TOKEN is required for NPM authentication.'
+          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
         )
     )
   ).toHaveLength(1)

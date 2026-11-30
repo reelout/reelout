@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Fai
+
+import { readCargoConfigurations } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { temporaryDirectoryTask } from 'tempy'
+import { expect, test, vi } from 'vitest'
+import { context } from '../../../test/mock/context'
+
+const writeConfiguration = async (directory: string, content: string) => {
+  await mkdir(directory, { recursive: true })
+  await writeFile(path.join(directory, 'config.toml'), `${content}\n`)
+}
+
+test('reads the home configuration before project configurations', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+    await writeConfiguration(path.join(project, '.cargo'), 'key = "project"')
+
+    const files = (await readCargoConfigurations(context))
+      .filter(({ data }) => data !== undefined)
+      .map(({ file }) => file)
+
+    expect(files[0]).toBe(path.join(home, '.cargo', 'config.toml'))
+    expect(files.at(-1)).toBe(path.join(project, '.cargo', 'config.toml'))
+  })
+})
+
+test('prefers the extension-less configuration file over config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const cargoDirectory = path.join(home, '.cargo')
+
+    context.env = { HOME: home }
+    context.cwd = home
+
+    await mkdir(cargoDirectory, { recursive: true })
+    await writeFile(path.join(cargoDirectory, 'config'), 'key = "legacy"\n')
+    await writeFile(path.join(cargoDirectory, 'config.toml'), 'key = "toml"\n')
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations[0]?.file).toBe(path.join(cargoDirectory, 'config'))
+    expect(configurations[0]?.data).toEqual({ key: 'legacy' })
+  })
+})
+
+test('prefers CARGO_HOME over HOME for the home configuration', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const cargoHome = path.join(home, 'cargo-home')
+
+    context.env = { CARGO_HOME: cargoHome, HOME: home }
+    context.cwd = home
+
+    await writeConfiguration(cargoHome, 'key = "cargo-home"')
+    await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations[0]?.file).toBe(path.join(cargoHome, 'config.toml'))
+    expect(configurations[0]?.data).toEqual({ key: 'cargo-home' })
+  })
+})
+
+test('resolves undefined data for missing configuration files', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+    context.cwd = home
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations.length).toBeGreaterThan(0)
+    expect(configurations.every(({ data }) => data === undefined)).toBe(true)
+  })
+})
+
+test('logs a debug message when a configuration file is not valid TOML', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
+
+    context.env = { HOME: home }
+    context.cwd = home
+
+    context.logger = createConsola({ mockFn: () => debugLogger })
+
+    await writeConfiguration(path.join(home, '.cargo'), 'not = [valid')
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations[0]?.data).toBe(undefined)
+
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be parsed')
+    )
+  })
+})
+
+test('logs a debug message when a configuration file cannot be read', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
+
+    context.env = { HOME: home }
+    context.cwd = home
+
+    context.logger = createConsola({ mockFn: () => debugLogger })
+
+    await mkdir(path.join(home, '.cargo', 'config.toml'), { recursive: true })
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations[0]?.data).toBe(undefined)
+
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be read')
+    )
+  })
+})

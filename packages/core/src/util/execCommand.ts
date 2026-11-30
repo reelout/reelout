@@ -37,6 +37,15 @@ export interface ExecCommandOptions {
  * Spawns the target process, collects output streams, and intercepts mutating
  * `git` operations in test mode to inject deterministic commit timestamps.
  *
+ * The child environment is assembled in two tiers: a fixed set of ambient
+ * variables — `HOME`, `PATH`, `SSH_AUTH_SOCK`, `GIT_SSH`, `GIT_SSH_COMMAND`,
+ * and the proxy variables — is always copied from `process.env`, and
+ * `options.env` is spread on top of it. Nothing is filtered beyond that:
+ * callers pass `{ ...context.env, ... }` — and the CLI's `context.env` is
+ * the live `process.env` — so the child receives the full environment the
+ * caller provides. Pass an explicit minimal `env` to restrict what the
+ * child sees.
+ *
  * Credential values are redacted at this single egress wherever command
  * output can surface: the resolved standard output, the quoted command
  * line and diagnostics of failure errors, and every chunk streamed

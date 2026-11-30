@@ -4,6 +4,8 @@
 import {
   CARGO_REGISTRY_API,
   USER_AGENT,
+  createTrustedPublishingSession,
+  hasPreIssuedIdentityToken,
   hasTrustedPublishingAuth,
   verifyTrustedPublishing,
 } from '@reelout/cargo'
@@ -64,6 +66,7 @@ test('exchanges the pre-issued identity token for a publish token', async () => 
           'User-Agent': USER_AGENT,
         },
         body: JSON.stringify({ jwt: 'mock-id-token' }),
+        signal: expect.any(AbortSignal),
       },
     ],
   ])
@@ -167,6 +170,7 @@ test('requests the identity token from GitHub Actions with the crates.io audienc
 
   expect(fetchMock.mock.calls[0]?.[1]).toEqual({
     headers: { authorization: 'Bearer mock-request-token' },
+    signal: expect.any(AbortSignal),
   })
 
   expect(fetchMock.mock.calls[1]).toEqual([
@@ -178,6 +182,7 @@ test('requests the identity token from GitHub Actions with the crates.io audienc
         'User-Agent': USER_AGENT,
       },
       body: JSON.stringify({ jwt: 'mock-id-token' }),
+      signal: expect.any(AbortSignal),
     },
   ])
 })
@@ -202,7 +207,9 @@ test('fails the release when the identity token request fails', async () => {
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
   }
 
-  fetchMock.mockRejectedValueOnce(new Error('network down'))
+  const failure = new Error('network down')
+
+  fetchMock.mockRejectedValueOnce(failure)
 
   const error: unknown = await verifyTrustedPublishing(context).catch(
     (err) => err
@@ -211,6 +218,8 @@ test('fails the release when the identity token request fails', async () => {
   expect(error).toMatchInlineSnapshot(
     `[Error: OIDC identity token could not be retrieved from GitHub Actions: network down]`
   )
+
+  expect((error as Error).cause).toBe(failure)
 })
 
 test('fails the release when GitHub Actions rejects the identity token request', async () => {
@@ -370,7 +379,7 @@ test('fails the release when the exchange request fails', async () => {
   expect((error as Error).cause).toBe(failure)
 })
 
-test('forwards the abort signal to the identity token request and the exchange', async () => {
+test('forwards the release abort signal to the identity token request and the exchange', async () => {
   context.env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
@@ -384,18 +393,29 @@ test('forwards the abort signal to the identity token request and the exchange',
 
   mockExchange()
 
-  await expect(verifyTrustedPublishing(context)).resolves.toBe(
-    'mock-publish-token'
-  )
+  const pending = verifyTrustedPublishing(context)
 
-  expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-    headers: { authorization: 'Bearer mock-request-token' },
-    signal: controller.signal,
+  await vi.waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
-    signal: controller.signal,
-  })
+  const identitySignal = (fetchMock.mock.calls[0]?.[1] as RequestInit)
+    .signal as AbortSignal
+
+  const exchangeSignal = (fetchMock.mock.calls[1]?.[1] as RequestInit)
+    .signal as AbortSignal
+
+  expect(identitySignal.aborted).toBe(false)
+
+  expect(exchangeSignal.aborted).toBe(false)
+
+  controller.abort()
+
+  expect(identitySignal.aborted).toBe(true)
+
+  expect(exchangeSignal.aborted).toBe(true)
+
+  await expect(pending).resolves.toBe('mock-publish-token')
 })
 
 test('detects trusted-publishing environment tokens', () => {
@@ -417,4 +437,323 @@ test('detects trusted-publishing environment tokens', () => {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
     })
   ).toBe(false)
+})
+
+test('falls back to the CRATES_IO_ID_TOKEN environment variable', async () => {
+  context.env = { CRATES_IO_ID_TOKEN: 'mock-crate-token' }
+
+  mockExchange()
+
+  await expect(verifyTrustedPublishing(context)).resolves.toBe(
+    'mock-publish-token'
+  )
+
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    body: JSON.stringify({ jwt: 'mock-crate-token' }),
+  })
+})
+
+test('prefers CARGO_ID_TOKEN over CRATES_IO_ID_TOKEN', async () => {
+  context.env = {
+    CARGO_ID_TOKEN: 'mock-id-token',
+    CRATES_IO_ID_TOKEN: 'mock-crate-token',
+  }
+
+  mockExchange()
+
+  await expect(verifyTrustedPublishing(context)).resolves.toBe(
+    'mock-publish-token'
+  )
+
+  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+    body: JSON.stringify({ jwt: 'mock-id-token' }),
+  })
+})
+
+test('rejects an identity token request address that is not HTTPS', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'http://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  const error: unknown = await verifyTrustedPublishing(context).catch(
+    (err) => err
+  )
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: The "ACTIONS_ID_TOKEN_REQUEST_URL" address must use HTTPS: the request token would otherwise be sent unencrypted.]`
+  )
+
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('detects pre-issued identity tokens', () => {
+  expect(hasPreIssuedIdentityToken({})).toBe(false)
+
+  expect(hasPreIssuedIdentityToken({ CARGO_ID_TOKEN: 'mock-id-token' })).toBe(
+    true
+  )
+
+  expect(
+    hasPreIssuedIdentityToken({ CRATES_IO_ID_TOKEN: 'mock-crate-token' })
+  ).toBe(true)
+
+  expect(hasPreIssuedIdentityToken({ CARGO_ID_TOKEN: '   ' })).toBe(false)
+
+  expect(
+    hasPreIssuedIdentityToken({
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    })
+  ).toBe(false)
+})
+
+test('reuses a young publish token across session calls', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
+test('shares one in-flight exchange across concurrent session calls', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(
+    Promise.all([session.token(), session.token(), session.token()])
+  ).resolves.toEqual([
+    'mock-publish-token',
+    'mock-publish-token',
+    'mock-publish-token',
+  ])
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
+test('shares one failed in-flight exchange across concurrent session calls', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange(404, {
+    errors: [{ detail: 'crate is not configured for trusted publishing' }],
+  })
+
+  const session = createTrustedPublishingSession(context)
+
+  const failures = await Promise.allSettled([
+    session.token(),
+    session.token(),
+    session.token(),
+  ])
+
+  for (const failure of failures) {
+    expect(failure).toMatchObject({
+      status: 'rejected',
+      reason: expect.objectContaining({
+        message:
+          'Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing',
+      }),
+    })
+  }
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  mockExchange()
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
+test('renews the publish token after it ages out', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+
+    mockIdentityToken('mock-id-token')
+
+    mockExchange(200, { token: 'mock-renewed-token' })
+
+    await expect(session.token()).resolves.toBe('mock-renewed-token')
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+
+    expect(infoMessages()).toEqual([
+      'Trusted publishing verified for this repository.',
+      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
+    ])
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('fails the aged-out renewal without the GitHub Actions token pair', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+
+    const error: unknown = await session.token().catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The trusted-publishing publish token has expired and the pre-issued identity token cannot be exchanged again, because crates.io accepts each identity token only once. Restart the release with a fresh identity token, or publish with CARGO_REGISTRY_TOKEN.]`
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('wraps aged-out renewal exchange failures', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+
+    mockIdentityToken('mock-id-token')
+
+    mockExchange(404, {
+      errors: [{ detail: 'crate is not configured for trusted publishing' }],
+    })
+
+    const error: unknown = await session.token().catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
+    )
+
+    expect((error as Error).cause).toMatchInlineSnapshot(
+      `[Error: HTTP 404: crate is not configured for trusted publishing]`
+    )
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('fails the aged-out renewal when the identity token request fails', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+
+    const failure = new Error('network down')
+
+    fetchMock.mockRejectedValueOnce(failure)
+
+    const error: unknown = await session.token().catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: OIDC identity token could not be retrieved from GitHub Actions: network down]`
+    )
+
+    expect((error as Error).cause).toBe(failure)
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('renews the publish token at the 25-minute boundary', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 25 * 60 * 1000)
+
+    mockIdentityToken('mock-id-token')
+
+    mockExchange(200, { token: 'mock-renewed-token' })
+
+    await expect(session.token()).resolves.toBe('mock-renewed-token')
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+
+    expect(infoMessages()).toEqual([
+      'Trusted publishing verified for this repository.',
+      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
+    ])
+  } finally {
+    now.mockRestore()
+  }
 })

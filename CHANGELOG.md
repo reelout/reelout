@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.2](https://github.com/reelout/reelout/compare/v0.15.1...v0.15.2) (2026-11-30)
+
+### Bug Fixes
+
+- harden credential verification, trusted publishing, and dry-run semantics across npm, Yarn, and Cargo ([#38](https://github.com/reelout/reelout/issues/38)) ([290dbcf](https://github.com/reelout/reelout/commit/290dbcf41ea2f6f87cf4b53b251b64652fa21349)), references [#37](https://github.com/reelout/reelout/issues/37)
+
 ## [0.15.1](https://github.com/reelout/reelout/compare/v0.15.0...v0.15.1) (2026-11-29)
 
 ### Bug Fixes

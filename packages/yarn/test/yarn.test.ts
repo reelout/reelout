@@ -169,6 +169,14 @@ const provideNpmTokenAuth = () => {
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 }
 
+const provideYarnOidcAuth = () => {
+  context.env = {
+    CI: 'true',
+    GITLAB_CI: 'true',
+    NPM_ID_TOKEN: 'mock-id-token',
+  }
+}
+
 function mountPackageFixture(): void {
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -265,7 +273,7 @@ test('skips the publish phase with a warning when no registry authentication exi
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN is required for Yarn authentication.'
+        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication.'
       )
     )
   ).toHaveLength(1)
@@ -282,8 +290,135 @@ test('fails in strict mode when no registry authentication exists', async () => 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN is required for Yarn authentication in strict mode.'
+    'NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication in strict mode.'
   )
+})
+
+test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing support', async () => {
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  context.strict = true
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('-v')) return '4.2.2'
+
+      return ''
+    }
+  )
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('skips the publish phase with a version warning when Yarn predates OIDC trusted-publishing support', async () => {
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('-v')) return '4.2.2'
+
+      return ''
+    }
+  )
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.'
+      )
+    )
+  ).toHaveLength(1)
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes('Packages will not be published')
+    )
+  ).toHaveLength(1)
+
+  expect(publishPackage).not.toHaveBeenCalled()
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('does not warn or skip when Yarn meets the OIDC version gate', async () => {
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('-v')) return '4.3.0'
+
+      return ''
+    }
+  )
+
+  context.plans = []
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes('Packages will not be published')
+    )
+  ).toEqual([])
+  expect(publishPackage).not.toHaveBeenCalled()
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('fails with a version diagnosis when the Yarn version cannot be resolved', async () => {
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  context.strict = true
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('publishes with token authentication when Yarn predates OIDC trusted-publishing support', async () => {
+  provideYarnOidcAuth()
+
+  context.env = { ...context.env, NPM_TOKEN: 'mock-npm-token' }
+
+  mountPackageFixture()
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('-v')) return '4.2.2'
+
+      if (args.includes('whoami')) return ''
+
+      if (args.includes('info')) throw notFoundError()
+
+      return ''
+    }
+  )
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(publishPackage).toHaveBeenCalledTimes(1)
 })
 
 test('rejects when the authentication pre-flight reports invalid credentials', async () => {

@@ -5,7 +5,6 @@ import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { formatError } from '@reelout/core'
 import { colors } from 'consola/utils'
 import semver from 'semver'
-import { getPackageManagerFullVersion } from './getPackageManagerFullVersion'
 import {
   hasAuth,
   hasConfiguredAuth,
@@ -24,6 +23,7 @@ import { normalizeRegistry } from './normalizeRegistry'
 import { markCredentialFallbacks } from './prepareAuth'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
 import { requestSignal } from './requestSignal'
+import { resolveActiveCliVersion } from './resolveActiveCliVersion'
 import type { PackageManager } from './resolvePackageManager'
 import {
   DEFAULT_REGISTRY,
@@ -264,10 +264,10 @@ export async function verifyTrustedPublishing(
  * Assert that the active package manager CLI can publish with OIDC trusted
  * publishing.
  *
- * Reads the CLI version from the inspected package manager, querying it
- * when the inspection could not resolve one, and fails the release when
- * the version is unknown or older than the first version with OIDC
- * publishing support.
+ * Resolves the CLI version through the cached `resolveActiveCliVersion`
+ * lookup, which prefers the inspected version and queries the CLI once
+ * per release context, and fails the release when the version is unknown
+ * or older than the first version with OIDC publishing support.
  *
  * @param context Release context containing environment and working directory
  * @param packageManager Information about the active package manager
@@ -286,12 +286,7 @@ export async function assertOidcCapablePackageManager(
     return
   }
 
-  const version =
-    packageManager.version ??
-    (await getPackageManagerFullVersion(context.cwd, packageManager.name, {
-      env: context.env,
-      signal: context.signal,
-    }))
+  const version = await resolveActiveCliVersion(context, packageManager)
 
   if (version === undefined || semver.lt(version, minimumVersion)) {
     throw new Error(

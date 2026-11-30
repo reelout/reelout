@@ -15,7 +15,7 @@ import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
 import { hasPackageManifest } from './hasPackageManifest'
-import { inspectVersionedPackageManager } from './inspectPackageManager'
+import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
 import { loadPackages } from './loadPackages'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
@@ -120,7 +120,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       if (authKind === 'none') {
         if (context.strict) {
           throw new Error(
-            'NPM_TOKEN is required for NPM authentication in strict mode.'
+            'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.'
           )
         }
 
@@ -128,7 +128,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            'Packages will not be published: NPM_TOKEN is required for NPM authentication.'
+            'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
           )
         )
       }

@@ -160,6 +160,11 @@ export interface ReleaseOutcome {
 
 export interface ReleaseContext<P extends Package = Package> {
   cwd: string
+  /**
+   * Environment of the release, stored by reference rather than copied:
+   * the CLI passes the live `process.env`, so later mutations of that
+   * object are visible through the context.
+   */
   env: Readonly<NodeJS.ProcessEnv>
   today: string
   signal: AbortSignal | undefined
