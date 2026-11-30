@@ -61,20 +61,23 @@ node dist/cli.js --dry-run
 
 ## Source exports
 
-Every published package resolves its `module`, `development`, and `types`
-export conditions to TypeScript sources under `src/`, keeping the workspace
-testable without a build step — Vitest resolves workspace packages through
-these conditions and reads `src/*.ts` directly. This makes the published
-packages require TS-aware consumers: bundlers handle `src/*.ts` directly, and
-plain Node needs type stripping (`>=22.18`, already covered by the `>=24.15`
-engines floor). Each package also ships a `default` condition pointing at the
-compiled `dist/*.js`, which bundlers running in production mode and legacy
-resolvers use instead, and the `files` list publishes both `dist/` and `src/`
-so every condition resolves inside the published tarball. Do not reorder or
-repoint these conditions: `module`/`development`/`types` staying on `src/` is
-what keeps workspace tests resolving sources and keeps sourcemaps aligned with
-the shipped `types`. Do not add syntax that Node's type stripping cannot
-erase, such as `enum` declarations or parameter properties.
+Every published package resolves its `development` and `types` export
+conditions to TypeScript sources under `src/`, keeping the workspace testable
+without a build step — Vitest resolves workspace packages through these
+conditions and reads `src/*.ts` directly. Consumers that activate the
+`development` condition must be TS-aware: dev-mode bundlers handle `src/*.ts`
+directly, and plain Node needs type stripping (`>=22.18`, already covered by
+the `>=24.15` engines floor). Each package also ships a `default` condition
+pointing at the compiled `dist/*.js`, which plain Node, production-mode
+bundlers, and legacy resolvers use instead. There is deliberately no `module`
+condition: it would hand `src/*.ts` to TS-unaware bundlers such as webpack, so
+bundler consumers fall through to the compiled `default` output. The `files`
+list publishes both `dist/` and `src/` so every condition resolves inside the
+published tarball. Do not reorder or repoint these conditions:
+`development`/`types` staying on `src/` is what keeps workspace tests
+resolving sources and keeps sourcemaps aligned with the shipped `types`. Do
+not add syntax that Node's type stripping cannot erase, such as `enum`
+declarations or parameter properties.
 
 ## Validate changes
 
