@@ -13,6 +13,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
+  describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
   isCompleteReleasePlan,
@@ -48,8 +49,10 @@ export interface PluginOptions {
  *   no root `package.json` or the workspace is not managed by Yarn.
  *   Otherwise resolves and attaches Git repository metadata from root
  *   package configuration, then verifies registry authentication,
- *   failing in strict mode or skipping the publish phase when no
- *   credentials exist.
+ *   failing with a version diagnosis in strict mode and warning
+ *   otherwise when OIDC environment tokens exist but the Yarn release
+ *   predates the trusted-publishing exchange, and failing in strict
+ *   mode or skipping the publish phase when no credentials exist.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
  *   workspace member packages, filters them against the `filter` patterns,
  *   and loads package metadata into context.
@@ -113,9 +116,29 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       const authKind = await verifyAuth(context, packageManager)
 
       if (authKind === 'none') {
+        const oidcVersionDiagnosis = describeYarnOidcVersionBlocker(
+          packageManager,
+          context.env
+        )
+
+        if (oidcVersionDiagnosis) {
+          if (context.strict) {
+            throw new Error(oidcVersionDiagnosis)
+          }
+
+          context.logger.warn(colors.yellow(oidcVersionDiagnosis))
+        }
+
+        // Yarn Berry reads registry credentials from ".yarnrc.yml" and
+        // Yarn Classic from ".npmrc", so the message names the file the
+        // active release family reads.
+        const ambientCredentialFile = packageManager.isYarnBerry
+          ? '(".yarnrc.yml")'
+          : '(".npmrc")'
+
         if (context.strict) {
           throw new Error(
-            'NPM_TOKEN is required for Yarn authentication in strict mode.'
+            `NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication in strict mode.`
           )
         }
 
@@ -123,7 +146,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            'Packages will not be published: NPM_TOKEN is required for Yarn authentication.'
+            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication.`
           )
         )
       }

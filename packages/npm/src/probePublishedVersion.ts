@@ -166,14 +166,14 @@ export async function probePublishedVersion(
  * Reads the package scope's `npmRegistryServer` setting the same way the
  * Yarn CLI does, because that setting overrides the registry passed
  * through the environment. An unreadable Yarn configuration reports no
- * divergence, leaving the probe to surface the failure.
+ * divergence, leaving the caller to surface the failure.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
  * @param publishRegistry Registry URL the package publishes to
  * @returns True when the scope's registry differs from the publish registry
  */
-async function resolvesThroughDifferentScopeRegistry(
+export async function resolvesThroughDifferentScopeRegistry(
   context: ReleaseContext,
   pkg: Pick<Package, 'name'>,
   publishRegistry: string
@@ -190,7 +190,7 @@ async function resolvesThroughDifferentScopeRegistry(
     configuration = await loadYarnConfig(context.cwd)
   } catch (error) {
     context.logger.debug(
-      `Yarn configuration could not be loaded while probing the published version: ${formatError(error)}`
+      `Yarn configuration could not be loaded while resolving the package's scope registry: ${formatError(error)}`
     )
 
     return false

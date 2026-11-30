@@ -114,6 +114,59 @@ test('rejects plans whose published version is yanked', async () => {
   expect(packLocalCrate).not.toHaveBeenCalled()
 })
 
+test('skips yanked versions with a warning in dry runs', async () => {
+  context.dryRun = true
+
+  getRecords.mockResolvedValue({
+    status: 'found',
+    records: [
+      { vers: '1.2.3', cksum: checksumOf('packed-crate'), yanked: true },
+    ],
+  })
+
+  const skipped = new Set<ReleasePlan>()
+
+  await probeCrateReleasePlan(context, plan, index, skipped)
+
+  expect(skipped.has(plan)).toBe(true)
+
+  expect(packLocalCrate).not.toHaveBeenCalled()
+
+  expect(
+    warnCalls().some((message) =>
+      message.includes(
+        '[DRY RUN] Skipping publish of "a@1.2.3": the registry already has this version and it is yanked. The real release will fail until the version is un-yanked.'
+      )
+    )
+  ).toBe(true)
+})
+
+test('skips unverifiable published content with a warning in dry runs', async () => {
+  context.dryRun = true
+
+  getRecords.mockResolvedValue({
+    status: 'found',
+    records: [
+      { vers: '1.2.3', cksum: checksumOf('other-crate'), yanked: false },
+    ],
+  })
+  packLocalCrate.mockResolvedValue(Buffer.from('packed-crate'))
+
+  const skipped = new Set<ReleasePlan>()
+
+  await probeCrateReleasePlan(context, plan, index, skipped)
+
+  expect(skipped.has(plan)).toBe(true)
+
+  expect(
+    warnCalls().some((message) =>
+      message.includes(
+        '[DRY RUN] Skipping publish of "a@1.2.3": the dry run packs the crate without its version bump, so the content comparison against the published version is not meaningful. The real release compares the bumped crate and skips only identical content.'
+      )
+    )
+  ).toBe(true)
+})
+
 test('returns without verifying when the version is absent from the registry', async () => {
   getRecords.mockResolvedValue({ status: 'absent' })
 

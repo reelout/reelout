@@ -69,9 +69,9 @@ export async function resolvePublishRegistry(
     if (packageScope) {
       const scopeSettings = config.get('npmScopes').get(packageScope)
 
-      const registry =
-        normalizeRegistry(scopeSettings?.get('npmPublishRegistry')) ??
-        normalizeRegistry(scopeSettings?.get('npmRegistryServer'))
+      const registry = normalizeRegistry(
+        scopeSettings?.get('npmPublishRegistry')
+      )
 
       if (registry) {
         return registry

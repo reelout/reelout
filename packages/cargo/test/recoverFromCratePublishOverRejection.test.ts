@@ -5,6 +5,7 @@ import {
   recoverFromCratePublishOverRejection,
   type CompleteReleasePlan,
 } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, logger } from '../../../test/mock/context'
 
@@ -53,6 +54,7 @@ test('completes the plan when an identical version was published concurrently', 
   probePublishedCrate.mockResolvedValue({
     status: 'published',
     cksum: 'checksum-published',
+    yanked: false,
   })
   isIdentical.mockResolvedValue(true)
 
@@ -106,10 +108,35 @@ test('rethrows the publish error when the version is absent', async () => {
   ).rejects.toBe(error)
 })
 
+test('rethrows the publish error when the concurrent version is yanked', async () => {
+  const debugLogger = vi.fn()
+
+  probePublishedCrate.mockResolvedValue({
+    status: 'published',
+    cksum: 'checksum-published',
+    yanked: true,
+  })
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  const error = publishOverError()
+
+  await expect(
+    recoverFromCratePublishOverRejection(context, plan, index, error)
+  ).rejects.toBe(error)
+
+  expect(isIdentical).not.toHaveBeenCalled()
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    'Version "a@1.2.3" was yanked after being published concurrently, so the publish conflict cannot be treated as resolved.'
+  )
+})
+
 test('rethrows the publish error when the content is not identical', async () => {
   probePublishedCrate.mockResolvedValue({
     status: 'published',
     cksum: 'checksum-published',
+    yanked: false,
   })
   isIdentical.mockResolvedValue(false)
 

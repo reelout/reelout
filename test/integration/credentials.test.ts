@@ -187,7 +187,7 @@ test('skips npm publishing and GitHub releases while completing the release when
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
-            "[33mPackages will not be published: NPM_TOKEN is required for NPM authentication.[39m",
+            "[33mPackages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",
@@ -250,12 +250,12 @@ test('rejects with the npm configure error before any write-phase mutation when 
       await expect(
         executeReleaseWorkflow(context, plugins)
       ).rejects.toMatchInlineSnapshot(
-        '[Error: NPM_TOKEN is required for NPM authentication in strict mode.]'
+        '[Error: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.]'
       )
 
       expect(context.outcome).toMatchInlineSnapshot(`
         {
-          "error": [Error: NPM_TOKEN is required for NPM authentication in strict mode.],
+          "error": [Error: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.],
           "phase": {
             "hook": "configure",
             "plugin": "@reelout/npm",
@@ -303,7 +303,7 @@ test('previews missing credentials without side effects in dry-run', async () =>
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
-            "[33mPackages will not be published: NPM_TOKEN is required for NPM authentication.[39m",
+            "[33mPackages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m [33m(dry run)[39m",

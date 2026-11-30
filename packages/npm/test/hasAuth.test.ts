@@ -3,6 +3,7 @@
 
 import type { Package } from '@reelout/core'
 import {
+  describeYarnOidcVersionBlocker,
   hasAuth,
   hasConfiguredAuth,
   type PackageManagerInfo,
@@ -357,6 +358,24 @@ test('returns true when Yarn Berry configuration provides a registry-specific au
   })
 })
 
+test("returns false when Yarn Berry credentials are configured only under the registry's credential-sharing alias host", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const yarnrc = path.join(cwd, '.yarnrc.yml')
+
+    await writeFile(
+      yarnrc,
+      stringify({
+        npmRegistries: { [NPMJS]: { npmAuthToken: 'mock-npm-token' } },
+      })
+    )
+
+    expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(false)
+    expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
+  })
+})
+
 test('returns false when Yarn Berry configuration defines an npmRegistryServer without an auth token', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -497,7 +516,7 @@ test('returns true when evaluating a scoped package against a scope configuratio
   })
 })
 
-test('returns true when a scoped package matches a scope registry server that has a corresponding registry-specific auth token', async () => {
+test('returns true when a scoped package matches a scope publish registry that has a corresponding registry-specific auth token', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -506,7 +525,7 @@ test('returns true when a scoped package matches a scope registry server that ha
     await writeFile(
       yarnrc,
       stringify({
-        npmScopes: { scope: { npmRegistryServer: GITHUB } },
+        npmScopes: { scope: { npmPublishRegistry: GITHUB } },
         npmRegistries: { [GITHUB]: { npmAuthToken: 'mock-npm-token' } },
       })
     )
@@ -515,7 +534,7 @@ test('returns true when a scoped package matches a scope registry server that ha
   })
 })
 
-test('returns false when a default registry token is present but the scoped package targets a custom scope registry server', async () => {
+test("returns true when a top-level token applies to a scope's custom registry even though the global registry server differs", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -526,15 +545,15 @@ test('returns false when a default registry token is present but the scoped pack
       stringify({
         npmRegistryServer: NPMJS,
         npmAuthToken: 'mock-npm-token',
-        npmScopes: { scope: { npmRegistryServer: GITHUB } },
+        npmScopes: { scope: { npmPublishRegistry: GITHUB } },
       })
     )
 
-    expect(await hasAuth(context, pkg2, yarn2)).toBe(false)
+    expect(await hasAuth(context, pkg2, yarn2)).toBe(true)
   })
 })
 
-test('returns false when a global top-level token is present but the scoped package resolves to a distinct custom registry server', async () => {
+test('returns true when a global top-level token applies to any registry without a registry-specific entry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -544,11 +563,11 @@ test('returns false when a global top-level token is present but the scoped pack
       yarnrc,
       stringify({
         npmAuthToken: 'mock-npm-token',
-        npmScopes: { scope: { npmRegistryServer: GITHUB } },
+        npmScopes: { scope: { npmPublishRegistry: GITHUB } },
       })
     )
 
-    expect(await hasAuth(context, pkg2, yarn2)).toBe(false)
+    expect(await hasAuth(context, pkg2, yarn2)).toBe(true)
   })
 })
 
@@ -563,11 +582,30 @@ test('returns true when a scoped package successfully matches both the custom sc
       stringify({
         npmRegistryServer: GITHUB,
         npmAuthToken: 'mock-npm-token',
-        npmScopes: { scope: { npmRegistryServer: GITHUB } },
+        npmScopes: { scope: { npmPublishRegistry: GITHUB } },
       })
     )
 
     expect(await hasAuth(context, pkg2, yarn2)).toBe(true)
+  })
+})
+
+test("returns false when a registry's own credential-less npmRegistries entry shadows the top-level credentials", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const yarnrc = path.join(cwd, '.yarnrc.yml')
+
+    await writeFile(
+      yarnrc,
+      stringify({
+        npmPublishRegistry: GITHUB,
+        npmAuthToken: 'mock-npm-token',
+        npmRegistries: { [GITHUB]: { npmAlwaysAuth: false } },
+      })
+    )
+
+    expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
   })
 })
 
@@ -719,7 +757,7 @@ test('returns false when Yarn Berry OIDC tokens target a custom publish registry
   })
 })
 
-test('hasConfiguredAuth ignores OIDC environment tokens', async () => {
+test('does not count OIDC environment tokens as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
@@ -729,7 +767,7 @@ test('hasConfiguredAuth ignores OIDC environment tokens', async () => {
   })
 })
 
-test('hasConfiguredAuth detects npm registry credentials', async () => {
+test('detects .npmrc registry credentials as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -741,7 +779,7 @@ test('hasConfiguredAuth detects npm registry credentials', async () => {
   })
 })
 
-test('hasConfiguredAuth detects Yarn Berry registry credentials', async () => {
+test('detects .yarnrc.yml registry credentials as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -777,4 +815,50 @@ test('treats an unexpanded ${NPM_TOKEN} placeholder in .npmrc as ambient credent
 
     expect(await hasAuth(context, pkg1, {})).toBe(true)
   })
+})
+
+const oidcEnv = {
+  CI: 'true',
+  GITHUB_ACTIONS: 'true',
+  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.url',
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+}
+
+test('diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
+  expect(
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
+  ).toBe('Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.')
+})
+
+test('diagnoses a Yarn Berry release whose version cannot be resolved', () => {
+  expect(describeYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
+    'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
+  )
+})
+
+test('passes a Yarn Berry release that meets the OIDC version gate', () => {
+  expect(
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.3.0' }, oidcEnv)
+  ).toBeUndefined()
+})
+
+test('diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () => {
+  expect(
+    describeYarnOidcVersionBlocker(
+      { ...yarn2, version: '4.4.1' },
+      { ...oidcEnv, GITHUB_ACTIONS: undefined, CIRCLECI: 'true' }
+    )
+  ).toBe('Trusted publishing requires yarn >= 4.4.2, but "4.4.1" was found.')
+})
+
+test('ignores Yarn Classic and token-less environments', () => {
+  expect(
+    describeYarnOidcVersionBlocker({ ...yarn1, version: '1.22.22' }, oidcEnv)
+  ).toBeUndefined()
+  expect(
+    describeYarnOidcVersionBlocker(
+      { ...yarn2, version: '4.2.2' },
+      { CI: 'true' }
+    )
+  ).toBeUndefined()
 })

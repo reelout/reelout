@@ -561,7 +561,7 @@ test('falls back to NPM_TOKEN when the Yarn configuration cannot be loaded', asy
   })
 })
 
-test('downloads without credentials when the Yarn default registry differs from the tarball registry', async () => {
+test('sends top-level Yarn credentials when the tarball registry has no registry-specific entry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -574,10 +574,10 @@ test('downloads without credentials when the Yarn default registry differs from 
 
     await downloadPublishedTarball(context, plan, yarnBerry, TARBALL_URL)
 
-    expect(fetchMock.mock.calls[0]).toEqual([
-      TARBALL_URL,
-      { headers: {}, signal: expect.any(AbortSignal) },
-    ])
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({
+      headers: { authorization: 'Bearer mock-berry-token' },
+      signal: expect.any(AbortSignal),
+    })
   })
 })
 

@@ -8,9 +8,16 @@ import {
   execCommand,
   isQuietEnvironment,
 } from '@reelout/core'
+import { colors } from 'consola/utils'
 import path from 'node:path'
-import { inspectPackageManager } from './inspectPackageManager'
+import semver from 'semver'
+import {
+  inspectPackageManager,
+  type PackageManagerInfo,
+} from './inspectPackageManager'
 import { prepareAuth } from './prepareAuth'
+import { resolveActiveCliVersion } from './resolveActiveCliVersion'
+import type { PackageManager } from './resolvePackageManager'
 import type { PublishAccess } from './types'
 
 export interface PublishPackageOptions {
@@ -22,20 +29,111 @@ export interface PublishPackageOptions {
 }
 
 /**
+ * Warnings about unsupported Yarn Classic capabilities, deduplicated per
+ * release so multi-package releases warn once instead of once per package.
+ */
+const yarnClassicWarnings = new WeakMap<ReleaseContext, Set<string>>()
+
+/**
+ * Warn about an unsupported Yarn Classic capability, once per release.
+ *
+ * Records the message per release context and skips repeats, so releases
+ * that publish many packages with Yarn Classic report each unsupported
+ * capability a single time.
+ *
+ * @param context Release context scoping the warning
+ * @param message Warning message to log once
+ */
+function warnYarnClassicUnsupported(
+  context: ReleaseContext,
+  message: string
+): void {
+  let warnings = yarnClassicWarnings.get(context)
+
+  if (warnings === undefined) {
+    warnings = new Set()
+    yarnClassicWarnings.set(context, warnings)
+  }
+
+  if (warnings.has(message)) return
+
+  warnings.add(message)
+
+  context.logger.warn(colors.yellow(message))
+}
+
+/**
+ * Minimum package manager CLI versions that support staged publishing.
+ */
+const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
+  npm: '12.1.0',
+  pnpm: '11.3.0',
+  yarn: '4.5.0',
+}
+
+/**
+ * The first pnpm release that filters `--no-git-checks` from the flags
+ * forwarded to the npm publish delegate.
+ *
+ * pnpm releases before it forward the flag to the delegate, which
+ * hard-fails their publish on npm 12 with EUNKNOWNCONFIG, so they
+ * receive the `npm_config_git_checks=false` environment fallback
+ * instead, which those releases ingest without forwarding. This
+ * release and newer receive the flag: this release filters it before
+ * delegating, and pnpm 11 and newer consume it natively.
+ */
+const PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION = '10.19.0'
+
+/**
+ * Fail fast when the active package manager CLI is too old to run the
+ * staged publish command, so an unsupported staged publish is never
+ * attempted.
+ *
+ * Resolves the CLI version through the cached `resolveActiveCliVersion`
+ * lookup.
+ *
+ * @param context Release context used to resolve the CLI version
+ * @param packageManager Information about the active package manager
+ * @throws If the resolved CLI version is unknown or predates staged
+ * publishing support
+ */
+async function assertStageCapablePackageManager(
+  context: ReleaseContext,
+  packageManager: PackageManagerInfo
+): Promise<void> {
+  const minimumVersion = MINIMUM_STAGE_CLI_VERSIONS[packageManager.name]
+
+  const version = await resolveActiveCliVersion(context, packageManager)
+
+  if (version === undefined || semver.lt(version, minimumVersion)) {
+    throw new Error(
+      `Staged publishing requires ${packageManager.name} >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found. Upgrade ${packageManager.name} to ${minimumVersion} or newer, or disable staged publishing, then retry the release.`
+    )
+  }
+}
+
+/**
  * Publish a package to a registry using the active package manager.
  *
  * Prepares registry authentication and constructs package manager CLI flags to
  * execute the release publish operation. Skips execution if the package is
  * private, unversioned, or missing a package name. Fails when staged
  * publishing is requested while Yarn Classic is active, which has no staging
- * support.
+ * support, and when staged publishing is requested while the active CLI
+ * predates staged publishing support. For pnpm releases older than
+ * 10.19.0, the `--no-git-checks` flag is replaced with the
+ * `npm_config_git_checks` environment fallback; an unknown pnpm version
+ * conservatively receives the flag. Yarn Classic releases skip dry-run
+ * publishes and drop the provenance flag, warning once per release about
+ * each unsupported capability.
  *
  * @param context Release context containing environment, streams, and directory
  * @param plan Release plan describing the target package and release version
  * @param options Publishing flags including dry-run status, tags, and provenance
  * @returns The captured publish output, or undefined when the publish
  * was skipped
- * @throws If staged publishing is requested while Yarn Classic is active
+ * @throws If staged publishing is requested while Yarn Classic is active or
+ * the active CLI predates staged publishing support
  */
 export async function publishPackage(
   context: ReleaseContext,
@@ -79,9 +177,14 @@ export async function publishPackage(
       break
   }
 
+  if (options.stage) {
+    await assertStageCapablePackageManager(context, packageManager)
+  }
+
   if (options.dryRun && isYarnClassic) {
-    context.logger.debug(
-      '[DRY RUN] The publish was skipped: Yarn Classic does not support dry-run publishing.'
+    warnYarnClassicUnsupported(
+      context,
+      'Yarn Classic does not support dry-run publishing: the publish was skipped.'
     )
 
     return
@@ -93,9 +196,29 @@ export async function publishPackage(
 
   if (options.access) commandArgs.push('--access', options.access)
 
-  if (options.provenance && !isYarnClassic) commandArgs.push('--provenance')
+  if (options.provenance) {
+    if (isYarnClassic) {
+      warnYarnClassicUnsupported(
+        context,
+        'Yarn Classic does not support provenance: packages are published without provenance attestations.'
+      )
+    } else {
+      commandArgs.push('--provenance')
+    }
+  }
 
-  if (isPnpm) commandArgs.push('--no-git-checks')
+  const pnpmVersion = isPnpm
+    ? await resolveActiveCliVersion(context, packageManager)
+    : undefined
+
+  // An unknown pnpm version conservatively receives the flag: a release
+  // too old for it fails explicitly with EUNKNOWNCONFIG instead of
+  // silently running the git checks the flag exists to skip.
+  const pnpmLegacyGitChecks =
+    pnpmVersion !== undefined &&
+    semver.lt(pnpmVersion, PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION)
+
+  if (isPnpm && !pnpmLegacyGitChecks) commandArgs.push('--no-git-checks')
 
   // Package manager output is extremely verbose and the package managers
   // disagree on where it goes: npm writes its whole notice block to stderr
@@ -114,7 +237,9 @@ export async function publishPackage(
   try {
     await execCommand(packageManager.name, commandArgs, {
       cwd: path.resolve(context.cwd, plan.package.location),
-      env: { ...context.env, ...env },
+      env: pnpmLegacyGitChecks
+        ? { ...context.env, ...env, npm_config_git_checks: 'false' }
+        : { ...context.env, ...env },
       signal: context.signal,
       stdout: capture.stdout,
       stderr: capture.stderr,

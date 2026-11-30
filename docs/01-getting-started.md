@@ -58,8 +58,12 @@ npx reelout --dry-run
 
 ReelOut prints a report showing each package it would release, its current and
 proposed versions, and the detected change type. The built-in plugins mark
-skipped side effects with `[DRY RUN]`; package publishing uses the package
-manager's dry-run mode.
+skipped side effects with `[DRY RUN]`. npm and pnpm publish through their
+native dry-run mode, while Yarn Classic has none, so its publish step is
+skipped with a warning. Dry runs still verify credentials and publish access
+against the real registries, and their token exchanges consume pre-issued
+identity tokens (`NPM_ID_TOKEN`, `CARGO_ID_TOKEN`, or `CRATES_IO_ID_TOKEN`);
+GitHub Actions mints a fresh identity token per request, so it is unaffected.
 
 ## Ship a release
 
@@ -89,8 +93,11 @@ warning, and still exits `0`:
 
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC)? Packages are not published.
-- No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials.toml` (honoring
-  `CARGO_HOME`), or trusted publishing? Crates are not published.
+- No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
+  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`), or a `[registry]`
+  token in a cargo configuration file such as `~/.cargo/config.toml` or
+  the project's `.cargo/config.toml`, or trusted publishing? Crates are
+  not published.
 - No `GITHUB_TOKEN` or `GITLAB_TOKEN`? The matching hosting releases are not
   created.
 

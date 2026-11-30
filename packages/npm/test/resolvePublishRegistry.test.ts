@@ -221,7 +221,7 @@ test('returns global npmRegistryServer under Yarn Berry mode for scoped package 
   })
 })
 
-test('returns scoped npmRegistryServer from .yarnrc.yml under Yarn Berry mode when scope is defined', async () => {
+test('falls back to the default yarn registry under Yarn Berry mode when the scope defines only npmRegistryServer', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -232,11 +232,11 @@ test('returns scoped npmRegistryServer from .yarnrc.yml under Yarn Berry mode wh
       stringify({ npmScopes: { scope: { npmRegistryServer: GITHUB } } })
     )
 
-    expect(await resolvePublishRegistry(context, pkg2, yarn2)).toBe(GITHUB)
+    expect(await resolvePublishRegistry(context, pkg2, yarn2)).toBe(YARNPKG)
   })
 })
 
-test('prioritizes scoped npmRegistryServer over global npmRegistryServer under Yarn Berry mode', async () => {
+test('falls back to global npmRegistryServer under Yarn Berry mode when the scope defines only npmRegistryServer', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -250,11 +250,11 @@ test('prioritizes scoped npmRegistryServer over global npmRegistryServer under Y
       })
     )
 
-    expect(await resolvePublishRegistry(context, pkg2, yarn2)).toBe(GITHUB)
+    expect(await resolvePublishRegistry(context, pkg2, yarn2)).toBe(NPMMIRROR)
   })
 })
 
-test('prioritizes scoped npmRegistryServer over global npmPublishRegistry under Yarn Berry mode', async () => {
+test('falls back to global npmPublishRegistry under Yarn Berry mode when the scope defines only npmRegistryServer', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -265,6 +265,25 @@ test('prioritizes scoped npmRegistryServer over global npmPublishRegistry under 
       stringify({
         npmPublishRegistry: NPMMIRROR,
         npmScopes: { scope: { npmRegistryServer: GITHUB } },
+      })
+    )
+
+    expect(await resolvePublishRegistry(context, pkg2, yarn2)).toBe(NPMMIRROR)
+  })
+})
+
+test('prioritizes scoped npmPublishRegistry over global configuration under Yarn Berry mode', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const yarnrc = path.join(cwd, '.yarnrc.yml')
+
+    await writeFile(
+      yarnrc,
+      stringify({
+        npmPublishRegistry: NPMMIRROR,
+        npmRegistryServer: NPMMIRROR,
+        npmScopes: { scope: { npmPublishRegistry: GITHUB } },
       })
     )
 
@@ -291,7 +310,7 @@ test('prioritizes scoped npmPublishRegistry over scoped npmRegistryServer under 
   })
 })
 
-test('falls back to scoped npmRegistryServer under Yarn Berry mode when scoped npmPublishRegistry is empty or invalid', async () => {
+test('falls back to global configuration under Yarn Berry mode when scoped npmPublishRegistry is empty or invalid', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -300,8 +319,9 @@ test('falls back to scoped npmRegistryServer under Yarn Berry mode when scoped n
     await writeFile(
       yarnrc,
       stringify({
+        npmRegistryServer: GITHUB,
         npmScopes: {
-          scope: { npmRegistryServer: GITHUB, npmPublishRegistry: '' },
+          scope: { npmRegistryServer: NPMMIRROR, npmPublishRegistry: '' },
         },
       })
     )
@@ -311,8 +331,12 @@ test('falls back to scoped npmRegistryServer under Yarn Berry mode when scoped n
     await writeFile(
       yarnrc,
       stringify({
+        npmRegistryServer: GITHUB,
         npmScopes: {
-          scope: { npmRegistryServer: GITHUB, npmPublishRegistry: 'invalid' },
+          scope: {
+            npmRegistryServer: NPMMIRROR,
+            npmPublishRegistry: 'invalid',
+          },
         },
       })
     )

@@ -16,7 +16,13 @@ import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext, logger } from '../../../test/mock/context'
 
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@npmcli/config'), async (importActual) => importActual())
+
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
+}))
 
 const pkg1 = { location: '.' } as Package
 
@@ -81,8 +87,10 @@ test('returns npm configuration environment variables when package manager is np
   })
 })
 
-test('returns pnpm configuration environment variables when package manager is pnpm', async () => {
+test('returns npm and pnpm configuration environment variables when package manager is pnpm', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
@@ -91,9 +99,146 @@ test('returns pnpm configuration environment variables when package manager is p
 
     expect(env).toMatchInlineSnapshot(`
       {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
         "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
       }
     `)
+
+    expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, 'pnpm', {
+      env: context.env,
+      signal: undefined,
+    })
+  })
+})
+
+test('reads the pnpm version from the package manager information without spawning pnpm', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockClear()
+
+    await using env = await prepareAuth(context, pkg1, {
+      isPnpm: true,
+      version: '10.12.1',
+    })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+        "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+      }
+    `)
+
+    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+  })
+})
+
+test('injects both credential key prefixes for pnpm releases past the dead zone', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0')
+
+    await using env = await prepareAuth(context, pkg1, { isPnpm: true })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+        "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+      }
+    `)
+  })
+})
+
+test('resolves the pnpm version once per release context', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockClear()
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
+
+    await prepareAuth(context, pkg1, { isPnpm: true })
+
+    await prepareAuth(context, pkg1, { isPnpm: true })
+
+    expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('rejects when the active pnpm release falls into the credential dead zone', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
+test('rejects when the active pnpm release is the first dead zone release', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
+test('rejects when the active pnpm release is a dead zone prerelease', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0-beta.1')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
+  })
+})
+
+test('rejects when the active pnpm release predates the dead zone end as a prerelease', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0-beta.1')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN cannot be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+    )
   })
 })
 
@@ -240,18 +385,18 @@ test('returns YARN_NPM_AUTH_TOKEN when the publish registry matches the configur
 
 test('injects NPM_TOKEN for credential fallbacks whose OIDC environment tokens no longer authenticate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
-    localContext.env = {
+    context.cwd = cwd
+    context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-oidc-token',
     }
 
-    markCredentialFallbacks(localContext, ['a'])
+    markCredentialFallbacks(context, ['a'])
 
     await using env = await prepareAuth(
-      localContext,
+      context,
       { location: '.', name: 'a' },
       { isNpm: true }
     )
@@ -266,30 +411,26 @@ test('injects NPM_TOKEN for credential fallbacks whose OIDC environment tokens n
 
 test('keeps skipping authentication for unmarked packages whose OIDC environment tokens authenticate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
-    localContext.env = {
+    context.cwd = cwd
+    context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-oidc-token',
     }
 
     expect(
-      await prepareAuth(
-        localContext,
-        { location: '.', name: 'a' },
-        { isNpm: true }
-      )
+      await prepareAuth(context, { location: '.', name: 'a' }, { isNpm: true })
     ).toBeUndefined()
   })
 })
 
 test('prefers ambient registry credentials over injection for credential fallbacks', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
-    localContext.env = {
+    context.cwd = cwd
+    context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-oidc-token',
     }
@@ -299,14 +440,10 @@ test('prefers ambient registry credentials over injection for credential fallbac
       '//registry.npmjs.org/:_authToken=mock-ambient-token'
     )
 
-    markCredentialFallbacks(localContext, ['a'])
+    markCredentialFallbacks(context, ['a'])
 
     expect(
-      await prepareAuth(
-        localContext,
-        { location: '.', name: 'a' },
-        { isNpm: true }
-      )
+      await prepareAuth(context, { location: '.', name: 'a' }, { isNpm: true })
     ).toBeUndefined()
   })
 })
