@@ -119,8 +119,11 @@ export function execCommand(
       child.off('error', onError)
       child.off('close', onClose)
 
-      stdout.close()
-      stderr.close()
+      child.stdout.unpipe(stdout)
+      child.stderr.unpipe(stderr)
+
+      options.stdout?.off('error', onError)
+      options.stderr?.off('error', onError)
     }
 
     function onError(err: Error) {
@@ -131,8 +134,10 @@ export function execCommand(
       /* istanbul ignore next */
       if (settled) return
 
+      const stdoutText = stdoutChunks.join('')
+
       if (code === 0) {
-        return safeResolve(stdout.text())
+        return safeResolve(stdoutText)
       }
 
       const quotedCommand = quoteCommandForMessage(
@@ -147,7 +152,7 @@ export function execCommand(
             ? `signal ${signal}`
             : 'unknown status'
 
-      const errorDiagnostics = stderr.text().trim() || stdout.text().trim()
+      const errorDiagnostics = stderrChunks.join('').trim() || stdoutText.trim()
 
       const errorMessage = [
         `Command ${quotedCommand} failed (${exitStatus})`,
@@ -171,8 +176,24 @@ export function execCommand(
     child.on('error', onError)
     child.on('close', onClose)
 
-    const stdout = redactStream(child.stdout, options.stdout, env, onError)
-    const stderr = redactStream(child.stderr, options.stderr, env, onError)
+    const stdout = redactStream(child.stdout, env)
+    const stderr = redactStream(child.stderr, env)
+    const stdoutChunks: string[] = []
+    const stderrChunks: string[] = []
+
+    if (options.stdout) {
+      options.stdout.on('error', onError)
+      stdout.pipe(options.stdout)
+    } else {
+      stdout.on('data', (chunk: string) => stdoutChunks.push(chunk))
+    }
+
+    if (options.stderr) {
+      options.stderr.on('error', onError)
+      stderr.pipe(options.stderr)
+    } else {
+      stderr.on('data', (chunk: string) => stderrChunks.push(chunk))
+    }
   }) as PromiseWithChild<string>
 
   promise.child = child

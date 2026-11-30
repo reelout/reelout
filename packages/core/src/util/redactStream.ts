@@ -24,65 +24,24 @@ const MAX_TOKEN_RUN_HOLDBACK = 4096
 const TOKEN_RUN_PATTERN = /[A-Za-z0-9_-]/
 
 /**
- * Redacted view of a command output stream.
- *
- * `text` reads the redacted output once the stream ended, and `close`
- * detaches the stream plumbing once the command settled.
- */
-export interface RedactedStream {
-  /**
-   * The redacted stream text collected from the redacting transform,
-   * empty when the output was piped into a sink.
-   */
-  text(): string
-  /** Detach the stream listeners and pipes; safe to call more than once. */
-  close(): void
-}
-
-/**
  * Redact credential values from a command output stream.
  *
- * The stream is piped through a redacting transform — onward into the
- * given sink or, without one, collected for `text`. Live output is
- * redacted chunk by chunk — a bounded tail is held back, so secrets
- * split across chunk boundaries are redacted whole. Errors the sink
- * emits are reported through `onError`.
+ * The source is piped through a redacting transform and the redacted
+ * stream is returned — attach consumers to collect the output or pipe
+ * it onward into a sink. Live output is redacted chunk by chunk: a
+ * bounded tail is held back, so secrets split across chunk boundaries
+ * are redacted whole, and the held-back tail is flushed once the
+ * source ends.
  *
  * @param source Command output stream to redact
- * @param sink Sink the redacted stream is piped into, or undefined to
- * collect the output for `text`
  * @param env Environment whose credential values are redacted
- * @param onError Listener invoked when the sink emits an error
- * @returns The redacted view of the stream
+ * @returns The redacted stream
  */
 export function redactStream(
   source: Stream.Readable,
-  sink: NodeJS.WritableStream | undefined,
-  env: Readonly<NodeJS.ProcessEnv>,
-  onError: (error: Error) => void
-): RedactedStream {
-  const chunks: string[] = []
-  const redacted = source.pipe(
-    createRedactingTransform(env, streamingHoldback(env))
-  )
-
-  if (!sink) {
-    redacted.on('data', (chunk: string) => {
-      chunks.push(chunk)
-    })
-  } else {
-    sink.on('error', onError)
-
-    redacted.pipe(sink)
-  }
-
-  return {
-    text: () => chunks.join(''),
-    close: () => {
-      source.unpipe(redacted)
-      sink?.off('error', onError)
-    },
-  }
+  env: Readonly<NodeJS.ProcessEnv>
+): Transform {
+  return source.pipe(createRedactingTransform(env, streamingHoldback(env)))
 }
 
 /**

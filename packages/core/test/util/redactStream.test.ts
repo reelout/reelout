@@ -3,7 +3,7 @@
 
 import { redactStream } from '@reelout/core'
 import { finished } from 'node:stream/promises'
-import { PassThrough, Readable, Writable } from 'node:stream'
+import { Readable, Writable } from 'node:stream'
 import { expect, test } from 'vitest'
 
 function createCollectingSink(chunks: string[]): Writable {
@@ -19,25 +19,23 @@ function createChunkedSource(parts: string[]): Readable {
   return Readable.from(parts.map((part) => Buffer.from(part)))
 }
 
-test('redacts a secret split across chunks when no sink is provided', async () => {
+test('redacts a secret split across chunks', async () => {
   const source = createChunkedSource([
     'publish failed: mock-registry',
     '-token-value',
   ])
-  const stream = redactStream(
-    source,
-    undefined,
-    { NPM_TOKEN: 'mock-registry-token-value' },
-    () => {}
-  )
+  const stream = redactStream(source, {
+    NPM_TOKEN: 'mock-registry-token-value',
+  })
+  const chunks: string[] = []
+  stream.on('data', (chunk: string) => chunks.push(chunk))
 
-  await finished(source)
-  await new Promise((resolve) => setImmediate(resolve))
+  await finished(stream)
 
-  expect(stream.text()).toBe('publish failed: [REDACTED]')
+  expect(chunks.join('')).toBe('publish failed: [REDACTED]')
 })
 
-test('redacts a URL credential longer than 1024 characters when no sink is provided', async () => {
+test('redacts a URL credential longer than 1024 characters', async () => {
   const password = `${'x'.repeat(1200)}mock-registry-token-value`
   const url = `https://x-access-token:${password}@github.com/owner/repo.git/`
   const midpoint = Math.floor(url.length / 2)
@@ -45,101 +43,31 @@ test('redacts a URL credential longer than 1024 characters when no sink is provi
     url.slice(0, midpoint),
     url.slice(midpoint),
   ])
-  const stream = redactStream(source, undefined, {}, () => {})
+  const stream = redactStream(source, {})
+  const chunks: string[] = []
+  stream.on('data', (chunk: string) => chunks.push(chunk))
 
-  await finished(source)
-  await new Promise((resolve) => setImmediate(resolve))
+  await finished(stream)
 
-  expect(stream.text()).toBe(
+  expect(chunks.join('')).toBe(
     'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
   )
 })
 
-test('returns empty text and pipes redacted output to a provided sink', async () => {
-  const chunks: string[] = []
-  const sink = createCollectingSink(chunks)
-  const source = createChunkedSource([
-    'publish failed: mock-registry-token-value',
-  ])
-  const stream = redactStream(
-    source,
-    sink,
-    { NPM_TOKEN: 'mock-registry-token-value' },
-    () => {}
-  )
-
-  await finished(sink)
-
-  expect(stream.text()).toBe('')
-  expect(chunks.join('')).toBe('publish failed: [REDACTED]')
-})
-
-test('redacts a secret split across chunks when piping to a sink', async () => {
-  const chunks: string[] = []
-  const sink = createCollectingSink(chunks)
+test('redacts output piped into a sink', async () => {
+  const sinkChunks: string[] = []
+  const sink = createCollectingSink(sinkChunks)
   const source = createChunkedSource([
     'publish failed: mock-registry',
     '-token-value',
   ])
+  const stream = redactStream(source, {
+    NPM_TOKEN: 'mock-registry-token-value',
+  })
 
-  redactStream(
-    source,
-    sink,
-    { NPM_TOKEN: 'mock-registry-token-value' },
-    () => {}
-  )
+  stream.pipe(sink)
 
   await finished(sink)
 
-  expect(chunks.join('')).toBe('publish failed: [REDACTED]')
-})
-
-test('reports sink errors through onError', async () => {
-  const errors: Error[] = []
-  const sink = new Writable({
-    write(_chunk, _encoding, callback) {
-      callback(new Error('custom sink error'))
-    },
-  })
-  const source = createChunkedSource(['data'])
-
-  redactStream(source, sink, {}, (error) => {
-    errors.push(error)
-  })
-
-  await expect(finished(sink)).rejects.toThrow('custom sink error')
-  expect(errors.map((error) => error.message)).toEqual(['custom sink error'])
-})
-
-test('detaches the sink error listener on close', () => {
-  const sink = new Writable()
-  const stream = redactStream(Readable.from([]), sink, {}, () => {})
-  const attachedListeners = sink.listenerCount('error')
-
-  stream.close()
-  stream.close()
-
-  expect(sink.listenerCount('error')).toBe(attachedListeners - 1)
-})
-
-test('stops collecting output after close when no sink is provided', () => {
-  const source = new PassThrough()
-  const stream = redactStream(source, undefined, {}, () => {})
-
-  stream.close()
-  source.write('late output')
-
-  expect(stream.text()).toBe('')
-})
-
-test('stops piping output to the sink after close', () => {
-  const chunks: string[] = []
-  const sink = createCollectingSink(chunks)
-  const source = new PassThrough()
-  const stream = redactStream(source, sink, {}, () => {})
-
-  stream.close()
-  source.write('late output')
-
-  expect(chunks).toEqual([])
+  expect(sinkChunks.join('')).toBe('publish failed: [REDACTED]')
 })
