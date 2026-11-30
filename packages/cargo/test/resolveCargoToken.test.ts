@@ -210,6 +210,46 @@ test('reads the token from config.toml', async () => {
   })
 })
 
+test('reads the token from the legacy config file without an extension', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'config', '[registry]\ntoken = "legacy"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy')
+  })
+})
+
+test('prefers the legacy config file over config.toml', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'config', '[registry]\ntoken = "legacy"')
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "toml"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe('legacy')
+  })
+})
+
+test('skips an unparseable legacy config file', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
+
+    context.env = { HOME: home }
+
+    context.logger = createConsola({ mockFn: () => debugLogger })
+
+    await writeCargoFile(home, 'config', 'not = [valid')
+    await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "toml"')
+
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
+
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be parsed')
+    )
+  })
+})
+
 test('prefers credentials.toml over config.toml', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

@@ -62,6 +62,16 @@ export const createMockRepository = (
 
 export const repository: GitRepository = createMockRepository()
 
+/**
+ * Shared mock context, reset in place before each test.
+ *
+ * The object identity survives every test, so module-level WeakMap
+ * caches keyed by release context — resolved package manager versions,
+ * warned registries, and similar per-release state — carry over
+ * between tests that use this context. Tests that exercise such
+ * caches should create an isolated context with `createMockContext`
+ * instead.
+ */
 export const context = createMockContext()
 
 export const workspace: Workspace = { entry: '.', members: null }

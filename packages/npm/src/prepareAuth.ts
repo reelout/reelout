@@ -53,10 +53,11 @@ const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
 
 /**
- * Resolved pnpm versions, keyed by release context, so the `pnpm -v`
- * version query runs once per release instead of once per package.
+ * In-flight pnpm version queries, keyed by release context, so the
+ * `pnpm -v` version query runs once per release instead of once per
+ * package, with concurrent callers sharing the same query.
  */
-const pnpmVersions = new WeakMap<ReleaseContext, string | null>()
+const pnpmVersions = new WeakMap<ReleaseContext, Promise<string | undefined>>()
 
 /**
  * Record the packages whose OIDC trusted publishing fell back to
@@ -179,6 +180,10 @@ export async function prepareAuth(
     const version =
       packageManager.version ?? (await resolvePnpmVersion(context))
 
+    // An unresolvable version skips the dead-zone gate: dead-zone pnpm
+    // releases drop these environment keys during their configuration
+    // schema validation, so an injected token never reaches the
+    // registry through them either way.
     if (
       version !== undefined &&
       semver.major(version) ===
@@ -206,11 +211,12 @@ export async function prepareAuth(
 /**
  * Resolve the full semantic version of the active pnpm release.
  *
- * Queries `pnpm -v` once per release context and caches the result for the
- * release's remaining version-gated steps, so the version query does not
- * repeat for every package. A query that fails or prints an unparseable
- * version resolves to undefined, leaving callers to apply their
- * conservative fallbacks.
+ * Queries `pnpm -v` once per release context and caches the in-flight
+ * query for the release's remaining version-gated steps — concurrent
+ * callers share one query — so the version query does not repeat for
+ * every package. A query that fails or prints an unparseable version
+ * resolves to undefined, leaving callers to apply their conservative
+ * fallbacks.
  *
  * @param context Release context containing environment and working directory
  * @returns The full semantic pnpm version, or undefined when it cannot be
@@ -221,16 +227,16 @@ export async function resolvePnpmVersion(
 ): Promise<string | undefined> {
   const cached = pnpmVersions.get(context)
 
-  if (cached !== undefined) {
-    return cached ?? undefined
+  if (cached) {
+    return cached
   }
 
-  const version = await getPackageManagerFullVersion(context.cwd, 'pnpm', {
+  const version = getPackageManagerFullVersion(context.cwd, 'pnpm', {
     env: context.env,
     signal: context.signal,
   })
 
-  pnpmVersions.set(context, version ?? null)
+  pnpmVersions.set(context, version)
 
   return version
 }

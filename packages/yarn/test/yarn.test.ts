@@ -273,7 +273,7 @@ test('skips the publish phase with a warning when no registry authentication exi
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".npmrc" or ".yarnrc.yml") are required for Yarn authentication.'
+        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication.'
       )
     )
   ).toHaveLength(1)
@@ -290,7 +290,7 @@ test('fails in strict mode when no registry authentication exists', async () => 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient registry credentials (".npmrc" or ".yarnrc.yml") are required for Yarn authentication in strict mode.'
+    'NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication in strict mode.'
   )
 })
 
@@ -353,7 +353,7 @@ test('skips the publish phase with a version warning when Yarn predates OIDC tru
   expect(context.outcome?.status).toBe('success')
 })
 
-test('authenticates through OIDC trusted publishing when Yarn meets the version gate', async () => {
+test('does not warn or skip when Yarn meets the OIDC version gate', async () => {
   provideYarnOidcAuth()
 
   mountPackageFixture()

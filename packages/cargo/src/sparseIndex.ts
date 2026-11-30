@@ -86,9 +86,20 @@ export function createSparseIndexClient(
       )
     }
 
+    let content: string
+
+    try {
+      content = await response.text()
+    } catch (error) {
+      throw new Error(
+        `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
+        { cause: error }
+      )
+    }
+
     return {
       status: 'found',
-      records: parseIndexRecords(name, await response.text()),
+      records: parseIndexRecords(name, content),
     }
   }
 

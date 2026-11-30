@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import path from 'node:path'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -19,9 +18,11 @@ import { resolveCargoHome } from './resolveCargoHome'
  * credentials file (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
  * exist, cargo reading the extension-less file when both exist), or
- * the `[registry]` token of `$CARGO_HOME/config.toml` (`CARGO_HOME`
- * defaults to `~/.cargo`, and cargo's legacy `config` file without an
- * extension is not read). Unlike cargo, which also merges `[registry]`
+ * the `[registry]` token of cargo's home configuration file
+ * (`$CARGO_HOME/config`, or `$CARGO_HOME/config.toml` when the
+ * extension-less file does not exist, cargo preferring the
+ * extension-less file when both exist; `CARGO_HOME` defaults to
+ * `~/.cargo`). Unlike cargo, which also merges `[registry]`
  * tokens from project-level configuration files, this gate only
  * decides whether registry credentials exist and does not scan those
  * files. The resolved token is never written or logged; it only
@@ -66,7 +67,7 @@ export async function resolveCargoToken(
   return readRegistryToken(
     await readCargoConfigurationFile(
       context,
-      path.join(cargoHome, 'config.toml')
+      await resolveCargoConfigurationFile(cargoHome, 'config')
     )
   )
 }

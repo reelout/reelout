@@ -648,3 +648,74 @@ test('wraps aged-out renewal exchange failures', async () => {
     now.mockRestore()
   }
 })
+
+test('fails the aged-out renewal when the identity token request fails', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+
+    const failure = new Error('network down')
+
+    fetchMock.mockRejectedValueOnce(failure)
+
+    const error: unknown = await session.token().catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: OIDC identity token could not be retrieved from GitHub Actions: network down]`
+    )
+
+    expect((error as Error).cause).toBe(failure)
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test('renews the publish token at the 25-minute boundary', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const now = vi.spyOn(Date, 'now')
+
+  try {
+    now.mockReturnValue(Date.now() + 25 * 60 * 1000)
+
+    mockIdentityToken('mock-id-token')
+
+    mockExchange(200, { token: 'mock-renewed-token' })
+
+    await expect(session.token()).resolves.toBe('mock-renewed-token')
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+
+    expect(infoMessages()).toEqual([
+      'Trusted publishing verified for this repository.',
+      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
+    ])
+  } finally {
+    now.mockRestore()
+  }
+})

@@ -133,7 +133,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       } else if (!trustedPublishing) {
         if (context.strict) {
           throw new Error(
-            'A crates.io registry token is required in strict mode: set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
+            'A crates.io registry token is required in strict mode: set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config or ~/.cargo/config.toml.'
           )
         }
 
@@ -141,7 +141,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            'Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config.toml.'
+            'Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of ~/.cargo/config or ~/.cargo/config.toml.'
           )
         )
       }
