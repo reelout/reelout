@@ -62,7 +62,7 @@ export function redactSecrets(
 
   redacted = redacted.replaceAll(TOKEN_PREFIX_PATTERN, REDACTED)
 
-  for (const value of collectSecretEnvValues(env)) {
+  for (const value of collectSecretValues(env)) {
     redacted = redacted.replaceAll(value, REDACTED)
   }
 
@@ -71,13 +71,17 @@ export function redactSecrets(
 
 /**
  * Collect the values of known credential environment entries, skipping
- * values too short or blank to redact safely.
+ * values too short or blank to redact safely. Duplicate values are
+ * collected once, and longer values come first, so a value containing
+ * another value is redacted before its substring.
  *
  * @param env Environment to collect credential values from
- * @returns Redactable credential values in environment order
+ * @returns Redactable credential values, longest first
  */
-function collectSecretEnvValues(env: Readonly<NodeJS.ProcessEnv>): string[] {
-  const values: string[] = []
+export function collectSecretValues(
+  env: Readonly<NodeJS.ProcessEnv>
+): string[] {
+  const values = new Set<string>()
 
   for (const key of Object.keys(env)) {
     if (!SECRET_ENV_KEYS.has(key.toUpperCase())) continue
@@ -86,8 +90,8 @@ function collectSecretEnvValues(env: Readonly<NodeJS.ProcessEnv>): string[] {
 
     if (!value || value.length < MIN_SECRET_LENGTH) continue
 
-    values.push(value)
+    values.add(value)
   }
 
-  return values
+  return [...values].sort((left, right) => right.length - left.length)
 }

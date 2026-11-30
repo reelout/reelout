@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { redactSecrets } from '@reelout/core'
+import { collectSecretValues, redactSecrets } from '@reelout/core'
 import { expect, test } from 'vitest'
 
 test('redacts the password segment of credential-bearing URLs, keeping the username', () => {
@@ -121,4 +121,31 @@ test('leaves already redacted text unchanged', () => {
   const once = redactSecrets(text, env)
 
   expect(redactSecrets(once, env)).toBe(once)
+})
+
+test('redacts nested secret values longest first', () => {
+  const redacted = redactSecrets(
+    'auth failed: prefix-mock-registry-token-value-suffix',
+    {
+      NPM_TOKEN: 'mock-registry-token-value',
+      CARGO_REGISTRY_TOKEN: 'prefix-mock-registry-token-value-suffix',
+    }
+  )
+
+  expect(redacted).toBe('auth failed: [REDACTED]')
+})
+
+test('collects redactable secret environment values longest first', () => {
+  const values = collectSecretValues({
+    NPM_TOKEN: 'mock-registry-token-value',
+    CARGO_REGISTRY_TOKEN: 'prefix-mock-registry-token-value-suffix',
+    GITHUB_TOKEN: 'short',
+    GITLAB_TOKEN: 'mock-registry-token-value',
+    BUILD_LABEL: 'release-2026.11.30',
+  })
+
+  expect(values).toEqual([
+    'prefix-mock-registry-token-value-suffix',
+    'mock-registry-token-value',
+  ])
 })

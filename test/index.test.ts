@@ -27,6 +27,7 @@ test('exposes the correct API contract', () => {
       "buildTrailerPattern",
       "bumpVersion",
       "captureCommandOutput",
+      "collectSecretValues",
       "compact",
       "countGitHistory",
       "createContext",

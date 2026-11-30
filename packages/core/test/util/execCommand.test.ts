@@ -381,3 +381,106 @@ test('keeps plain failure diagnostics intact when no secrets are present', async
     expect(error.message).toContain('npm ERR! code EPUBLISHCONFLICT')
   })
 })
+
+test('redacts secret environment values from the resolved output', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const result = await execCommand(
+      'node',
+      ['-e', 'process.stdout.write(process.env.NPM_TOKEN ?? "")'],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' } }
+    )
+
+    expect(result).toBe('[REDACTED]')
+  })
+})
+
+test('redacts secrets streamed through a sink even when split across chunks', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(chunk.toString())
+        callback()
+      },
+    })
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        'const token = process.env.NPM_TOKEN ?? ""; process.stdout.write(token.slice(0, 10)); setTimeout(() => process.stdout.write(token.slice(10)), 100)',
+      ],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' }, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('mock-registry-token-value')
+    }
+
+    expect(chunks.join('')).toBe('[REDACTED]')
+  })
+})
+
+test('redacts token prefixes streamed through a sink when split across chunk boundaries', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(chunk.toString())
+        callback()
+      },
+    })
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        "const token = 'ghp_0123456789abcdefghijklmnopqrstuvwxyz'; process.stdout.write(token.slice(0, 29)); setTimeout(() => process.stdout.write(token.slice(29)), 100)",
+      ],
+      { ...options, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('ghp_0123456789')
+    }
+
+    expect(chunks.join('')).toBe('[REDACTED]')
+  })
+})
+
+test('redacts URL credentials streamed through a sink when split across chunk boundaries', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(chunk.toString())
+        callback()
+      },
+    })
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        'const url = "https://x-access-token:mock-registry-token-value@github.com/owner/repo.git/"; process.stdout.write(url.slice(0, 34)); setTimeout(() => process.stdout.write(url.slice(34)), 100)',
+      ],
+      { ...options, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('mock-registry-token-value')
+    }
+
+    expect(chunks.join('')).toBe(
+      'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
+    )
+  })
+})
