@@ -302,9 +302,7 @@ test('fails the release when the token exchange is rejected', async () => {
     `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
   )
 
-  expect((error as Error).cause).toMatchInlineSnapshot(
-    `[Error: HTTP 404: crate is not configured for trusted publishing]`
-  )
+  expect((error as Error).cause).toBeUndefined()
 })
 
 test('fails the release when the exchange rejection carries no detail', async () => {
@@ -648,7 +646,7 @@ test('fails the aged-out renewal without the GitHub Actions token pair', async (
   }
 })
 
-test('wraps aged-out renewal exchange failures', async () => {
+test('fails the aged-out renewal when the exchange is rejected', async () => {
   context.env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
@@ -679,9 +677,7 @@ test('wraps aged-out renewal exchange failures', async () => {
       `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
     )
 
-    expect((error as Error).cause).toMatchInlineSnapshot(
-      `[Error: HTTP 404: crate is not configured for trusted publishing]`
-    )
+    expect((error as Error).cause).toBeUndefined()
   } finally {
     now.mockRestore()
   }

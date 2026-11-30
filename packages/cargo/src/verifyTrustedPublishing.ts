@@ -110,26 +110,17 @@ export function createTrustedPublishingSession(
  * @param context Release context containing environment, logger, and abort
  * signal
  * @returns The short-lived crates.io publish token
- * @throws If the identity token could not be retrieved or the registry
- * rejected the token exchange
  */
 export async function verifyTrustedPublishing(
   context: ReleaseContext
 ): Promise<string> {
   const identityToken = await resolveIdentityToken(context)
 
-  try {
-    const token = await exchangeTrustedPublishingToken(context, identityToken)
+  const token = await exchangeTrustedPublishingToken(context, identityToken)
 
-    context.logger.info('Trusted publishing verified for this repository.')
+  context.logger.info('Trusted publishing verified for this repository.')
 
-    return token
-  } catch (error) {
-    throw new Error(
-      `Trusted publishing could not be verified: ${formatError(error)}`,
-      { cause: error }
-    )
-  }
+  return token
 }
 
 /**
@@ -225,8 +216,7 @@ function readPreIssuedIdentityToken(
  * @param context Release context containing environment, logger, and abort
  * signal
  * @returns The renewed short-lived crates.io publish token
- * @throws If the GitHub Actions token pair is not configured or the
- * registry rejected the token exchange
+ * @throws If the GitHub Actions token pair is not configured to renew the expired publish token
  */
 async function renewTrustedPublishingToken(
   context: ReleaseContext
@@ -243,20 +233,13 @@ async function renewTrustedPublishingToken(
 
   const identityToken = await requestIdentityTokenFromGitHubActions(context)
 
-  try {
-    const token = await exchangeTrustedPublishingToken(context, identityToken)
+  const token = await exchangeTrustedPublishingToken(context, identityToken)
 
-    context.logger.info(
-      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.'
-    )
+  context.logger.info(
+    'A fresh trusted-publishing publish token was exchanged after the previous one aged out.'
+  )
 
-    return token
-  } catch (error) {
-    throw new Error(
-      `Trusted publishing could not be verified: ${formatError(error)}`,
-      { cause: error }
-    )
-  }
+  return token
 }
 
 /**
@@ -347,20 +330,25 @@ async function requestIdentityTokenFromGitHubActions(
  * and returns the issued token, which the caller injects into `cargo
  * publish` as `CARGO_REGISTRY_TOKEN`, because cargo cannot perform the
  * exchange itself. The request aborts after the trusted-publishing
- * request timeout.
+ * request timeout, and every failure — the request itself, a rejected
+ * exchange, or a response without a publish token — is thrown as a
+ * fully descriptive `Trusted publishing could not be verified` error,
+ * mirroring how identity-token failures carry their own description
+ * instead of being wrapped by the caller.
  *
  * @param context Release context containing environment and abort signal
  * @param identityToken The OIDC identity token to exchange
  * @returns The short-lived crates.io publish token
- * @throws If the registry rejected the token exchange
+ * @throws If the exchange request failed, the registry rejected the exchange, or the response carries no publish token
  */
 async function exchangeTrustedPublishingToken(
   context: ReleaseContext,
   identityToken: string
 ): Promise<string> {
-  const response = await fetch(
-    `${CARGO_REGISTRY_API}/trusted_publishing/tokens`,
-    {
+  let response: Response
+
+  try {
+    response = await fetch(`${CARGO_REGISTRY_API}/trusted_publishing/tokens`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -368,13 +356,20 @@ async function exchangeTrustedPublishingToken(
       },
       body: JSON.stringify({ jwt: identityToken }),
       signal: requestSignal(context.signal, REQUEST_TIMEOUT_MS),
-    }
-  )
+    })
+  } catch (error) {
+    throw new Error(
+      `Trusted publishing could not be verified: ${formatError(error)}`,
+      { cause: error }
+    )
+  }
 
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined)
 
-    throw new Error(`HTTP ${response.status}${readErrorDetail(body)}`)
+    throw new Error(
+      `Trusted publishing could not be verified: HTTP ${response.status}${readErrorDetail(body)}`
+    )
   }
 
   const body: unknown = await response.json().catch(() => undefined)
@@ -385,7 +380,9 @@ async function exchangeTrustedPublishingToken(
       : undefined
 
   if (!token) {
-    throw new Error('the response carries no publish token.')
+    throw new Error(
+      'Trusted publishing could not be verified: the response carries no publish token.'
+    )
   }
 
   return token
