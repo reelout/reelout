@@ -21,6 +21,17 @@ test('keeps URLs without a password segment intact', () => {
   )
 })
 
+test('redacts URL passwords when the username is empty', () => {
+  const redacted = redactSecrets(
+    "cloning 'https://:mock-registry-token-value@github.com/owner/repo.git/'",
+    {}
+  )
+
+  expect(redacted).toBe(
+    "cloning 'https://:[REDACTED]@github.com/owner/repo.git/'"
+  )
+})
+
 test('redacts known token prefixes with long tails', () => {
   const redacted = redactSecrets(
     [
@@ -33,6 +44,15 @@ test('redacts known token prefixes with long tails', () => {
   )
 
   expect(redacted).toBe('[REDACTED] [REDACTED] [REDACTED] [REDACTED]')
+})
+
+test('fully redacts fine-grained GitHub tokens with underscore-separated segments', () => {
+  const token =
+    'github_pat_11ABCDEFGHIJKLMNOPQRST_49ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzghijk'
+
+  expect(redactSecrets(`Authorization: ${token}`, {})).toBe(
+    'Authorization: [REDACTED]'
+  )
 })
 
 test('keeps short prefix lookalikes intact', () => {
@@ -66,7 +86,7 @@ test('replaces every occurrence of a secret value', () => {
   expect(redacted).toBe('a [REDACTED] b [REDACTED] c')
 })
 
-test('keeps secret values shorter than the threshold', () => {
+test('leaves secret values shorter than the threshold unredacted', () => {
   const text = 'NPM_TOKEN=short GITHUB_TOKEN=token'
 
   expect(
@@ -80,7 +100,7 @@ test('skips whitespace-only secret values', () => {
   expect(redactSecrets(text, { NPM_TOKEN: '   ' })).toBe(text)
 })
 
-test('keeps values of non-secret environment entries', () => {
+test('keeps values of non-secret environment entries intact', () => {
   const text = 'release-2026.11.30'
 
   expect(redactSecrets(text, { BUILD_LABEL: 'release-2026.11.30' })).toBe(text)

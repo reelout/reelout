@@ -341,6 +341,12 @@ test('redacts credential-bearing URLs from the failure diagnostics', async () =>
       'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
     )
     expect(error.message).not.toContain('mock-registry-token-value')
+
+    const cause = error.cause as { diagnostics?: string } | undefined
+
+    expect(cause?.diagnostics).toContain(
+      'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
+    )
   })
 })
 

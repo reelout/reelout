@@ -29,7 +29,7 @@ const MIN_SECRET_LENGTH = 8
  * Credential-bearing URL userinfo: the username is kept so failures stay
  * attributable, and only the password segment is redacted.
  */
-const URL_CREDENTIAL_PATTERN = /(:\/\/[^:/@?#]+:)([^@/?#]+)(@)/g
+const URL_CREDENTIAL_PATTERN = /(:\/\/[^:/@?#]*:)([^@/?#]+)(@)/g
 
 /**
  * Known credential token prefixes followed by at least twenty contiguous
@@ -37,7 +37,7 @@ const URL_CREDENTIAL_PATTERN = /(:\/\/[^:/@?#]+:)([^@/?#]+)(@)/g
  * `npm_publish.js` intact.
  */
 const TOKEN_PREFIX_PATTERN =
-  /\b(?:github_pat_[A-Za-z0-9]{20,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,})/g
+  /\b(?:github_pat_[A-Za-z0-9_]{20,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,})/g
 
 /**
  * Redact credential values from command output and failure errors.
