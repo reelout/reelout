@@ -75,7 +75,7 @@ Key exports include:
 - **Publishing** — `publishPackage`, `prepareAuth`, `resolvePublishRegistry`, `verifyPublishAccess`, `probePublishedVersion`, `downloadPublishedTarball`, and `proveSamePublication`.
 - **Manifests** — `readPackageJson`, `writePackageJson`, `updatePackageJson`, `removePackageJson`, `bumpPackageDependencies`.
 - **Workspaces** — `resolveWorkspaceMembers`, `loadWorkspacePackages`, `loadPackages`, `loadRootPackage`.
-- **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `getPackageManagerVersion`, and `getPackageManagerFullVersion`.
+- **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `resolveActiveCliVersion`, `getPackageManagerVersion`, and `getPackageManagerFullVersion`.
 - **Registry** — `normalizeRegistry`, `getRegistryCredentialAliases`, `getAuthTokenKey`, `loadConfig`, `loadYarnConfig`, and `resolveGitRepositoryFromPackage`.
 - **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `verifyAuth` (credential verification), `isCredentialsRejected` (credential-rejection detection), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `assertOidcCapablePackageManager`, `hasOIDCAuth`, `hasOidcPlatform`, `usesOidcTrustedPublishing`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_OIDC_VERSION`, and `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`.
 

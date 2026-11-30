@@ -70,10 +70,7 @@ export function createSparseIndexClient(
         signal: requestSignal(options.signal, REQUEST_TIMEOUT_MS),
       })
     } catch (error) {
-      throw new Error(
-        `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
-        { cause: error }
-      )
+      throw indexReadError(name, error)
     }
 
     if (response.status === 404) {
@@ -91,10 +88,7 @@ export function createSparseIndexClient(
     try {
       content = await response.text()
     } catch (error) {
-      throw new Error(
-        `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
-        { cause: error }
-      )
+      throw indexReadError(name, error)
     }
 
     return {
@@ -190,10 +184,7 @@ function parseIndexRecord(name: string, line: string): CrateIndexRecord {
   try {
     data = JSON.parse(line)
   } catch (error) {
-    throw new Error(
-      `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
-      { cause: error }
-    )
+    throw indexReadError(name, error)
   }
 
   const record =
@@ -218,4 +209,18 @@ function parseIndexRecord(name: string, line: string): CrateIndexRecord {
   }
 
   return { vers, cksum, yanked }
+}
+
+/**
+ * Build the error for a failed sparse index read of a crate.
+ *
+ * @param name The crate name whose records could not be read
+ * @param error The underlying read failure
+ * @returns The error to throw for the failed read
+ */
+function indexReadError(name: string, error: unknown): Error {
+  return new Error(
+    `The sparse index could not be read for crate "${name}": ${formatError(error)}`,
+    { cause: error }
+  )
 }

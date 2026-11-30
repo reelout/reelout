@@ -87,8 +87,10 @@ const PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION = '10.19.0'
 /**
  * Fail fast when the active package manager CLI is too old to run the
  * staged publish command, so an unsupported staged publish is never
- * attempted. Resolves the CLI version through the cached
- * `resolveActiveCliVersion` lookup.
+ * attempted.
+ *
+ * Resolves the CLI version through the cached `resolveActiveCliVersion`
+ * lookup.
  *
  * @param context Release context used to resolve the CLI version
  * @param packageManager Information about the active package manager

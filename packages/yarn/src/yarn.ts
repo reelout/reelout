@@ -132,13 +132,13 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and
         // Yarn Classic from ".npmrc", so the message names the file the
         // active release family reads.
-        const ambientCredentials = packageManager.isYarnBerry
+        const ambientCredentialFile = packageManager.isYarnBerry
           ? '(".yarnrc.yml")'
           : '(".npmrc")'
 
         if (context.strict) {
           throw new Error(
-            `NPM_TOKEN or ambient registry credentials ${ambientCredentials} are required for Yarn authentication in strict mode.`
+            `NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication in strict mode.`
           )
         }
 
@@ -146,7 +146,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentials} are required for Yarn authentication.`
+            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication.`
           )
         )
       }
