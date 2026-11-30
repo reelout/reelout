@@ -44,14 +44,17 @@ changes in the packaged files, and `noVerify` skips cargo's verification
 build. Dry runs imply `allowDirty`, because they upload nothing.
 
 Crates are published with the token from the `CARGO_REGISTRY_TOKEN`
-environment variable or `~/.cargo/credentials.toml` (honoring `CARGO_HOME`);
-crates.io validates the token when the publish is uploaded. On GitHub Actions
-without a registry token, crates.io trusted publishing exchanges the
-workflow's OIDC identity token for a short-lived publish token; outside
-GitHub Actions, the same flow runs when `CARGO_ID_TOKEN` is set. Versions
-the registry already holds are skipped when a local pack matches the
-published checksum, and a publish that races a concurrent publication of
-identical content completes without failing.
+environment variable, cargo's credentials file (`~/.cargo/credentials` or
+`~/.cargo/credentials.toml`, honoring `CARGO_HOME`), or the `[registry]`
+table of a cargo configuration file such as `~/.cargo/config.toml` or the
+project's `.cargo/config.toml`; crates.io validates the token when the
+publish is uploaded. On GitHub Actions without a registry token, crates.io
+trusted publishing exchanges the workflow's OIDC identity token for a
+short-lived publish token; outside GitHub Actions, the same flow runs when
+`CARGO_ID_TOKEN` or `CRATES_IO_ID_TOKEN` is set. Versions the registry
+already holds are skipped when a local pack matches the published
+checksum, and a publish that races a concurrent publication of identical
+content completes without failing.
 
 ## API
 

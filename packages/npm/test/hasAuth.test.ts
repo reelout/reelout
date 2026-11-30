@@ -358,7 +358,7 @@ test('returns true when Yarn Berry configuration provides a registry-specific au
   })
 })
 
-test("returns true when Yarn Berry credentials are configured under the registry's credential-sharing alias host", async () => {
+test("returns false when Yarn Berry credentials are configured only under the registry's credential-sharing alias host", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -371,8 +371,8 @@ test("returns true when Yarn Berry credentials are configured under the registry
       })
     )
 
-    expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(true)
-    expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
+    expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(false)
+    expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
   })
 })
 

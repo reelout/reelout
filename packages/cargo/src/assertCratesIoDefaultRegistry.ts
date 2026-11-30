@@ -29,12 +29,12 @@ interface ConfiguredDefaultRegistry {
  * `.cargo` directory between the working directory and the filesystem
  * root, with the legacy extension-less file taking priority over
  * `config.toml` of the same directory when both exist and deeper
- * directories overriding shallower ones. A default registry other than crates.io fails the release before
- * anything is published, because passing `--registry crates-io` would
- * break cargo releases older than 1.66 and `--index` would require the
- * registry token on the command line. A configuration file that is
- * missing, unreadable, or unparseable is treated as carrying no
- * default registry.
+ * directories overriding shallower ones. A default registry other
+ * than crates.io fails the release before anything is published,
+ * because passing `--registry crates-io` would break cargo releases
+ * older than 1.66 and `--index` would require the registry token on
+ * the command line. A configuration file that is missing, unreadable,
+ * or unparseable is treated as carrying no default registry.
  *
  * @param context Release context containing environment, working
  * directory, and logger

@@ -59,37 +59,37 @@ export interface PluginOptions {
  * @remarks
  * **Lifecycle Stages:**
  * - `configure`: Resolves and attaches Git repository metadata from the
- * root Cargo manifest, checks the `cargo` command, failing in strict
- * mode or skipping the publish phase when credentials or the command
- * are missing. Falls back to OIDC trusted publishing when no registry
- * token exists but a pre-issued `CARGO_ID_TOKEN` or
- * `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, is
- * configured. Repositories without a root `Cargo.toml` leave the
- * plugin inactive.
+ *   root Cargo manifest, checks the `cargo` command, failing in strict
+ *   mode or skipping the publish phase when credentials or the command
+ *   are missing. Falls back to OIDC trusted publishing when no registry
+ *   token exists but a pre-issued `CARGO_ID_TOKEN` or
+ *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, is
+ *   configured. Repositories without a root `Cargo.toml` leave the
+ *   plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
- * against the `filter` patterns, and loads crate metadata into context.
+ *   against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
- * crate versions and internal dependency requirements in `Cargo.toml`
- * files (skipped in dry-run) and refreshes `Cargo.lock` with
- * `cargo update --workspace` when a manifest changed.
+ *   crate versions and internal dependency requirements in `Cargo.toml`
+ *   files (skipped in dry-run) and refreshes `Cargo.lock` with
+ *   `cargo update --workspace` when a manifest changed.
  * - `publish`: Checks each planned crate against the sparse index and
- * warns when publish access cannot be verified (skipping identical
- * content and failing on different or unverifiable content), then
- * publishes the remaining crates with `cargo publish`, where the
- * registry validates the credentials and recovers when an identical
- * version was published concurrently. Fails fast when cargo's default
- * registry is not crates.io. For trusted-publishing releases, first
- * asserts that every planned crate already exists —
- * trusted-publishing tokens cannot create new crates — then exchanges
- * the OIDC identity token for a short-lived crates.io publish token,
- * re-exchanging a fresh token whenever the current one ages out, and
- * injects it into `cargo publish`, skipping the registry checks
- * because trusted-publishing tokens carry no user. Dry runs perform
- * the same probe and token exchange — warning when the exchange
- * consumed a single-use pre-issued identity token — but discard the
- * exchanged token, so nothing is uploaded.
- * Skips entirely when configure-stage verification found no registry
- * authentication.
+ *   warns when publish access cannot be verified (skipping identical
+ *   content and failing on different or unverifiable content), then
+ *   publishes the remaining crates with `cargo publish`, where the
+ *   registry validates the credentials and recovers when an identical
+ *   version was published concurrently. Fails fast when cargo's default
+ *   registry is not crates.io. For trusted-publishing releases, first
+ *   asserts that every planned crate already exists —
+ *   trusted-publishing tokens cannot create new crates — then exchanges
+ *   the OIDC identity token for a short-lived crates.io publish token,
+ *   re-exchanging a fresh token whenever the current one ages out, and
+ *   injects it into `cargo publish`, skipping the registry checks
+ *   because trusted-publishing tokens carry no user. Dry runs perform
+ *   the same probe and token exchange — warning when the exchange
+ *   consumed a single-use pre-issued identity token — but discard the
+ *   exchanged token, so nothing is uploaded.
+ *   Skips entirely when configure-stage verification found no registry
+ *   authentication.
  *
  * @param options Configuration options for Cargo workspace discovery and
  * publishing behavior.

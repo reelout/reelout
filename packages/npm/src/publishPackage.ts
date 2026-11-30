@@ -105,11 +105,12 @@ async function assertStageCapablePackageManager(
  * private, unversioned, or missing a package name. Fails when staged
  * publishing is requested while Yarn Classic is active, which has no staging
  * support, and when staged publishing is requested while the active CLI
- * predates staged publishing support. For pnpm releases older than 10, the
- * `--no-git-checks` flag is replaced with the `npm_config_git_checks`
- * environment fallback; an unknown pnpm version conservatively receives the
- * flag. Yarn Classic releases skip dry-run publishes and drop the provenance
- * flag, warning once per release about each unsupported capability.
+ * predates staged publishing support. For pnpm releases older than
+ * 10.19.0, the `--no-git-checks` flag is replaced with the
+ * `npm_config_git_checks` environment fallback; an unknown pnpm version
+ * conservatively receives the flag. Yarn Classic releases skip dry-run
+ * publishes and drop the provenance flag, warning once per release about
+ * each unsupported capability.
  *
  * @param context Release context containing environment, streams, and directory
  * @param plan Release plan describing the target package and release version
@@ -191,21 +192,21 @@ export async function publishPackage(
     }
   }
 
-  // pnpm releases before 10 forward `--no-git-checks` to the npm publish
-  // delegate, which hard-fails on npm 12 with EUNKNOWNCONFIG, so they get
-  // the `npm_config_git_checks=false` environment setting instead, which
-  // those releases ingest without forwarding. pnpm 10 and newer receive
-  // the flag: pnpm 10 filters it before delegating, and pnpm 11 and newer
-  // consume it natively. An unknown pnpm version conservatively receives
-  // the flag: a release too old for it fails explicitly with
-  // EUNKNOWNCONFIG instead of silently running the git checks the flag
-  // exists to skip.
+  // pnpm releases before 10.19.0 forward `--no-git-checks` to the npm
+  // publish delegate, which hard-fails on npm 12 with EUNKNOWNCONFIG, so
+  // they get the `npm_config_git_checks=false` environment setting
+  // instead, which those releases ingest without forwarding. pnpm 10.19.0
+  // and newer receive the flag: pnpm 10.19.0 filters it before
+  // delegating, and pnpm 11 and newer consume it natively. An unknown
+  // pnpm version conservatively receives the flag: a release too old for
+  // it fails explicitly with EUNKNOWNCONFIG instead of silently running
+  // the git checks the flag exists to skip.
   const pnpmVersion = isPnpm
     ? await resolveActiveCliVersion(context, packageManager)
     : undefined
 
   const pnpmLegacyGitChecks =
-    pnpmVersion !== undefined && semver.lt(pnpmVersion, '10.0.0')
+    pnpmVersion !== undefined && semver.lt(pnpmVersion, '10.19.0')
 
   if (isPnpm && !pnpmLegacyGitChecks) commandArgs.push('--no-git-checks')
 

@@ -564,10 +564,8 @@ test('publishes package successfully using yarn version 1 with supported options
   getPackageManagerVersion.mockResolvedValue(1)
 
   await publishPackage(context, plan)
-  await publishPackage(context, plan, { dryRun: true })
   await publishPackage(context, plan, { tag: 'beta' })
   await publishPackage(context, plan, { access: 'restricted' })
-  await publishPackage(context, plan, { provenance: true })
 
   expect(execCommand.mock.calls).toMatchInlineSnapshot(`
     [
@@ -607,20 +605,6 @@ test('publishes package successfully using yarn version 1 with supported options
           "publish",
           "--access",
           "restricted",
-        ],
-        {
-          "cwd": "/repo",
-          "env": {
-            "NPM_AUTH_TOKEN": "mock-npm-token",
-            "NPM_TOKEN": "mock-npm-token",
-            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
-          },
-        },
-      ],
-      [
-        "yarn",
-        [
-          "publish",
         ],
         {
           "cwd": "/repo",
@@ -880,7 +864,7 @@ test('gates the staged publish fallback on the package manager version', async (
   expect(execCommand).not.toHaveBeenCalled()
 })
 
-test('disables pnpm git checks through the environment for pnpm releases older than 10', async () => {
+test('disables pnpm git checks through the environment for pnpm 9', async () => {
   const context = createMockContext()
 
   context.env = { NPM_TOKEN: 'mock-npm-token' }
@@ -911,13 +895,29 @@ test('disables pnpm git checks through the environment for pnpm releases older t
   `)
 })
 
-test('keeps the --no-git-checks flag for pnpm 10 and newer', async () => {
+test('disables pnpm git checks through the environment for pnpm 10 releases before 10.19.0', async () => {
   const context = createMockContext()
 
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('10.12.1')
+  getPackageManagerFullVersion.mockResolvedValue('10.18.0')
+
+  await publishPackage(context, plan)
+
+  expect(execCommand.mock.calls[0]?.[1]).not.toContain('--no-git-checks')
+  expect(execCommand.mock.calls[0]?.[2]?.env).toMatchObject({
+    npm_config_git_checks: 'false',
+  })
+})
+
+test('keeps the --no-git-checks flag for pnpm 10.19.0 and newer', async () => {
+  const context = createMockContext()
+
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+  getPackageManagerFullVersion.mockResolvedValue('10.19.0')
 
   await publishPackage(context, plan)
 

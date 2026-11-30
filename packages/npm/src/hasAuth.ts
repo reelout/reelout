@@ -9,10 +9,7 @@ import semver from 'semver'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
-import {
-  getRegistryCredentialAliases,
-  normalizeRegistry,
-} from './normalizeRegistry'
+import { normalizeRegistry } from './normalizeRegistry'
 import {
   DEFAULT_REGISTRY,
   DEFAULT_YARN_REGISTRY,
@@ -134,9 +131,7 @@ export async function prefersConfiguredYarnAuth(
  * any registry without a registry-specific entry, mirroring how Yarn
  * itself resolves npmAuthToken and npmAuthIdent values — while every
  * other package manager resolves them from the npm configuration's
- * registry credentials. Registries sharing credentials with the resolved
- * one, such as the public npm registry's alias host, are checked
- * alongside it for Yarn Berry releases.
+ * registry credentials.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -175,15 +170,8 @@ async function hasConfiguredAuthForRegistry(
       { configuration }
     )
 
-    for (const candidate of getRegistryCredentialAliases(registry)) {
-      const candidateConfiguration = npmConfigUtils.getRegistryConfiguration(
-        candidate,
-        { configuration }
-      )
-
-      if (hasTokenOrIdent(candidateConfiguration)) {
-        return true
-      }
+    if (hasTokenOrIdent(registryConfiguration)) {
+      return true
     }
 
     // Mirror Yarn's getAuthConfiguration: only registries without their
