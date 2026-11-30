@@ -3,6 +3,7 @@
 
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import type { Stream } from 'node:stream'
+import { redactSecrets } from './redactSecrets'
 
 export interface PromiseWithChild<T> extends Promise<T> {
   child: ChildProcessByStdio<null, Stream.Readable, Stream.Readable>
@@ -34,6 +35,11 @@ export interface ExecCommandOptions {
  *
  * Spawns the target process, collects output streams, and intercepts mutating
  * `git` operations in test mode to inject deterministic commit timestamps.
+ *
+ * Failure errors redact credential values — secret environment entries,
+ * URL passwords, and known token prefixes — from the quoted command line
+ * and the captured diagnostics using `redactSecrets`, so secrets never
+ * leak into logs through error messages.
  *
  * @param command Executable command name or path to spawn
  * @param args Array of string arguments passed to the command
@@ -133,7 +139,9 @@ export function execCommand(
         return safeResolve(bufferArrayToString(stdout))
       }
 
-      const quotedCommand = quoteCommandForMessage([command, ...args].join(' '))
+      const quotedCommand = quoteCommandForMessage(
+        redactSecrets([command, ...args].join(' '), env)
+      )
 
       /* istanbul ignore next */
       const exitStatus =
@@ -143,8 +151,11 @@ export function execCommand(
             ? `signal ${signal}`
             : 'unknown status'
 
-      const errorDiagnostics =
-        bufferArrayToString(stderr).trim() || bufferArrayToString(stdout).trim()
+      const errorDiagnostics = redactSecrets(
+        bufferArrayToString(stderr).trim() ||
+          bufferArrayToString(stdout).trim(),
+        env
+      )
 
       const errorMessage = [
         `Command ${quotedCommand} failed (${exitStatus})`,

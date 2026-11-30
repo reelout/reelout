@@ -108,6 +108,7 @@ test('exposes the correct API contract', () => {
       "readJson",
       "readPackageHistory",
       "readParsedGitHistory",
+      "redactSecrets",
       "resolveConfig",
       "resolveGitRepository",
       "resolveGitRevision",

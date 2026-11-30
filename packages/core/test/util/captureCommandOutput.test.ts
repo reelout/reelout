@@ -10,13 +10,13 @@ import {
   writeThrough,
 } from '../../../../test/mock/stream'
 
-function createCapture(pipe: boolean) {
+function createCapture(pipe: boolean, env: NodeJS.ProcessEnv = {}) {
   const stdout = createRecordingStream()
   const stderr = createRecordingStream()
 
   return {
     capture: captureCommandOutput(
-      { stdout: stdout.stream, stderr: stderr.stream },
+      { env, stdout: stdout.stream, stderr: stderr.stream },
       { pipe }
     ),
     stdout,
@@ -144,4 +144,45 @@ test('leaves the error message alone when nothing was captured', async () => {
 
   expect(result).toBe(failure)
   expect(result.message).toBe('boom')
+})
+
+test('redacts secret environment values from the captured diagnostics', async () => {
+  const { capture } = createCapture(true, {
+    NPM_TOKEN: 'mock-registry-token-value',
+  })
+
+  await writeThrough(
+    capture.stderr,
+    'publish failed: mock-registry-token-value'
+  )
+
+  expect(capture.readDiagnostics()).toBe('publish failed: [REDACTED]')
+})
+
+test('redacts credential-bearing URLs from the captured output', async () => {
+  const { capture } = createCapture(false)
+
+  await writeThrough(
+    capture.stdout,
+    'fatal: unable to access https://x-access-token:ghp_0123456789abcdefghijklmnopqrstuvwxyz@github.com/owner/repo/'
+  )
+
+  expect(capture.readStdout()).toBe(
+    'fatal: unable to access https://x-access-token:[REDACTED]@github.com/owner/repo/'
+  )
+})
+
+test('appends redacted captured diagnostics to the failure error message', async () => {
+  const { capture } = createCapture(true, {
+    NPM_TOKEN: 'mock-registry-token-value',
+  })
+
+  await writeThrough(
+    capture.stderr,
+    'publish failed: mock-registry-token-value'
+  )
+
+  const result = appendCapturedDiagnostics(new Error('boom'), capture) as Error
+
+  expect(result.message).toBe('boom\npublish failed: [REDACTED]')
 })

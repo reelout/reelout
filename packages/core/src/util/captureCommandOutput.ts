@@ -3,6 +3,7 @@
 
 import { Writable } from 'node:stream'
 import type { ReleaseContext } from '../types'
+import { redactSecrets } from './redactSecrets'
 
 /** Maximum bytes of command output kept per stream for failure diagnostics. */
 const MAX_TAIL_BYTES = 64 * 1024
@@ -26,19 +27,24 @@ export interface CaptureCommandOutputOptions {
  * The returned wrappers keep a tail-bounded capture of everything written
  * through them. When `pipe` is set they also forward the output to the
  * context streams, so it keeps flowing live into the terminal or the CI
- * job log; otherwise the output stays inside the capture.
+ * job log; otherwise the output stays inside the capture. Everything read
+ * back out of the capture is redacted with `redactSecrets` against the
+ * context environment, so credential values in captured output never
+ * reach failure errors or publish output.
  *
- * @param context Release context carrying the destination streams
+ * @param context Release context carrying the environment and the
+ * destination streams
  * @param options Whether the captured output is forwarded to the context
  * streams
  * @returns Wrapping streams plus the captured tail readers
  */
 export function captureCommandOutput(
-  context: Pick<ReleaseContext, 'stdout' | 'stderr'>,
+  context: Pick<ReleaseContext, 'env' | 'stdout' | 'stderr'>,
   options: CaptureCommandOutputOptions
 ): CommandOutputCapture {
-  const stdoutTail = new OutputTail()
-  const stderrTail = new OutputTail()
+  const redact = (text: string): string => redactSecrets(text, context.env)
+  const stdoutTail = new OutputTail(redact)
+  const stderrTail = new OutputTail(redact)
 
   return {
     stdout: createCapturingStream(
@@ -59,8 +65,8 @@ export function captureCommandOutput(
  *
  * Command runs that stream through call-site wrappers carry no
  * `execCommand` diagnostics of their own; this appends the captured tail
- * so the publish-rejection classifiers keep reading the command output
- * from the error message.
+ * — already redacted by the capture — so the publish-rejection
+ * classifiers keep reading the command output from the error message.
  *
  * @param cause The error thrown by the command
  * @param capture The capture created for the run
@@ -83,6 +89,11 @@ export function appendCapturedDiagnostics(
 class OutputTail {
   private chunks: Buffer[] = []
   private size = 0
+  private readonly redact: (text: string) => string
+
+  constructor(redact: (text: string) => string) {
+    this.redact = redact
+  }
 
   push(chunk: Buffer): void {
     this.chunks.push(chunk)
@@ -104,7 +115,7 @@ class OutputTail {
       buffer = trimUtf8Start(buffer.subarray(buffer.length - MAX_TAIL_BYTES))
     }
 
-    return buffer.toString('utf-8')
+    return this.redact(buffer.toString('utf-8'))
   }
 }
 
