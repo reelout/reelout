@@ -7,16 +7,20 @@ import { collectSecretValues } from './collectSecretValues'
 import { redactSecrets } from './redactSecrets'
 
 /**
- * Floor for the streaming holdback window, in characters. Credential
- * patterns spanning a chunk boundary — an incomplete URL userinfo or a
- * short token prefix — stay inside this window until the rest arrives.
+ * Floor for the streaming holdback window, in characters.
+ *
+ * Credential patterns spanning a chunk boundary — an incomplete URL
+ * userinfo or a short token prefix — stay inside this window until the
+ * rest arrives.
  */
 const MIN_STREAM_HOLDBACK = 1024
 
 /**
  * Cap for the trailing run of token-continuation characters the
- * streaming redaction holds back between chunks. Runs longer than this
- * cannot be a realistic credential and are committed up to the cap.
+ * streaming redaction holds back between chunks.
+ *
+ * Runs longer than this cannot be a realistic credential and are
+ * committed up to the cap.
  */
 const MAX_TOKEN_RUN_HOLDBACK = 4096
 

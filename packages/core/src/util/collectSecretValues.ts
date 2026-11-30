@@ -3,8 +3,9 @@
 
 /**
  * Environment keys whose values are treated as secrets wherever they
- * surface in command output or failure errors. Keys are matched
- * case-insensitively.
+ * surface in command output or failure errors.
+ *
+ * Keys are matched case-insensitively.
  */
 const SECRET_ENV_KEYS = new Set([
   'GITHUB_TOKEN',
@@ -24,9 +25,10 @@ const MIN_SECRET_LENGTH = 8
 
 /**
  * Collect the values of known credential environment entries, skipping
- * values too short or blank to redact safely. Duplicate values are
- * collected once, and longer values come first, so a value containing
- * another value is redacted before its substring.
+ * values too short or blank to redact safely.
+ *
+ * Duplicate values are collected once, and longer values come first, so
+ * a value containing another value is redacted before its substring.
  *
  * @param env Environment to collect credential values from
  * @returns Redactable credential values, longest first
