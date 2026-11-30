@@ -1033,15 +1033,15 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
 
 test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens are also available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
-    localContext.env = {
+    context.cwd = cwd
+    context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
     }
 
-    markCredentialFallbacks(localContext, ['a'])
+    markCredentialFallbacks(context, ['a'])
 
     const plan = createPlan({ name: 'a' })
 
@@ -1051,7 +1051,7 @@ test('checks the NPM_TOKEN credentials of credential fallbacks when OIDC tokens 
     })
 
     const verdicts = await verifyPublishAccess(
-      localContext,
+      context,
       [plan],
       createPackageManager('npm')
     )

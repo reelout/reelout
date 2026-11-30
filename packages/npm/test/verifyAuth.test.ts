@@ -129,17 +129,17 @@ test('returns token and runs pnpm whoami against the publish registry when NPM_T
 
 test('rejects when the active pnpm release falls into the credential dead zone', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    const localContext = createMockContext()
+    const context = createMockContext()
 
-    localContext.cwd = cwd
+    context.cwd = cwd
 
-    localContext.env = { NPM_TOKEN: 'mock-npm-token' }
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     resolvePackageManager.mockResolvedValue('pnpm')
 
     getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
 
-    await expect(verifyAuth(localContext)).rejects.toThrow(
+    await expect(verifyAuth(context)).rejects.toThrow(
       'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
     )
   })
