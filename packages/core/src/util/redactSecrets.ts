@@ -14,11 +14,15 @@ const URL_CREDENTIAL_PATTERN = /(:\/\/[^:/@?#]*:)([^@/?#]+)(@)/g
 
 /**
  * Known credential token prefixes followed by at least twenty contiguous
- * token characters. The tail gate keeps ordinary strings such as
- * `npm_publish.js` intact.
+ * token characters.
+ *
+ * The match anchors after a non-alphanumeric character, so a token with
+ * an underscore prefix — `x_github_pat_…` — is redacted while tokens
+ * glued into a longer alphanumeric run are left alone. The tail gate
+ * keeps ordinary strings such as `npm_publish.js` intact.
  */
 const TOKEN_PREFIX_PATTERN =
-  /\b(?:github_pat_[A-Za-z0-9_]{20,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,})/g
+  /(?<![A-Za-z0-9])(?:github_pat_[A-Za-z0-9_]{20,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,})/g
 
 /**
  * Redact credential values from command output and failure errors.

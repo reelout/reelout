@@ -61,6 +61,24 @@ test('keeps short prefix lookalikes intact', () => {
   expect(redactSecrets(text, {})).toBe(text)
 })
 
+test('redacts token prefixes preceded by an underscore', () => {
+  const redacted = redactSecrets(
+    [
+      `x_github_pat_${'A'.repeat(22)}_${'B'.repeat(59)}`,
+      `x_ghp_${'a'.repeat(36)}`,
+    ].join(' '),
+    {}
+  )
+
+  expect(redacted).toBe('x_[REDACTED] x_[REDACTED]')
+})
+
+test('keeps token prefixes preceded by a letter intact', () => {
+  const text = `valueghp_${'a'.repeat(36)}`
+
+  expect(redactSecrets(text, {})).toBe(text)
+})
+
 test('redacts values of secret environment entries', () => {
   const redacted = redactSecrets('publish failed: mock-registry-token-value', {
     CARGO_REGISTRY_TOKEN: 'mock-registry-token-value',
