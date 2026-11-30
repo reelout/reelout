@@ -3,6 +3,8 @@
 
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import type { Stream } from 'node:stream'
+import { redactSecrets } from './redactSecrets'
+import { redactStream } from './redactStream'
 
 export interface PromiseWithChild<T> extends Promise<T> {
   child: ChildProcessByStdio<null, Stream.Readable, Stream.Readable>
@@ -43,6 +45,17 @@ export interface ExecCommandOptions {
  * the live `process.env` — so the child receives the full environment the
  * caller provides. Pass an explicit minimal `env` to restrict what the
  * child sees.
+ *
+ * Credential values are redacted at this single egress wherever command
+ * output can surface: the resolved standard output, the quoted command
+ * line and diagnostics of failure errors, and every chunk streamed
+ * through the `stdout` and `stderr` sinks. The streaming redaction holds
+ * back a bounded tail — a window covering incomplete URL and token
+ * matches, plus a trailing run of token-continuation characters — so
+ * secrets split across chunk boundaries are redacted whole. Credentials
+ * spanning more than the window across a chunk boundary, or read by the
+ * child from its own configuration such as an ambient `.npmrc` token,
+ * are not covered.
  *
  * @param command Executable command name or path to spawn
  * @param args Array of string arguments passed to the command
@@ -92,8 +105,8 @@ export function execCommand(
   })
 
   const promise = new Promise<string>((resolve, reject) => {
-    const stdout: Buffer[] = []
-    const stderr: Buffer[] = []
+    const stdoutChunks: string[] = []
+    const stderrChunks: string[] = []
     let settled = false
 
     function safeResolve(value: string) {
@@ -116,18 +129,11 @@ export function execCommand(
       child.off('error', onError)
       child.off('close', onClose)
 
-      child.stdout.removeAllListeners('data')
-      child.stderr.removeAllListeners('data')
+      child.stdout.unpipe(stdout)
+      child.stderr.unpipe(stderr)
 
-      if (options.stdout) {
-        child.stdout.unpipe(options.stdout)
-        options.stdout.off('error', onError)
-      }
-
-      if (options.stderr) {
-        child.stderr.unpipe(options.stderr)
-        options.stderr.off('error', onError)
-      }
+      options.stdout?.off('error', onError)
+      options.stderr?.off('error', onError)
     }
 
     function onError(err: Error) {
@@ -139,10 +145,12 @@ export function execCommand(
       if (settled) return
 
       if (code === 0) {
-        return safeResolve(bufferArrayToString(stdout))
+        return safeResolve(stdoutChunks.join(''))
       }
 
-      const quotedCommand = quoteCommandForMessage([command, ...args].join(' '))
+      const quotedCommand = quoteCommandForMessage(
+        redactSecrets([command, ...args].join(' '), env)
+      )
 
       /* istanbul ignore next */
       const exitStatus =
@@ -153,7 +161,7 @@ export function execCommand(
             : 'unknown status'
 
       const errorDiagnostics =
-        bufferArrayToString(stderr).trim() || bufferArrayToString(stdout).trim()
+        stderrChunks.join('').trim() || stdoutChunks.join('').trim()
 
       const errorMessage = [
         `Command ${quotedCommand} failed (${exitStatus})`,
@@ -177,28 +185,27 @@ export function execCommand(
     child.on('error', onError)
     child.on('close', onClose)
 
+    const stdout = redactStream(child.stdout, env)
+    const stderr = redactStream(child.stderr, env)
+
     if (options.stdout) {
       options.stdout.on('error', onError)
-      child.stdout.pipe(options.stdout)
+      stdout.pipe(options.stdout)
     } else {
-      child.stdout.on('data', (chunk) => stdout.push(chunk))
+      stdout.on('data', (chunk: string) => stdoutChunks.push(chunk))
     }
 
     if (options.stderr) {
       options.stderr.on('error', onError)
-      child.stderr.pipe(options.stderr)
+      stderr.pipe(options.stderr)
     } else {
-      child.stderr.on('data', (chunk) => stderr.push(chunk))
+      stderr.on('data', (chunk: string) => stderrChunks.push(chunk))
     }
   }) as PromiseWithChild<string>
 
   promise.child = child
 
   return promise
-}
-
-function bufferArrayToString(chunks: Buffer[]): string {
-  return Buffer.concat(chunks).toString('utf-8')
 }
 
 function quoteCommandForMessage(command: string): string {

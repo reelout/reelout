@@ -19,6 +19,15 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+function createCollectingSink(chunks: string[]): Writable {
+  return new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(chunk.toString())
+      callback()
+    },
+  })
+}
+
 test('returns standard output string when executable finishes successfully', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     options.cwd = cwd
@@ -300,6 +309,172 @@ test('quotes and escapes command arguments with mixed quote types correctly in e
       execCommand('node', ['-e', 'process.exit(1)', `'"mixed"'`], options)
     ).rejects.toMatchInlineSnapshot(
       `[Error: Command "node -e process.exit(1) '\\"mixed\\"'" failed (exit code 1)]`
+    )
+  })
+})
+
+test('redacts secret environment values from the failure diagnostics', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const error = (await execCommand(
+      'node',
+      ['-e', 'console.error(process.env.NPM_TOKEN); process.exitCode = 1'],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' } }
+    ).catch((err) => err)) as Error
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toContain('[REDACTED]')
+    expect(error.message).not.toContain('mock-registry-token-value')
+
+    const cause = error.cause as { diagnostics?: string } | undefined
+
+    expect(cause?.diagnostics).toBe('[REDACTED]')
+  })
+})
+
+test('redacts credential-bearing URLs from the failure diagnostics', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const error = (await execCommand(
+      'node',
+      [
+        '-e',
+        "console.error('fatal: unable to access https://x-access-token:' + process.env.NPM_TOKEN + '@github.com/owner/repo.git/'); process.exitCode = 1",
+      ],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' } }
+    ).catch((err) => err)) as Error
+
+    expect(error.message).toContain(
+      'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
+    )
+    expect(error.message).not.toContain('mock-registry-token-value')
+
+    const cause = error.cause as { diagnostics?: string } | undefined
+
+    expect(cause?.diagnostics).toContain(
+      'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
+    )
+  })
+})
+
+test('redacts token arguments from the quoted command line', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const error = (await execCommand(
+      'node',
+      ['-e', 'process.exitCode = 1', 'npm_SecretToken1234567890abcdef'],
+      options
+    ).catch((err) => err)) as Error
+
+    expect(error.message).toContain('[REDACTED]')
+    expect(error.message).not.toContain('npm_SecretToken1234567890abcdef')
+  })
+})
+
+test('keeps plain failure diagnostics intact when no secrets are present', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const error = (await execCommand(
+      'node',
+      [
+        '-e',
+        "console.error('npm ERR! code EPUBLISHCONFLICT'); process.exitCode = 1",
+      ],
+      options
+    ).catch((err) => err)) as Error
+
+    expect(error.message).toContain('npm ERR! code EPUBLISHCONFLICT')
+  })
+})
+
+test('redacts secret environment values from the resolved output', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const result = await execCommand(
+      'node',
+      ['-e', 'process.stdout.write(process.env.NPM_TOKEN ?? "")'],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' } }
+    )
+
+    expect(result).toBe('[REDACTED]')
+  })
+})
+
+test('redacts secrets streamed through a sink even when split across chunks', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = createCollectingSink(chunks)
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        'const token = process.env.NPM_TOKEN ?? ""; process.stdout.write(token.slice(0, 10)); setTimeout(() => process.stdout.write(token.slice(10)), 100)',
+      ],
+      { ...options, env: { NPM_TOKEN: 'mock-registry-token-value' }, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('mock-registry-token-value')
+    }
+
+    expect(chunks.join('')).toBe('[REDACTED]')
+  })
+})
+
+test('redacts token prefixes streamed through a sink when split across chunk boundaries', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = createCollectingSink(chunks)
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        "const token = 'ghp_0123456789abcdefghijklmnopqrstuvwxyz'; process.stdout.write(token.slice(0, 29)); setTimeout(() => process.stdout.write(token.slice(29)), 100)",
+      ],
+      { ...options, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('ghp_0123456789')
+    }
+
+    expect(chunks.join('')).toBe('[REDACTED]')
+  })
+})
+
+test('redacts URL credentials streamed through a sink when split across chunk boundaries', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    options.cwd = cwd
+
+    const chunks: string[] = []
+    const stdout = createCollectingSink(chunks)
+
+    await execCommand(
+      'node',
+      [
+        '-e',
+        'const url = "https://x-access-token:mock-registry-token-value@github.com/owner/repo.git/"; process.stdout.write(url.slice(0, 34)); setTimeout(() => process.stdout.write(url.slice(34)), 100)',
+      ],
+      { ...options, stdout }
+    )
+
+    for (const chunk of chunks) {
+      expect(chunk).not.toContain('mock-registry-token-value')
+    }
+
+    expect(chunks.join('')).toBe(
+      'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
     )
   })
 })
