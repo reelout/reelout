@@ -4,7 +4,8 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { Transform, type Stream } from 'node:stream'
-import { collectSecretValues, redactSecrets } from './redactSecrets'
+import { collectSecretValues } from './collectSecretValues'
+import { redactSecrets } from './redactSecrets'
 
 export interface PromiseWithChild<T> extends Promise<T> {
   child: ChildProcessByStdio<null, Stream.Readable, Stream.Readable>

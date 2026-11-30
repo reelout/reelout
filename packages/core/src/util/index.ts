@@ -3,6 +3,7 @@
 
 export * from './buildTrailerPattern'
 export * from './captureCommandOutput'
+export * from './collectSecretValues'
 export * from './compact'
 export * from './execCommand'
 export * from './execGit'
