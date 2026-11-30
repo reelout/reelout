@@ -104,7 +104,7 @@ test('replaces every occurrence of a secret value', () => {
   expect(redacted).toBe('a [REDACTED] b [REDACTED] c')
 })
 
-test('leaves secret values shorter than the threshold unredacted', () => {
+test('leaves secret values shorter than eight characters unredacted', () => {
   const text = 'NPM_TOKEN=short GITHUB_TOKEN=token'
 
   expect(

@@ -19,6 +19,15 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+function createCollectingSink(chunks: string[]): Writable {
+  return new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(chunk.toString())
+      callback()
+    },
+  })
+}
+
 test('returns standard output string when executable finishes successfully', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     options.cwd = cwd
@@ -401,12 +410,7 @@ test('redacts secrets streamed through a sink even when split across chunks', as
     options.cwd = cwd
 
     const chunks: string[] = []
-    const stdout = new Writable({
-      write(chunk, _encoding, callback) {
-        chunks.push(chunk.toString())
-        callback()
-      },
-    })
+    const stdout = createCollectingSink(chunks)
 
     await execCommand(
       'node',
@@ -430,12 +434,7 @@ test('redacts token prefixes streamed through a sink when split across chunk bou
     options.cwd = cwd
 
     const chunks: string[] = []
-    const stdout = new Writable({
-      write(chunk, _encoding, callback) {
-        chunks.push(chunk.toString())
-        callback()
-      },
-    })
+    const stdout = createCollectingSink(chunks)
 
     await execCommand(
       'node',
@@ -459,12 +458,7 @@ test('redacts URL credentials streamed through a sink when split across chunk bo
     options.cwd = cwd
 
     const chunks: string[] = []
-    const stdout = new Writable({
-      write(chunk, _encoding, callback) {
-        chunks.push(chunk.toString())
-        callback()
-      },
-    })
+    const stdout = createCollectingSink(chunks)
 
     await execCommand(
       'node',
