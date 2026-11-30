@@ -30,13 +30,11 @@
       "default": "./package.json"
     },
     ".": {
-      "module": "./src/index.ts",
       "development": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./*": {
-      "module": "./src/*.ts",
       "development": "./src/*.ts",
       "types": "./src/*.ts",
       "default": "./dist/*.js"
