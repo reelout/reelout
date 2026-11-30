@@ -19,8 +19,10 @@ const MIN_STREAM_HOLDBACK = 1024
  * Cap for the trailing run of token-continuation characters the
  * streaming redaction holds back between chunks.
  *
- * Runs longer than this cannot be a realistic credential and are
- * committed up to the cap.
+ * A run reaching this cap cannot be a realistic credential tail: it is
+ * committed through redaction whole, so the token prefix match consumes
+ * the entire run instead of being cut inside it and leaking the
+ * remainder as raw fragments.
  */
 const MAX_TOKEN_RUN_HOLDBACK = 4096
 
@@ -68,8 +70,11 @@ function streamingHoldback(env: Readonly<NodeJS.ProcessEnv>): number {
  *
  * Text is redacted up to a bounded holdback tail, and a trailing run of
  * token-continuation characters is held back raw, so a credential token
- * split across chunks is redacted whole once the rest arrives; the
- * held-back tail is flushed when the stream ends.
+ * split across chunks is redacted whole once the rest arrives. A run
+ * that reaches the run cap is committed through redaction whole
+ * instead — cutting inside it would match the token prefix prematurely
+ * and leak the remainder as raw fragments. The held-back tail is
+ * flushed when the stream ends.
  *
  * @param env Environment whose credential values are redacted
  * @param holdback Number of tail characters the redaction holds back
@@ -86,7 +91,9 @@ function createRedactingTransform(
   return new Transform({
     transform(chunk, _encoding, callback) {
       const text = redactedCarry + rawCarry + decoder.write(chunk)
-      const safeEnd = text.length - trailingTokenRunLength(text)
+      const run = trailingTokenRunLength(text)
+      const safeEnd =
+        run === MAX_TOKEN_RUN_HOLDBACK ? text.length : text.length - run
       const redacted = redactSecrets(text.slice(0, safeEnd), env)
       const emitted = Math.max(0, redacted.length - holdback)
 
@@ -107,6 +114,9 @@ function createRedactingTransform(
 /**
  * Measure the trailing run of token-continuation characters, capped so
  * a pathological run cannot grow the holdback indefinitely.
+ *
+ * Reaching the cap marks the run as committed whole rather than held
+ * back, since no realistic credential tail is that long.
  *
  * @param text Text whose trailing token run is measured
  * @returns The length of the trailing token-continuation run

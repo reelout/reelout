@@ -35,7 +35,7 @@ test('redacts a secret split across chunks', async () => {
   expect(chunks.join('')).toBe('publish failed: [REDACTED]')
 })
 
-test('redacts a URL credential longer than 1024 characters', async () => {
+test('redacts a URL password longer than the minimum holdback split across chunks', async () => {
   const password = `${'x'.repeat(1200)}mock-registry-token-value`
   const url = `https://x-access-token:${password}@github.com/owner/repo.git/`
   const midpoint = Math.floor(url.length / 2)
@@ -52,6 +52,34 @@ test('redacts a URL credential longer than 1024 characters', async () => {
   expect(chunks.join('')).toBe(
     'https://x-access-token:[REDACTED]@github.com/owner/repo.git/'
   )
+})
+
+test('redacts a token longer than the trailing run cap split across chunks', async () => {
+  const token = `ghp_${'A'.repeat(5000)}`
+  const midpoint = Math.floor(token.length / 2)
+  const source = createChunkedSource([
+    token.slice(0, midpoint),
+    token.slice(midpoint),
+  ])
+  const stream = redactStream(source, {})
+  const chunks: string[] = []
+  stream.on('data', (chunk: string) => chunks.push(chunk))
+
+  await finished(stream)
+
+  expect(chunks.join('')).toBe('[REDACTED]')
+})
+
+test('redacts a token longer than the trailing run cap within one chunk', async () => {
+  const token = `ghp_${'A'.repeat(5000)}`
+  const source = createChunkedSource([token])
+  const stream = redactStream(source, {})
+  const chunks: string[] = []
+  stream.on('data', (chunk: string) => chunks.push(chunk))
+
+  await finished(stream)
+
+  expect(chunks.join('')).toBe('[REDACTED]')
 })
 
 test('redacts output piped into a sink', async () => {
