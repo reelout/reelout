@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.2](https://github.com/reelout/reelout/compare/%40reelout%2Fgitlab%400.9.1...%40reelout%2Fgitlab%400.9.2) (2026-11-30)
+
+### Bug Fixes
+
+- harden credential verification, trusted publishing, and dry-run semantics across npm, Yarn, and Cargo ([#38](https://github.com/reelout/reelout/issues/38)) ([290dbcf](https://github.com/reelout/reelout/commit/290dbcf41ea2f6f87cf4b53b251b64652fa21349)), references [#37](https://github.com/reelout/reelout/issues/37)
+
 ## [0.9.1](https://github.com/reelout/reelout/compare/%40reelout%2Fgitlab%400.9.0...%40reelout%2Fgitlab%400.9.1) (2026-11-29)
 
 ### Bug Fixes
