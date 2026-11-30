@@ -34,9 +34,8 @@ export interface ExecCommandOptions {
 /**
  * Execute a system command with arguments as a child process.
  *
- * Spawns the target process, collects output streams, and intercepts
- * mutating `git` operations in test mode to inject deterministic commit
- * timestamps.
+ * Spawns the target process, collects output streams, and intercepts mutating
+ * `git` operations in test mode to inject deterministic commit timestamps.
  *
  * Credential values are redacted at this single egress wherever command
  * output can surface: the resolved standard output, the quoted command
@@ -97,6 +96,8 @@ export function execCommand(
   })
 
   const promise = new Promise<string>((resolve, reject) => {
+    const stdoutChunks: string[] = []
+    const stderrChunks: string[] = []
     let settled = false
 
     function safeResolve(value: string) {
@@ -134,10 +135,8 @@ export function execCommand(
       /* istanbul ignore next */
       if (settled) return
 
-      const stdoutText = stdoutChunks.join('')
-
       if (code === 0) {
-        return safeResolve(stdoutText)
+        return safeResolve(stdoutChunks.join(''))
       }
 
       const quotedCommand = quoteCommandForMessage(
@@ -152,7 +151,8 @@ export function execCommand(
             ? `signal ${signal}`
             : 'unknown status'
 
-      const errorDiagnostics = stderrChunks.join('').trim() || stdoutText.trim()
+      const errorDiagnostics =
+        stderrChunks.join('').trim() || stdoutChunks.join('').trim()
 
       const errorMessage = [
         `Command ${quotedCommand} failed (${exitStatus})`,
@@ -178,8 +178,6 @@ export function execCommand(
 
     const stdout = redactStream(child.stdout, env)
     const stderr = redactStream(child.stderr, env)
-    const stdoutChunks: string[] = []
-    const stderrChunks: string[] = []
 
     if (options.stdout) {
       options.stdout.on('error', onError)
