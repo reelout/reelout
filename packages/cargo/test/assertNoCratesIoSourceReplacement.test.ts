@@ -50,7 +50,7 @@ test('rejects a replaced crates.io source', async () => {
     const file = path.join(home, '.cargo', 'config.toml')
 
     await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
-      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}".`
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}", so remove the replacement entry, then retry the release.`
     )
   })
 })

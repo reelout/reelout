@@ -94,21 +94,18 @@ test('reads the legacy extension-less credentials file', async () => {
   })
 })
 
-test('prefers the legacy credentials file over credentials.toml', async () => {
+test('ignores a credential provider in credentials.toml when the extension-less credentials file exists', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
-    await writeCargoFile(
-      home,
-      'credentials',
-      '[registry]\ncredential-provider = "cargo:wincred"'
-    )
+    await writeCargoFile(home, 'credentials', 'token = "my-token"')
+
     await writeCredentials(
       home,
       '[registry]\ncredential-provider = "cargo:macos-keychain"'
     )
 
-    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
   })
 })
 

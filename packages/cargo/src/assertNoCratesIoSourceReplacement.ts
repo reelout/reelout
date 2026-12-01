@@ -65,7 +65,7 @@ export async function assertNoCratesIoSourceReplacement(
 
   if (replacement) {
     throw new Error(
-      `The crates.io registry is replaced by the [source.crates-io] ${replacement.key} entry of "${replacement.file}".`
+      `The crates.io registry is replaced by the [source.crates-io] ${replacement.key} entry of "${replacement.file}", so remove the replacement entry, then retry the release.`
     )
   }
 }
