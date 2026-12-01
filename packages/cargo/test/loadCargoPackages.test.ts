@@ -3,10 +3,11 @@
 
 import type { Package } from '@reelout/core'
 import { loadCargoPackages } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { createMockLogger, logger } from '../../../test/mock/context'
 
 async function writeManifest(
@@ -461,6 +462,31 @@ test('logs a failed member crate build at warn level', async () => {
 
     expect(logger).toHaveBeenCalledTimes(1)
     expect(logger).toHaveBeenCalledWith(
+      expect.stringContaining('Package could not be loaded:')
+    )
+  })
+})
+
+test('logs a failed root crate build at debug level', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const debugLogger = vi.fn()
+
+    await writeManifest(cwd, [
+      '[package]',
+      'name = "root-crate"',
+      'version = "not-semver"',
+    ])
+
+    const results = await loadCargoPackages(cwd, {
+      logger: createConsola({
+        mockFn: (type) => (type === 'debug' ? debugLogger : () => {}),
+      }),
+    })
+
+    expect(results).toHaveLength(1)
+    expect(results[0]?.status).toBe('rejected')
+    expect(debugLogger).toHaveBeenCalledTimes(1)
+    expect(debugLogger).toHaveBeenCalledWith(
       expect.stringContaining('Package could not be loaded:')
     )
   })
