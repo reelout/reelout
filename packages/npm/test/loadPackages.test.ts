@@ -132,7 +132,7 @@ test('returns root package followed by workspace packages sorted by directory', 
   `)
 })
 
-test('skips invalid workspace packages', async () => {
+test('rejects invalid root and workspace packages', async () => {
   workspace.entry = '.'
   workspace.members = ['packages/*']
 

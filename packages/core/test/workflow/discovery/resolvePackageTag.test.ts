@@ -46,7 +46,7 @@ test('prefers explicit tag over generated', async () => {
   })
 })
 
-test('returns null when package name or version is missing', async () => {
+test('resolves the version tag for a nameless entry package', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await initializeGitRepository(cwd)
 
