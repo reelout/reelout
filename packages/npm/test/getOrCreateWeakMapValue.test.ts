@@ -17,7 +17,7 @@ test('returns the value an existing key holds without invoking the factory', () 
   expect(factory).not.toHaveBeenCalled()
 })
 
-test('creates and stores the value a missing key has none for', () => {
+test('creates and stores a value when the key has none', () => {
   const map = new WeakMap<object, string>()
   const key: object = {}
 
