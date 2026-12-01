@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.16.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.15.0...%40reelout%2Fcore%400.16.0) (2026-12-01)
+
+### ⚠ BREAKING CHANGES
+
+- Package.name narrows from `string | undefined` to `string`. Third-party plugins must provide real names for every non-entry package and treat the entry's empty name as the anonymous package.
+
+### Features
+
+- validate package names during discovery ([#42](https://github.com/reelout/reelout/issues/42)) ([2a31df1](https://github.com/reelout/reelout/commit/2a31df145e6e9da01f5c7222f8c3449fea677ed3))
+
 ## [0.15.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.14.2...%40reelout%2Fcore%400.15.0) (2026-11-30)
 
 ### Features

@@ -1,6 +1,6 @@
 {
   "name": "@reelout/context",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Creates the release execution context from Git state, resolved configuration, and runtime options.",
   "keywords": [
     "release",
