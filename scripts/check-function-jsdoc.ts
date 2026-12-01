@@ -122,7 +122,7 @@ function findDocViolations(
 
       if (isExported) {
         const funcName = name ?? 'default'
-        const parentPos = node.parent ? node.parent.pos : 0
+        const parentPos = node.parent.pos
         const key = `${parentPos}:${funcName}`
         const group = functionGroups.get(key)
         const candidateNodes = [node]
@@ -156,7 +156,7 @@ function findDocViolations(
         const isExported = statementExported || namedExportedNames.has(varName)
 
         if (isExported) {
-          const parentPos = node.parent ? node.parent.pos : 0
+          const parentPos = node.parent.pos
           const key = `${parentPos}:${varName}`
           const group = functionGroups.get(key)
           const candidateNodes = [node, decl, init]
@@ -176,7 +176,7 @@ function findDocViolations(
       const expr = node.expression
 
       if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-        const parentPos = node.parent ? node.parent.pos : 0
+        const parentPos = node.parent.pos
         const key = `${parentPos}:default`
         const group = functionGroups.get(key)
         const candidateNodes = [node, expr]

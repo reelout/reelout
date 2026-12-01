@@ -11,8 +11,9 @@
  * @returns True when the error represents a 404 response
  */
 export function isNotFoundError(err: unknown): boolean {
-  const status = (err as { cause?: { response?: { status?: number } } })?.cause
-    ?.response?.status
+  const status = (
+    err as { cause?: { response?: { status?: number } } } | null | undefined
+  )?.cause?.response?.status
 
   return status === 404
 }

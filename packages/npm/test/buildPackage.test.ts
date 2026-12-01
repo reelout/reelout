@@ -61,12 +61,47 @@ test('returns package metadata when package.json contains valid version', async 
       "entry": true,
       "files": "**/*",
       "location": ".",
-      "name": undefined,
+      "name": "",
       "private": undefined,
       "root": true,
       "version": "1.0.0",
     }
   `)
+})
+
+test('throws Error when a non-entry package is missing a name', async () => {
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/packages/foo/package.json': JSON.stringify({ version: '1.0.0' }),
+  })
+
+  await expect(
+    buildPackage({
+      rootDir: '/repo',
+      packageDir: 'packages/foo',
+      workspace,
+      packageManager: 'npm',
+    })
+  ).rejects.toThrow('Package in "packages/foo" is missing a name.')
+})
+
+test('throws Error when a non-entry package has an empty name', async () => {
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/packages/foo/package.json': JSON.stringify({
+      name: '',
+      version: '1.0.0',
+    }),
+  })
+
+  await expect(
+    buildPackage({
+      rootDir: '/repo',
+      packageDir: 'packages/foo',
+      workspace,
+      packageManager: 'npm',
+    })
+  ).rejects.toThrow('Package in "packages/foo" is missing a name.')
 })
 
 test('combines and sorts package dependencies when manifest includes dependency fields', async () => {
@@ -116,7 +151,10 @@ test('marks package as entry when package directory matches workspace entry', as
     .mockReturnValue(['packages/*'])
 
   vol.fromJSON({
-    '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/package.json': JSON.stringify({
+      name: 'root-pkg',
+      version: '1.0.0',
+    }),
     '/repo/packages/foo/package.json': JSON.stringify({ version: '1.0.0' }),
   })
 
@@ -137,7 +175,7 @@ test('marks package as entry when package directory matches workspace entry', as
       "entry": false,
       "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,packages/*/**/*}",
       "location": ".",
-      "name": undefined,
+      "name": "root-pkg",
       "private": undefined,
       "root": true,
       "version": "1.0.0",
@@ -157,7 +195,7 @@ test('marks package as entry when package directory matches workspace entry', as
       "entry": true,
       "files": "packages/foo/**/*",
       "location": "packages/foo",
-      "name": undefined,
+      "name": "",
       "private": undefined,
       "root": false,
       "version": "1.0.0",
@@ -172,7 +210,10 @@ test('computes file exclusion patterns when package is at workspace entry', asyn
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
-    '/repo/packages/foo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/packages/foo/package.json': JSON.stringify({
+      name: 'foo',
+      version: '1.0.0',
+    }),
   })
 
   const cwd = '/repo'
@@ -192,7 +233,7 @@ test('computes file exclusion patterns when package is at workspace entry', asyn
       "entry": true,
       "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,packages/*/**/*}",
       "location": ".",
-      "name": undefined,
+      "name": "",
       "private": undefined,
       "root": true,
       "version": "1.0.0",
@@ -212,7 +253,7 @@ test('computes file exclusion patterns when package is at workspace entry', asyn
       "entry": false,
       "files": "packages/foo/**/*",
       "location": "packages/foo",
-      "name": undefined,
+      "name": "foo",
       "private": undefined,
       "root": false,
       "version": "1.0.0",
@@ -225,7 +266,10 @@ test('includes the workspace manifest in member file patterns for pnpm', async (
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
-    '/repo/packages/foo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/packages/foo/package.json': JSON.stringify({
+      name: 'foo',
+      version: '1.0.0',
+    }),
   })
 
   expect(
@@ -241,7 +285,7 @@ test('includes the workspace manifest in member file patterns for pnpm', async (
       "entry": true,
       "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,packages/*/**/*}",
       "location": ".",
-      "name": undefined,
+      "name": "",
       "private": undefined,
       "root": true,
       "version": "1.0.0",
@@ -264,7 +308,7 @@ test('includes the workspace manifest in member file patterns for pnpm', async (
         "pnpm-workspace.yaml",
       ],
       "location": "packages/foo",
-      "name": undefined,
+      "name": "foo",
       "private": undefined,
       "root": false,
       "version": "1.0.0",
@@ -277,7 +321,10 @@ test('keeps member file patterns unchanged for non-pnpm package managers', async
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
-    '/repo/packages/foo/package.json': JSON.stringify({ version: '1.0.0' }),
+    '/repo/packages/foo/package.json': JSON.stringify({
+      name: 'foo',
+      version: '1.0.0',
+    }),
   })
 
   expect(
@@ -293,7 +340,7 @@ test('keeps member file patterns unchanged for non-pnpm package managers', async
       "entry": false,
       "files": "packages/foo/**/*",
       "location": "packages/foo",
-      "name": undefined,
+      "name": "foo",
       "private": undefined,
       "root": false,
       "version": "1.0.0",

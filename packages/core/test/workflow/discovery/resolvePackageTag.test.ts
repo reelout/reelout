@@ -55,7 +55,7 @@ test('returns null when package name or version is missing', async () => {
     const pkgDir3 = path.join(cwd, 'packages/pkg3')
 
     await writePackageJson(cwd, { name: undefined, version: '1.0.0' })
-    await writePackageJson(pkgDir1, { name: undefined, version: '1.0.0' })
+    await writePackageJson(pkgDir1, { name: '', version: '1.0.0' })
     await writePackageJson(pkgDir2, { name: 'pkg2', version: '1.0.0' })
     await writePackageJson(pkgDir3, { name: 'pkg3', version: undefined })
 
@@ -72,12 +72,18 @@ test('returns null when package name or version is missing', async () => {
       workspace,
       packageManager: 'npm',
     })
-    const pkg1 = await buildPackage({
-      rootDir: cwd,
-      packageDir: 'packages/pkg1',
-      workspace,
-      packageManager: 'npm',
-    })
+
+    await expect(
+      buildPackage({
+        rootDir: cwd,
+        packageDir: 'packages/pkg1',
+        workspace,
+        packageManager: 'npm',
+      })
+    ).rejects.toMatchInlineSnapshot(
+      '[Error: Package in "packages/pkg1" is missing a name.]'
+    )
+
     const pkg2 = await buildPackage({
       rootDir: cwd,
       packageDir: 'packages/pkg2',
@@ -99,7 +105,6 @@ test('returns null when package name or version is missing', async () => {
     expect(
       await Promise.all([
         resolvePackageTag(cwd, pkg0),
-        resolvePackageTag(cwd, pkg1),
         resolvePackageTag(cwd, pkg2),
       ])
     ).toMatchInlineSnapshot(`
@@ -108,7 +113,6 @@ test('returns null when package name or version is missing', async () => {
           "message": undefined,
           "name": "v1.0.0",
         },
-        null,
         {
           "message": "pkg2 v1",
           "name": "pkg2@1.0.0",

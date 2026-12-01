@@ -95,7 +95,7 @@ test('propagates patch release to dependents', async () => {
 test('propagates patch releases even with missing package names', async () => {
   const plans = [
     {
-      package: { name: undefined, dependencies: ['a', 'c'] },
+      package: { name: '', dependencies: ['a', 'c'] },
       history: [],
       release: null,
     },
@@ -137,7 +137,7 @@ test('propagates patch releases even with missing package names', async () => {
         "history": [
           "c1",
         ],
-        "name": undefined,
+        "name": "",
         "type": "patch",
       },
       {

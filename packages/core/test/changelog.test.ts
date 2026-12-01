@@ -69,7 +69,7 @@ test('resolves missing package tags for workspace packages during discovery stag
     await writePackageJson(cwd, { name: undefined, version: '0.0.0' })
     await writePackageJson(pkgDirA, { name: 'pkgA', version: '0.0.0' })
     await writePackageJson(pkgDirB, { name: undefined, version: '0.0.0' })
-    await writePackageJson(pkgDirC, { name: undefined, version: '0.0.0' })
+    await writePackageJson(pkgDirC, { name: '', version: '0.0.0' })
     await writeChangelog(cwd, '0.0.0')
     await writeChangelog(pkgDirA, '0.0.0')
     await writeChangelog(pkgDirB, '0.0.0')
@@ -96,30 +96,55 @@ test('resolves missing package tags for workspace packages during discovery stag
       workspace,
       packageManager: 'npm',
     })
+
     const pkgA = await buildPackage({
       rootDir: context.cwd,
       packageDir: 'pkgA',
       workspace,
       packageManager: 'npm',
     })
-    const pkgB = await buildPackage({
-      rootDir: context.cwd,
-      packageDir: 'pkgB',
-      workspace,
-      packageManager: 'npm',
-    })
-    const pkgC = await buildPackage({
-      rootDir: context.cwd,
-      packageDir: 'pkgC',
-      workspace,
-      packageManager: 'npm',
-    })
+
+    await expect(
+      buildPackage({
+        rootDir: context.cwd,
+        packageDir: 'pkgB',
+        workspace,
+        packageManager: 'npm',
+      })
+    ).rejects.toMatchInlineSnapshot(
+      '[Error: Package in "pkgB" is missing a name.]'
+    )
+
+    await expect(
+      buildPackage({
+        rootDir: context.cwd,
+        packageDir: 'pkgC',
+        workspace,
+        packageManager: 'npm',
+      })
+    ).rejects.toMatchInlineSnapshot(
+      '[Error: Package in "pkgC" is missing a name.]'
+    )
 
     context.packages = [
       rootPkg,
       pkgA,
-      { ...pkgB, tag: undefined },
-      { ...pkgC, tag: { name: 'pkgC@0.0.0' } },
+      {
+        ...pkgA,
+        name: '',
+        version: '0.0.0',
+        location: 'pkgB',
+        files: 'pkgB/**/*',
+        tag: undefined,
+      },
+      {
+        ...pkgA,
+        name: '',
+        version: '0.0.0',
+        location: 'pkgC',
+        files: 'pkgC/**/*',
+        tag: { name: 'pkgC@0.0.0' },
+      },
     ] as Package[]
 
     await executeReleaseWorkflow(context, [plugin()])
@@ -131,7 +156,7 @@ test('resolves missing package tags for workspace packages during discovery stag
           "entry": true,
           "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,*/**/*}",
           "location": ".",
-          "name": undefined,
+          "name": "",
           "private": undefined,
           "root": true,
           "tag": {
@@ -159,7 +184,7 @@ test('resolves missing package tags for workspace packages during discovery stag
           "entry": false,
           "files": "pkgB/**/*",
           "location": "pkgB",
-          "name": undefined,
+          "name": "",
           "private": undefined,
           "root": false,
           "tag": null,
@@ -170,7 +195,7 @@ test('resolves missing package tags for workspace packages during discovery stag
           "entry": false,
           "files": "pkgC/**/*",
           "location": "pkgC",
-          "name": undefined,
+          "name": "",
           "private": undefined,
           "root": false,
           "tag": {

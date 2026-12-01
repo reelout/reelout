@@ -9,7 +9,7 @@ import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
 
 interface CreatePlanOptions {
-  name: string | undefined
+  name: string
   location: string
   releaseVersion: string | null
 }
@@ -171,6 +171,44 @@ test('rejects inheriting crates planned at different versions', async () => {
     )
 
     expect(await readManifest(cwd)).toContain('version = "1.2.2"')
+  })
+})
+
+test('names an anonymous crate by its location in the version conflict error', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await writeManifest(cwd, [
+      '[workspace]',
+      'members = ["crates/a", "crates/b"]',
+      '',
+      '[workspace.package]',
+      'version = "1.2.2"',
+    ])
+    await writeManifest(path.join(cwd, 'crates/a'), [
+      '[package]',
+      'name = "a"',
+      'version.workspace = true',
+    ])
+    await writeManifest(path.join(cwd, 'crates/b'), [
+      '[package]',
+      'version.workspace = true',
+    ])
+
+    await expect(
+      bumpCargoManifests(cwd, [
+        createPlan({
+          name: 'a',
+          location: 'crates/a',
+          releaseVersion: '1.2.3',
+        }),
+        createPlan({
+          name: '',
+          location: 'crates/b',
+          releaseVersion: '1.3.0',
+        }),
+      ])
+    ).rejects.toThrow(
+      'Crates "a" and "crates/b" inherit the workspace version but were planned at different versions ("1.2.3" and "1.3.0").'
+    )
   })
 })
 
@@ -603,7 +641,7 @@ test('bumps the workspace version shared with a nameless crate', async () => {
           releaseVersion: '0.3.0',
         }),
         createPlan({
-          name: undefined,
+          name: '',
           location: 'crates/child',
           releaseVersion: '0.3.0',
         }),

@@ -94,7 +94,6 @@ function findSelfImportViolations(
   function visitNode(node: ts.Node) {
     if (
       ts.isImportDeclaration(node) &&
-      node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
       checkModuleSpecifier(

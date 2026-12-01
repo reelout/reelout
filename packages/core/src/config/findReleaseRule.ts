@@ -19,6 +19,8 @@ export function findReleaseRule(
 ): ResolvedReleaseRule | undefined {
   return rules.find((rule) => {
     return (
+      // The type comparison is tautological while `GitRefType` only has
+      // `branch`; it future-proofs matching once more ref types exist.
       (rule.type == null || rule.type === ref.type) &&
       isMatch(ref.name, rule.pattern)
     )

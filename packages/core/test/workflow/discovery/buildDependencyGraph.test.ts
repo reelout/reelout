@@ -10,7 +10,7 @@ test('maps packages to their dependents', () => {
     {
       package: {
         location: '.',
-        name: undefined,
+        name: '',
         dependencies: Object.keys({ b: '*' }),
       },
     },

@@ -43,7 +43,7 @@ const createPackageManager = (
 })
 
 interface PlanOptions {
-  name?: string | undefined
+  name: string
   version?: string | undefined
   isPrivate?: boolean | undefined
   provider?: string | undefined
@@ -51,7 +51,7 @@ interface PlanOptions {
   location?: string | undefined
 }
 
-const createPlan = (options: PlanOptions = {}): ReleasePlan =>
+const createPlan = (options: PlanOptions): ReleasePlan =>
   ({
     package: {
       provider: options.provider ?? PLUGIN_NAME,
@@ -1445,7 +1445,7 @@ test('skips private, unnamed, unversioned, and foreign-provider plans', async ()
 
     const plans = [
       createPlan({ name: 'private', isPrivate: true }),
-      createPlan(),
+      createPlan({ name: '' }),
       createPlan({ name: 'unversioned', hasRelease: false }),
       createPlan({ name: 'foreign', provider: '@reelout/cargo' }),
       complete,

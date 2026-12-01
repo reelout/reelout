@@ -21,12 +21,12 @@ interface CommandStreams {
 }
 
 interface CreatePlanOptions {
-  name?: string | undefined
+  name: string
   private?: boolean | undefined
   releaseVersion?: string | null | undefined
 }
 
-function createPlan(options: CreatePlanOptions = {}): ReleasePlan {
+function createPlan(options: CreatePlanOptions): ReleasePlan {
   return {
     package: {
       provider: '@reelout/cargo',
@@ -58,9 +58,9 @@ test('skips private crates', async () => {
   expect(execCommand).not.toHaveBeenCalled()
 })
 
-test('skips unnamed crates', async () => {
+test('skips crates with an empty name', async () => {
   await expect(
-    publishCrate(context, createPlan({ name: undefined }), {})
+    publishCrate(context, createPlan({ name: '' }), {})
   ).resolves.toBeUndefined()
 
   expect(execCommand).not.toHaveBeenCalled()

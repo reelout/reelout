@@ -18,12 +18,15 @@ export interface BuildPackageOptions {
  * Build metadata for a package within a workspace.
  *
  * Reads the package manifest and computes canonical fields used by the release
- * process, including normalized paths and file patterns.
+ * process, including normalized paths and file patterns. A package without a
+ * name is loaded as the anonymous package named `""` when it is the workspace
+ * entry, so unnamed entries can still release under the `v{version}` tag.
  *
  * @param options Package build inputs including directories, workspace
  * metadata, and package manager
  * @returns Package metadata object
- * @throws If the package version is not a valid semantic version
+ * @throws If the package version is not a valid semantic version, or a
+ * non-entry package is missing a name
  */
 export async function buildPackage(
   options: BuildPackageOptions
@@ -48,8 +51,14 @@ export async function buildPackage(
     )
   }
 
+  const name = typeof manifest.name === 'string' ? manifest.name : ''
+
+  if (!name && !entry) {
+    throw new Error(`Package in "${packageDir}" is missing a name.`)
+  }
+
   return {
-    name: manifest.name,
+    name,
     version,
     private: manifest.private,
     root,

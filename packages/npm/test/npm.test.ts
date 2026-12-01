@@ -99,8 +99,10 @@ vi.mock(import('@reelout/npm/loadPackages'), async (importActual) => ({
 
 vi.mock(import('@reelout/npm/prepareAuth'), async (importActual) => ({
   ...(await importActual()),
-  prepareAuth: async (...args) =>
-    (await prepareAuth(...args)) ?? (await importActual()).prepareAuth(...args),
+  prepareAuth: async (...args) => {
+    await prepareAuth(...args)
+    return (await importActual()).prepareAuth(...args)
+  },
 }))
 
 vi.mock(import('@reelout/npm/publishPackage'), () => ({
@@ -133,7 +135,7 @@ const provideAmbientAuth = () =>
 const NPMJS = 'https://registry.npmjs.org/'
 
 interface CreateReleasePlanOptions {
-  name?: string | undefined
+  name: string
   location: string
   releaseVersion?: string | null | undefined
   private?: boolean | undefined
@@ -368,7 +370,8 @@ test('resolves workspace members when defined in package.json or pnpm-workspace.
 
   await executeReleaseWorkflow(context, plugins)
 
-  expect(vi.mocked(loadPackages).mock.calls).toMatchInlineSnapshot(`
+  expect(vi.mocked(loadPackages).mock.calls.map((call) => call.slice(0, 2)))
+    .toMatchInlineSnapshot(`
     [
       [
         "/repo",
@@ -388,7 +391,8 @@ test('resolves workspace members when defined in package.json or pnpm-workspace.
 
   await executeReleaseWorkflow(context, plugins)
 
-  expect(vi.mocked(loadPackages).mock.calls).toMatchInlineSnapshot(`
+  expect(vi.mocked(loadPackages).mock.calls.map((call) => call.slice(0, 2)))
+    .toMatchInlineSnapshot(`
     [
       [
         "/repo",
@@ -410,7 +414,8 @@ test('resolves workspace members when defined in package.json or pnpm-workspace.
 
   await executeReleaseWorkflow(context, plugins)
 
-  expect(vi.mocked(loadPackages).mock.calls).toMatchInlineSnapshot(`
+  expect(vi.mocked(loadPackages).mock.calls.map((call) => call.slice(0, 2)))
+    .toMatchInlineSnapshot(`
     [
       [
         "/repo",
@@ -493,7 +498,8 @@ test('preserves configured workspace members when workspace options are explicit
 
   await executeReleaseWorkflow(context, [plugin({ workspace })])
 
-  expect(vi.mocked(loadPackages).mock.calls).toMatchInlineSnapshot(`
+  expect(vi.mocked(loadPackages).mock.calls.map((call) => call.slice(0, 2)))
+    .toMatchInlineSnapshot(`
     [
       [
         "/repo",
@@ -541,6 +547,7 @@ test('discovers valid packages and logs warnings when encountering invalid manif
   context.packages = [
     {
       provider: undefined,
+      name: '',
       entry: false,
       location: 'docs',
       dependencies: [] as string[],
@@ -582,7 +589,7 @@ test('discovers valid packages and logs warnings when encountering invalid manif
         "entry": true,
         "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,packages/*/**/*}",
         "location": ".",
-        "name": undefined,
+        "name": "",
         "private": undefined,
         "provider": "@reelout/npm",
         "root": true,
@@ -592,6 +599,7 @@ test('discovers valid packages and logs warnings when encountering invalid manif
         "dependencies": [],
         "entry": false,
         "location": "docs",
+        "name": "",
         "provider": undefined,
       },
     ]
@@ -1747,7 +1755,7 @@ test('verifies NPM_TOKEN with a whoami pre-flight before publishing', async () =
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: '' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -1781,7 +1789,7 @@ test('verifies ambient registry credentials with a whoami pre-flight before publ
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: '' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -2706,7 +2714,7 @@ test('does not probe private, unnamed, unversioned, or foreign-provider plans', 
       releaseVersion: '1.2.3',
       private: true,
     }),
-    createReleasePlan({ location: 'b', releaseVersion: '2.0.0' }),
+    createReleasePlan({ name: '', location: 'b', releaseVersion: '2.0.0' }),
     createReleasePlan({ name: 'c', location: 'c', releaseVersion: null }),
     createReleasePlan({
       name: 'd',
@@ -2724,7 +2732,7 @@ test('does not probe private, unnamed, unversioned, or foreign-provider plans', 
     publishPackage.mock.calls.map(
       (call) => (call[1] as ReleasePlan).package.name
     )
-  ).toEqual(['a', undefined, 'c'])
+  ).toEqual(['a', '', 'c'])
 })
 
 test('probes with pnpm view and syncs the dist-tag when the workspace uses pnpm', async () => {

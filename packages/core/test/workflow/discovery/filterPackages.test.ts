@@ -65,15 +65,15 @@ test('keeps every package except the negated ones when all patterns are negated'
   ])
 })
 
-test('falls back to an empty string for unnamed packages that only globstar matches', () => {
+test('keeps anonymous packages only for globstar patterns', () => {
   const packages = [
     getPackage({ name: 'pkg-a', location: 'a' }),
-    getPackage({ name: undefined, location: 'b' }),
+    getPackage({ name: '', location: 'b' }),
   ]
 
   expect(getPackageNames(filterPackages(packages, ['*']))).toEqual(['pkg-a'])
   expect(getPackageNames(filterPackages(packages, ['**']))).toEqual([
     'pkg-a',
-    undefined,
+    '',
   ])
 })

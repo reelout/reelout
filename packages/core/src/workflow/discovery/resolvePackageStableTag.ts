@@ -44,7 +44,9 @@ export async function resolvePackageStableTag(
     changelogContent = await readFile(changelogFilePath, 'utf-8')
   } catch (error: unknown) {
     /* istanbul ignore else */
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+    if (
+      (error as NodeJS.ErrnoException | null | undefined)?.code === 'ENOENT'
+    ) {
       return null
     }
 
@@ -76,7 +78,7 @@ export async function resolvePackageStableTag(
 
       if (!(await verifyPackageTag(cwd, pkg, tagName, options))) {
         throw new Error(
-          `Git tag "${tagName}" is not associated with package "${pkg.name ?? ''}" in directory "${pkg.location}".`
+          `Git tag "${tagName}" is not associated with package "${pkg.name}" in directory "${pkg.location}".`
         )
       }
 

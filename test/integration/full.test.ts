@@ -138,9 +138,6 @@ test('runs workflow with an empty package.json', async () => {
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
-            "[33mPackage could not be loaded: Package version "undefined" in "." is not a valid semantic version.[39m",
-          ],
-          [
             "Status: [32mSUCCESS[39m",
           ],
           [
@@ -309,6 +306,9 @@ test('releases workspace packages', async () => {
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -318,7 +318,7 @@ test('releases workspace packages', async () => {
             "Status: [32mSUCCESS[39m",
           ],
           [
-            "Release complete: [1m[32m3 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m3 released[39m[22m [90m(3)[39m
 
         [42m 0.0.1 ← 0.0.0 [49m[90m patch [39m
 
@@ -422,6 +422,9 @@ test('prints a dry-run report for workspace releases', async () => {
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -431,7 +434,7 @@ test('prints a dry-run report for workspace releases', async () => {
             "Status: [32mSUCCESS[39m [33m(dry run)[39m",
           ],
           [
-            "Release complete: [1m[32m3 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m3 released[39m[22m [90m(3)[39m
 
         [42m 0.1.0 ← 0.0.0 [49m[90m minor [39m
 

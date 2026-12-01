@@ -116,7 +116,7 @@ test('returns null when tag cannot be generated for package', async () => {
 
     await writePackageJson(pkgDir1, { name: 'pkg1', version: '1.0.0' })
     await writeChangelog(pkgDir1, '1.0.0')
-    await writePackageJson(pkgDir2, { name: undefined, version: '1.0.0' })
+    await writePackageJson(pkgDir2, { name: '', version: '1.0.0' })
     await writeChangelog(pkgDir2, '1.0.0')
     await execGit(cwd, ['add', '.'])
     await execGit(cwd, [
@@ -133,15 +133,19 @@ test('returns null when tag cannot be generated for package', async () => {
       workspace,
       packageManager: 'npm',
     })
-    const pkg2 = await buildPackage({
-      rootDir: cwd,
-      packageDir: 'packages/pkg2',
-      workspace,
-      packageManager: 'npm',
-    })
+    await expect(
+      buildPackage({
+        rootDir: cwd,
+        packageDir: 'packages/pkg2',
+        workspace,
+        packageManager: 'npm',
+      })
+    ).rejects.toMatchInlineSnapshot(
+      '[Error: Package in "packages/pkg2" is missing a name.]'
+    )
 
     expect(await discoverPackageTag(cwd, pkg1)).toEqual({ name: 'pkg1@1.0.0' })
-    expect(await discoverPackageTag(cwd, pkg2)).toBe(null)
+    expect(await discoverPackageTag(cwd, { ...pkg1, name: '' })).toBe(null)
   })
 })
 

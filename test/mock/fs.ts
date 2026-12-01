@@ -14,6 +14,8 @@ vi.mock('node:fs', async (importActual) => {
 })
 
 vi.mock('node:fs/promises', async (importActual) => {
+  // Unionfs builds can lack `rm` at runtime even though its type always
+  // declares it, so keep the polyfill guarded.
   ufs.promises.rm ||= async function rm(path, options = {}) {
     try {
       await ufs.promises.unlink(path)

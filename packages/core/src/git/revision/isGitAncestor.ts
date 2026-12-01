@@ -24,7 +24,7 @@ export function isGitAncestor(
   return execGit(cwd, ['merge-base', '--is-ancestor', ancestor, descendant])
     .then(() => true)
     .catch((err) => {
-      if ((err as { code?: number })?.code === 1) {
+      if ((err as { code?: number } | null | undefined)?.code === 1) {
         return false
       }
 

@@ -23,5 +23,5 @@ export function filterPackages(
     return [...packages]
   }
 
-  return packages.filter((pkg) => isMatch(pkg.name ?? '', patterns))
+  return packages.filter((pkg) => isMatch(pkg.name, patterns))
 }

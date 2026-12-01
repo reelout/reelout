@@ -85,7 +85,7 @@ test('configures git user identity and creates release commit', async () => {
 
       context.plans = [
         {
-          package: { entry: true, location: '.', name: undefined },
+          package: { entry: true, location: '.', name: '' },
           history: [] as GitCommit[],
           release: { version: '1.0.0', tag: { name: 'v1.0.0' } },
         },
@@ -269,7 +269,7 @@ test('creates local git tags and pushes them to remote repository', async () => 
 
       context.plans = [
         {
-          package: { entry: true, location: '.', name: undefined },
+          package: { entry: true, location: '.', name: '' },
           history: [] as GitCommit[],
           release: null,
         },
@@ -316,7 +316,7 @@ test('removes local tags when pushing to remote repository fails', async () => {
 
       context.plans = [
         {
-          package: { entry: true, location: '.', name: undefined },
+          package: { entry: true, location: '.', name: '' },
           history: [] as GitCommit[],
           release: null,
         },

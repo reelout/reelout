@@ -123,7 +123,7 @@ export async function bumpCargoManifests(
       if (edit.replaced) {
         manifest.text = edit.text
       } else {
-        const planName = plan.package.name ?? plan.package.location
+        const planName = plan.package.name || plan.package.location
 
         if (
           sharedVersionPlan !== undefined &&

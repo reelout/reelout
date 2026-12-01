@@ -195,9 +195,16 @@ export interface Workspace {
   members: readonly string[] | null
 }
 
+/**
+ * A package discovered by a provider.
+ *
+ * The name is required; the workspace entry may be anonymous and carry
+ * an empty name, releasing under the plain `v{version}` tag instead of
+ * a package tag.
+ */
 export interface Package {
   provider?: string | undefined
-  name: string | undefined
+  name: string
   version: string
   private?: boolean | undefined
   root: boolean
@@ -255,7 +262,7 @@ export interface ReleaseReport {
   outcome: ReleaseOutcome | null
   packages: {
     location: string
-    name: string | undefined
+    name: string
     version: string
   }[]
   plans: {
@@ -263,7 +270,7 @@ export interface ReleaseReport {
       provider: string | undefined
       entry: boolean
       location: string
-      name: string | undefined
+      name: string
       version: string
       private: boolean
     }

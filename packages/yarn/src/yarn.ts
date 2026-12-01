@@ -3,7 +3,6 @@
 
 import {
   filterPackages,
-  formatError,
   normalizeWorkspace,
   sortPackages,
   type Package,
@@ -164,18 +163,14 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
       workspace.members ??= await resolveWorkspaceMembers(context.cwd)
 
-      for (const result of await loadPackages(context.cwd, workspace)) {
+      for (const result of await loadPackages(context.cwd, workspace, {
+        logger: context.logger,
+      })) {
         if (result.status === 'fulfilled') {
           packages.push({
             ...result.value,
             provider: PLUGIN_NAME,
           })
-        } else {
-          context.logger.warn(
-            colors.yellow(
-              `Package could not be loaded: ${formatError(result.reason)}`
-            )
-          )
         }
       }
 
