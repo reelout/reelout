@@ -45,14 +45,17 @@ export function isCredentialsRejected(error: unknown): boolean {
 }
 
 /**
- * Determine whether a `whoami` error reports that the registry rejected
- * the configured credentials.
+ * Determine whether an error reports that the registry rejected the
+ * configured credentials of an authenticated request.
  *
- * Matches every shared rejection phrase and the plain `403` statuses only
- * a `whoami` can safely treat as a credential rejection, so registry
- * metadata lookups keep classifying those statuses as inconclusive.
+ * Matches every shared rejection phrase and the plain `403` and
+ * expired-credential phrases that only an authenticated request — a
+ * `whoami`, or a metadata request or version probe of a registry whose
+ * credentials the release validated — can safely treat as a credential
+ * rejection, because an unvalidated request must keep classifying a
+ * bare `403` as inconclusive.
  *
- * @param error The error from a failed `whoami` command
+ * @param error The error from a failed registry command
  * @returns True when the error reports rejected credentials
  */
 export function isWhoamiRejected(error: unknown): boolean {

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
+/**
+ * Match the 401 and 403 error shapes a `cargo publish` reports when
+ * the registry refuses its credentials.
+ */
 const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
   /\(status 40[13]\b/i,
   /failed to get a 200 OK response, got 40[13]\b/i,

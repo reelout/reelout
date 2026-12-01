@@ -327,11 +327,10 @@ export function usesYarnOidcTrustedPublishing(
  * tokens — 4.11.0, or 4.15.0 on CircleCI, whose OIDC publish support
  * Yarn added later — or cannot be resolved at all, and undefined when
  * the tokens are absent, an unsupported CI platform issued them, or the
- * Yarn release meets the
- * gate, leaving the caller free to apply its normal no-credentials
- * handling. The diagnosis mirrors `assertOidcCapablePackageManager` so the
- * real blocker — the Yarn version — is reported instead of a missing
- * `NPM_TOKEN`.
+ * Yarn release meets the gate, leaving the caller free to apply its
+ * normal no-credentials handling. The diagnosis mirrors
+ * `assertOidcCapablePackageManager` so the real blocker — the Yarn
+ * version — is reported instead of a missing `NPM_TOKEN`.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect
