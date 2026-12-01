@@ -633,7 +633,7 @@ test('rejects staged publishing when yarn classic is active', async () => {
 test('publishes package successfully using yarn version 2 or higher with npm workspace options', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
   getPackageManagerVersion.mockResolvedValue(2)
-  getPackageManagerFullVersion.mockResolvedValue('4.5.0')
+  getPackageManagerFullVersion.mockResolvedValue('4.16.0')
 
   await publishPackage(context, plan)
   await publishPackage(context, plan, { dryRun: true })
@@ -777,10 +777,10 @@ test('rejects a staged Yarn Berry publish when yarn predates staged publishing s
 
   resolvePackageManager.mockResolvedValue('yarn')
   getPackageManagerVersion.mockResolvedValue(2)
-  getPackageManagerFullVersion.mockResolvedValue('4.4.2')
+  getPackageManagerFullVersion.mockResolvedValue('4.15.0')
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
-    'Staged publishing requires yarn >= 4.5.0, but "4.4.2" was found. Upgrade yarn to 4.5.0 or newer, or disable staged publishing, then retry the release.'
+    'Staged publishing requires yarn >= 4.16.0, but "4.15.0" was found. Upgrade yarn to 4.16.0 or newer, or disable staged publishing, then retry the release.'
   )
 
   expect(execCommand).not.toHaveBeenCalled()
@@ -930,7 +930,7 @@ test('keeps the --no-git-checks flag for pnpm 10.19.0 and newer', async () => {
 test('keeps the --no-git-checks flag when the pnpm version cannot be resolved', async () => {
   const context = createMockContext()
 
-  context.env = { NPM_TOKEN: 'mock-npm-token' }
+  context.env = {}
 
   resolvePackageManager.mockResolvedValue('pnpm')
   getPackageManagerFullVersion.mockResolvedValue(undefined)

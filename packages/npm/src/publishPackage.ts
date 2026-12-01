@@ -9,12 +9,12 @@ import {
   isQuietEnvironment,
 } from '@reelout/core'
 import { colors } from 'consola/utils'
-import path from 'node:path'
 import semver from 'semver'
 import {
   inspectPackageManager,
   type PackageManagerInfo,
 } from './inspectPackageManager'
+import { packageDirectory } from './packageDirectory'
 import { prepareAuth } from './prepareAuth'
 import { resolveActiveCliVersion } from './resolveActiveCliVersion'
 import type { PackageManager } from './resolvePackageManager'
@@ -64,11 +64,26 @@ function warnYarnClassicUnsupported(
 
 /**
  * Minimum package manager CLI versions that support staged publishing.
+ *
+ * The Yarn minimum follows the staged `yarn npm publish --staged` fixes
+ * released in 4.16.0: https://github.com/yarnpkg/berry/pull/7147
+ * implements `yarn npm stage`, and
+ * https://github.com/yarnpkg/berry/pull/7164 enables staged publishing.
+ *
+ * The pnpm minimum follows `pnpm stage publish`: pnpm 11.3.0 added the
+ * `pnpm stage` command family with its `publish` subcommand
+ * (https://github.com/pnpm/pnpm/releases/tag/v11.3.0).
+ *
+ * The npm minimum follows `npm stage publish`: the `npm stage` command
+ * family that https://github.com/npm/cli/pull/9201 implemented was
+ * released with npm 12.0.0, and 12.1.0 adds the staged-publishing
+ * refinements of https://github.com/npm/cli/pull/9898 and
+ * https://github.com/npm/cli/pull/9948.
  */
 const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
   npm: '12.1.0',
   pnpm: '11.3.0',
-  yarn: '4.5.0',
+  yarn: '4.16.0',
 }
 
 /**
@@ -81,6 +96,10 @@ const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
  * instead, which those releases ingest without forwarding. This
  * release and newer receive the flag: this release filters it before
  * delegating, and pnpm 11 and newer consume it natively.
+ *
+ * The boundary is verified against the published bundles: pnpm 10.19.0
+ * added the `removePnpmSpecificOptions` helper that strips the flag
+ * from the delegated publish arguments, a helper pnpm 10.18.0 lacks.
  */
 const PNPM_GIT_CHECKS_DELEGATE_FILTER_VERSION = '10.19.0'
 
@@ -236,7 +255,7 @@ export async function publishPackage(
 
   try {
     await execCommand(packageManager.name, commandArgs, {
-      cwd: path.resolve(context.cwd, plan.package.location),
+      cwd: packageDirectory(context, plan.package),
       env: pnpmLegacyGitChecks
         ? { ...context.env, ...env, npm_config_git_checks: 'false' }
         : { ...context.env, ...env },

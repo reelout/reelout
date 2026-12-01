@@ -8,7 +8,7 @@ import {
   hasConfiguredAuth,
   type PackageManagerInfo,
 } from '@reelout/npm'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
@@ -119,6 +119,25 @@ test('returns true when local .npmrc defines an authentication token for the reg
     await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
 
     expect(await hasAuth(context, pkg1, {})).toBe(true)
+  })
+})
+
+test('resolves npm credentials from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const memberDir = path.join(cwd, 'packages', 'a')
+
+    await mkdir(memberDir, { recursive: true })
+
+    await writeFile(
+      path.join(memberDir, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=member-token'
+    )
+
+    expect(
+      await hasAuth(context, { location: 'packages/a' } as Package, {})
+    ).toBe(true)
   })
 })
 
@@ -355,6 +374,25 @@ test('returns true when Yarn Berry configuration provides a registry-specific au
     )
 
     expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
+  })
+})
+
+test('resolves Yarn Berry credentials from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const memberDir = path.join(cwd, 'packages', 'a')
+
+    await mkdir(memberDir, { recursive: true })
+
+    await writeFile(
+      path.join(memberDir, '.yarnrc.yml'),
+      stringify({ npmAuthToken: 'mock-npm-token' })
+    )
+
+    expect(
+      await hasAuth(context, { location: 'packages/a' } as Package, yarn2)
+    ).toBe(true)
   })
 })
 
@@ -618,7 +656,7 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Git
       GITHUB_ACTIONS: 'true',
     }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       true
     )
   })
@@ -637,7 +675,7 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing agains
 
     await writeFile(yarnrc, stringify({ npmRegistryServer: NPMJS }))
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       true
     )
   })
@@ -652,7 +690,7 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Git
       GITLAB_CI: 'true',
     }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       true
     )
   })
@@ -667,7 +705,7 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Cir
       CIRCLECI: 'true',
     }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.4.2' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.15.0' })).toBe(
       true
     )
   })
@@ -682,7 +720,7 @@ test('returns false when Yarn Berry predates the CircleCI OIDC gate', async () =
       CIRCLECI: 'true',
     }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       false
     )
   })
@@ -693,7 +731,7 @@ test('returns false when Yarn Berry OIDC tokens lack a supported CI platform', a
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       false
     )
   })
@@ -704,7 +742,7 @@ test('returns false when the generic CI flag is missing', async () => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       false
     )
   })
@@ -751,7 +789,7 @@ test('returns false when Yarn Berry OIDC tokens target a custom publish registry
 
     await writeFile(yarnrc, stringify({ npmRegistryServer: GITHUB }))
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.3.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
       false
     )
   })
@@ -827,28 +865,28 @@ const oidcEnv = {
 test('diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
   expect(
     describeYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
-  ).toBe('Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.')
+  ).toBe('Trusted publishing requires yarn >= 4.11.0, but "4.2.2" was found.')
 })
 
 test('diagnoses a Yarn Berry release whose version cannot be resolved', () => {
   expect(describeYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
-    'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
+    'Trusted publishing requires yarn >= 4.11.0, but "an unknown version" was found.'
   )
 })
 
 test('passes a Yarn Berry release that meets the OIDC version gate', () => {
   expect(
-    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.3.0' }, oidcEnv)
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.11.0' }, oidcEnv)
   ).toBeUndefined()
 })
 
 test('diagnoses a Yarn Berry release that predates the CircleCI OIDC gate', () => {
   expect(
     describeYarnOidcVersionBlocker(
-      { ...yarn2, version: '4.4.1' },
+      { ...yarn2, version: '4.14.0' },
       { ...oidcEnv, GITHUB_ACTIONS: undefined, CIRCLECI: 'true' }
     )
-  ).toBe('Trusted publishing requires yarn >= 4.4.2, but "4.4.1" was found.')
+  ).toBe('Trusted publishing requires yarn >= 4.15.0, but "4.14.0" was found.')
 })
 
 test('ignores Yarn Classic and token-less environments', () => {

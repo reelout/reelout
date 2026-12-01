@@ -6,11 +6,12 @@ import '../../../test/mock/env'
 import Config from '@npmcli/config'
 import type { Package } from '@reelout/core'
 import {
+  getTokenInjectionFailure,
   isCredentialFallback,
   markCredentialFallbacks,
   prepareAuth,
 } from '@reelout/npm'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -94,6 +95,8 @@ test('returns npm and pnpm configuration environment variables when package mana
     context.cwd = cwd
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
 
     await using env = await prepareAuth(context, pkg1, { isPnpm: true })
 
@@ -189,7 +192,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
     getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
     )
   })
 })
@@ -205,7 +208,7 @@ test('rejects when the active pnpm release is the first dead zone release', asyn
     getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
     )
   })
 })
@@ -221,7 +224,7 @@ test('rejects when the active pnpm release is a dead zone prerelease', async () 
     getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN could not be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
     )
   })
 })
@@ -237,7 +240,23 @@ test('rejects when the active pnpm release predates the dead zone end as a prere
     getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN could not be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
+    )
+  })
+})
+
+test('rejects when the pnpm version cannot be resolved', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected: the pnpm version could not be resolved.'
     )
   })
 })
@@ -342,6 +361,184 @@ test('warns about an unmatched publish registry only once per registry', async (
           )
       )
     ).toHaveLength(1)
+  })
+})
+
+test('records why the unmatched publish registry skipped the YARN_NPM_AUTH_TOKEN injection', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      getTokenInjectionFailure(context, 'https://npm.pkg.github.com/')
+    ).toBe(
+      `NPM_TOKEN could not be injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.`
+    )
+  })
+})
+
+test('skips YARN_NPM_AUTH_TOKEN injection when the matching npmRegistries entry carries no credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        'npmRegistries:',
+        '  https://registry.yarnpkg.com/:',
+        '    npmAlwaysAuth: false',
+        '',
+      ].join('\n')
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN was not injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      getTokenInjectionFailure(context, 'https://registry.yarnpkg.com/')
+    ).toBe(
+      `NPM_TOKEN could not be injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+    )
+  })
+})
+
+test('reads the Yarn configuration from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const memberDir = path.join(cwd, 'packages', 'a')
+
+    await mkdir(memberDir, { recursive: true })
+
+    await writeFile(
+      path.join(memberDir, '.yarnrc.yml'),
+      [
+        'npmRegistries:',
+        '  https://registry.yarnpkg.com/:',
+        '    npmAlwaysAuth: false',
+        '',
+      ].join('\n')
+    )
+
+    const pkg = { location: 'packages/a' } as Package
+
+    expect(
+      await prepareAuth(context, pkg, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      getTokenInjectionFailure(context, 'https://registry.yarnpkg.com/')
+    ).toBe(
+      `NPM_TOKEN could not be injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+    )
+  })
+})
+
+test('warns about a shadowing npmRegistries entry only once per registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        'npmRegistries:',
+        '  https://registry.yarnpkg.com/:',
+        '    npmAlwaysAuth: false',
+        '',
+      ].join('\n')
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN was not injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('returns undefined when the matching npmRegistries entry carries its own credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        'npmRegistries:',
+        '  https://registry.yarnpkg.com/:',
+        '    npmAuthToken: mock-configured-token',
+        '',
+      ].join('\n')
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnBerry: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' && message.includes('NPM_TOKEN was not')
+      )
+    ).toHaveLength(0)
+
+    expect(
+      getTokenInjectionFailure(context, 'https://registry.yarnpkg.com/')
+    ).toBeUndefined()
   })
 })
 

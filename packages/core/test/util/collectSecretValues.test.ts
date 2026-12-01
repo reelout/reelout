@@ -18,3 +18,17 @@ test('collects redactable secret environment values longest first', () => {
     'mock-registry-token-value',
   ])
 })
+
+test('collects npm and yarn registry token environment values', () => {
+  const values = collectSecretValues({
+    NPM_ID_TOKEN: 'mock-identity-token-value',
+    NPM_AUTH_TOKEN: 'mock-auth-token-value',
+    YARN_NPM_AUTH_TOKEN: 'mock-yarn-auth-token-value',
+  })
+
+  expect(values).toEqual([
+    'mock-yarn-auth-token-value',
+    'mock-identity-token-value',
+    'mock-auth-token-value',
+  ])
+})

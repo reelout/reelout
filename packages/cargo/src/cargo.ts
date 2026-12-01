@@ -12,10 +12,13 @@ import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { assertCratesIoDefaultRegistry } from './assertCratesIoDefaultRegistry'
 import { assertExistingCrates } from './assertExistingCrates'
+import { assertNoCratesIoSourceReplacement } from './assertNoCratesIoSourceReplacement'
 import { bumpCargoManifests } from './bumpCargoManifests'
+import { hasCargoCredentialProvider } from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
 import { hasCargoManifest } from './hasCargoManifest'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
+import { isCredentialRejection } from './isCredentialRejection'
 import { isPublishOverRejection } from './isPublishOverRejection'
 import { loadCargoPackages } from './loadCargoPackages'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
@@ -35,14 +38,15 @@ import {
 } from './verifyTrustedPublishing'
 
 /**
- * Remedy for a missing crates.io registry token, shared by the
+ * Remedy for missing crates.io registry credentials, shared by the
  * strict-mode failure and the non-strict skip warning.
  *
- * The `~/.cargo` paths honor `CARGO_HOME`, mirroring the cargo home
- * the token lookup resolves.
+ * Recommends the current credential configuration — cargo no longer
+ * wants the registry token in a plain configuration file — and the
+ * credential providers cargo can authenticate with on its own.
  */
 const CARGO_TOKEN_REMEDY =
-  "Set the CARGO_REGISTRY_TOKEN environment variable, or store the token in ~/.cargo/credentials, ~/.cargo/credentials.toml, or the [registry] table of a cargo configuration file, such as ~/.cargo/config.toml or the project's .cargo/config.toml (the ~/.cargo paths honor CARGO_HOME)."
+  "Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of the credentials or a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER environment variable — so cargo authenticates itself."
 
 /**
  * Configuration options for the Cargo release plugin.
@@ -70,11 +74,12 @@ export interface PluginOptions {
  * - `configure`: Resolves and attaches Git repository metadata from the
  *   root Cargo manifest, checks the `cargo` command, failing in strict
  *   mode or skipping the publish phase when credentials or the command
- *   are missing. Falls back to OIDC trusted publishing when no registry
- *   token exists but a pre-issued `CARGO_ID_TOKEN` or
- *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, is
- *   configured. Repositories without a root `Cargo.toml` leave the
- *   plugin inactive.
+ *   are missing. A resolved registry token wins; without one, a detected
+ *   cargo credential provider lets cargo authenticate itself with no
+ *   token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
+ *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
+ *   to OIDC trusted publishing. Repositories without a root `Cargo.toml`
+ *   leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
@@ -87,18 +92,24 @@ export interface PluginOptions {
  *   publishes the remaining crates with `cargo publish`, where the
  *   registry validates the credentials and recovers when an identical
  *   version was published concurrently. Fails fast when cargo's default
- *   registry is not crates.io. For trusted-publishing releases, first
- *   asserts that every planned crate already exists —
- *   trusted-publishing tokens cannot create new crates — then exchanges
- *   the OIDC identity token for a short-lived crates.io publish token,
- *   re-exchanging a fresh token whenever the current one ages out, and
- *   injects it into `cargo publish`, skipping the registry checks
- *   because trusted-publishing tokens carry no user. Dry runs perform
- *   the same probe and token exchange — warning when the exchange
- *   consumed a single-use pre-issued identity token — but discard the
- *   exchanged token, so nothing is uploaded.
- *   Skips entirely when configure-stage verification found no registry
- *   authentication.
+ *   registry is not crates.io or the crates.io source is replaced.
+ *   Credential-provider releases publish through cargo's own
+ *   authentication, with no token injected. For trusted-publishing
+ *   releases, once a probe leaves a crate to publish, first asserts
+ *   that every planned crate already exists — trusted-publishing
+ *   tokens cannot create new crates — then exchanges the OIDC identity
+ *   token for a short-lived crates.io publish token, re-exchanging a
+ *   fresh token whenever the current one ages out and retrying the
+ *   crate once, with a renewed token, when the registry refuses the
+ *   token mid-publish, and injects it into `cargo publish`, skipping
+ *   the registry checks because trusted-publishing tokens carry no
+ *   user; releases whose probes skip every crate never exchange a
+ *   token. Dry runs perform the same probe and token exchange — the
+ *   exchange runs even when every probe skips, verifying trusted
+ *   publishing end to end — warning when the exchange consumed a
+ *   single-use pre-issued identity token, but discarding the exchanged
+ *   token, so nothing is uploaded. Skips entirely when
+ *   configure-stage verification found no registry authentication.
  *
  * @param options Configuration options for Cargo workspace discovery and
  * publishing behavior.
@@ -109,6 +120,8 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
   let publishSkipped = false
 
   let registryToken: string | undefined
+
+  let selfAuthenticate = false
 
   let active = false
 
@@ -135,11 +148,15 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       const token = await resolveCargoToken(context)
 
-      const trustedPublishing = !token && hasTrustedPublishingAuth(context.env)
-
       if (token) {
         registryToken = token
-      } else if (!trustedPublishing) {
+      } else if (await hasCargoCredentialProvider(context)) {
+        selfAuthenticate = true
+
+        context.logger.info(
+          'Cargo will authenticate with its configured credential provider: no registry token is injected.'
+        )
+      } else if (!hasTrustedPublishingAuth(context.env)) {
         if (context.strict) {
           throw new Error(
             `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
@@ -253,9 +270,28 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         await assertCratesIoDefaultRegistry(context)
 
+        await assertNoCratesIoSourceReplacement(context)
+
         if (registryToken) {
           await verifyPublishAccess(context, publishable, index)
-        } else {
+        }
+
+        for (const plan of publishable) {
+          await probeCrateReleasePlan(context, plan, index, skipped)
+        }
+
+        const pending = publishable.filter((plan) => !skipped.has(plan))
+
+        // Exchange the trusted-publishing token only once a probe left a
+        // crate to publish: crates.io accepts each OIDC identity token
+        // once, so probes that skip every crate must not burn one. Dry
+        // runs keep the exchange — verifying trusted publishing end to
+        // end is their purpose.
+        if (
+          !registryToken &&
+          !selfAuthenticate &&
+          (pending.length > 0 || context.dryRun)
+        ) {
           await assertExistingCrates(publishable, index)
 
           session = createTrustedPublishingSession(context)
@@ -270,10 +306,6 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
             )
           }
         }
-
-        for (const plan of publishable) {
-          await probeCrateReleasePlan(context, plan, index, skipped)
-        }
       }
 
       for (const plan of context.plans) {
@@ -281,28 +313,58 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           continue
         }
 
-        try {
-          if (session && !context.dryRun && isCompleteReleasePlan(plan)) {
-            publishToken = await session.token()
-          }
+        // A trusted-publishing token can expire mid-release. Retry a
+        // credential rejection once — renewing the token first — before
+        // giving up; a second rejection fails the release.
+        let retriedCredentials = false
 
-          await publishCrate(context, plan, {
-            dryRun: context.dryRun,
-            allowDirty: options.allowDirty,
-            noVerify: options.noVerify,
-            registryToken: context.dryRun ? undefined : publishToken,
-          })
-        } catch (error) {
-          if (!isCompleteReleasePlan(plan) || !isPublishOverRejection(error)) {
+        for (;;) {
+          try {
+            if (session && !context.dryRun && isCompleteReleasePlan(plan)) {
+              publishToken = await session.token()
+            }
+
+            await publishCrate(context, plan, {
+              dryRun: context.dryRun,
+              allowDirty: options.allowDirty,
+              noVerify: options.noVerify,
+              registryToken: context.dryRun ? undefined : publishToken,
+            })
+
+            break
+          } catch (error) {
+            if (isCompleteReleasePlan(plan) && isPublishOverRejection(error)) {
+              await recoverFromCratePublishOverRejection(
+                context,
+                plan,
+                index,
+                error
+              )
+
+              break
+            }
+
+            if (
+              !retriedCredentials &&
+              !context.dryRun &&
+              session !== undefined &&
+              isCredentialRejection(error)
+            ) {
+              retriedCredentials = true
+
+              context.logger.warn(
+                colors.yellow(
+                  `The registry rejected the trusted-publishing token while publishing "${plan.package.name}": exchanging a fresh token and retrying the publish.`
+                )
+              )
+
+              publishToken = await session.renew()
+
+              continue
+            }
+
             throw error
           }
-
-          await recoverFromCratePublishOverRejection(
-            context,
-            plan,
-            index,
-            error
-          )
         }
       }
 

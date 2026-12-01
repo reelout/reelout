@@ -755,3 +755,108 @@ test('renews the publish token at the 25-minute boundary', async () => {
     now.mockRestore()
   }
 })
+
+test('renews the publish token on demand', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange(200, { token: 'mock-renewed-token' })
+
+  await expect(session.renew()).resolves.toBe('mock-renewed-token')
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+
+  await expect(session.token()).resolves.toBe('mock-renewed-token')
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+  ])
+})
+
+test('shares one in-flight forced renewal across concurrent renew calls', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange(200, { token: 'mock-renewed-token' })
+
+  await expect(
+    Promise.all([session.renew(), session.renew(), session.renew()])
+  ).resolves.toEqual([
+    'mock-renewed-token',
+    'mock-renewed-token',
+    'mock-renewed-token',
+  ])
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+test('fails the forced renewal without the GitHub Actions token pair', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  const error: unknown = await session.renew().catch((err) => err)
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: The trusted-publishing publish token has expired and the pre-issued identity token cannot be exchanged again, because crates.io accepts each identity token only once. Restart the release with a fresh identity token, or publish with CARGO_REGISTRY_TOKEN.]`
+  )
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+test('fails the forced renewal when the exchange is rejected', async () => {
+  context.env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+  }
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange()
+
+  const session = createTrustedPublishingSession(context)
+
+  await expect(session.token()).resolves.toBe('mock-publish-token')
+
+  mockIdentityToken('mock-id-token')
+
+  mockExchange(404, {
+    errors: [{ detail: 'crate is not configured for trusted publishing' }],
+  })
+
+  const error: unknown = await session.renew().catch((err) => err)
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
+  )
+})

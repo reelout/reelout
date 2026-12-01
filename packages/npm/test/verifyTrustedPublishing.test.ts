@@ -477,6 +477,28 @@ test('falls back to the GitHub Actions identity token when NPM_ID_TOKEN contains
   })
 })
 
+test('fails the release when the identity token request address is not HTTPS', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'http://github-actions-token/',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    await expect(
+      verifyTrustedPublishing(
+        context,
+        [createPlan({ name: 'a' })],
+        createPackageManager('npm')
+      )
+    ).rejects.toThrow(
+      'The "ACTIONS_ID_TOKEN_REQUEST_URL" address must use HTTPS: the request token would otherwise be sent unencrypted.'
+    )
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 test('fails the release when the identity token request fails', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -781,7 +803,7 @@ test('verifies trusted publishing for Yarn Berry releases with an identity token
     const verified = await verifyTrustedPublishing(
       context,
       [createPlan({ name: 'a' })],
-      { ...createPackageManager('yarn', true), version: '4.3.0' }
+      { ...createPackageManager('yarn', true), version: '4.11.0' }
     )
 
     expect(verified.size).toBe(1)
@@ -830,7 +852,7 @@ test('fails the release when Yarn Berry cannot mint an identity token on GitHub 
     await expect(
       verifyTrustedPublishing(context, [createPlan({ name: 'a' })], {
         ...createPackageManager('yarn', true),
-        version: '4.3.0',
+        version: '4.11.0',
       })
     ).rejects.toThrow('OIDC identity token is not available.')
   })
@@ -850,7 +872,7 @@ test('verifies trusted publishing for Yarn Berry releases on CircleCI', async ()
     const verified = await verifyTrustedPublishing(
       context,
       [createPlan({ name: 'a' })],
-      { ...createPackageManager('yarn', true), version: '4.4.2' }
+      { ...createPackageManager('yarn', true), version: '4.15.0' }
     )
 
     expect(verified.size).toBe(1)
@@ -869,7 +891,7 @@ test('skips trusted publishing for Yarn Berry releases that predate the CircleCI
     const verified = await verifyTrustedPublishing(
       context,
       [createPlan({ name: 'a' })],
-      { ...createPackageManager('yarn', true), version: '4.3.0' }
+      { ...createPackageManager('yarn', true), version: '4.11.0' }
     )
 
     expect(verified.size).toBe(0)
@@ -883,7 +905,7 @@ test('skips trusted publishing for Yarn Berry releases without a supported CI pl
   const verified = await verifyTrustedPublishing(
     context,
     [createPlan({ name: 'a' })],
-    { ...createPackageManager('yarn', true), version: '4.3.0' }
+    { ...createPackageManager('yarn', true), version: '4.11.0' }
   )
 
   expect(verified.size).toBe(0)
@@ -897,7 +919,7 @@ test('skips trusted publishing when the generic CI flag is missing', async () =>
   const verified = await verifyTrustedPublishing(
     context,
     [createPlan({ name: 'a' })],
-    { ...createPackageManager('yarn', true), version: '4.3.0' }
+    { ...createPackageManager('yarn', true), version: '4.11.0' }
   )
 
   expect(verified.size).toBe(0)
@@ -958,7 +980,7 @@ test('skips Yarn Berry plans that publish with configured registry credentials',
     const verified = await verifyTrustedPublishing(
       context,
       [createPlan({ name: 'a' })],
-      { ...createPackageManager('yarn', true), version: '4.3.0' }
+      { ...createPackageManager('yarn', true), version: '4.11.0' }
     )
 
     expect(verified.size).toBe(0)
@@ -1090,7 +1112,7 @@ test('fails the release when the Yarn Berry exchange is rejected despite NPM_TOK
     await expect(
       verifyTrustedPublishing(context, [createPlan({ name: 'a' })], {
         ...createPackageManager('yarn', true),
-        version: '4.3.0',
+        version: '4.11.0',
       })
     ).rejects.toThrow(
       'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured).'
@@ -1144,7 +1166,7 @@ test('asserts the package manager can publish with OIDC trusted publishing', asy
 
   await assertOidcCapablePackageManager(context, {
     ...createPackageManager('yarn', true),
-    version: '4.3.0',
+    version: '4.11.0',
   })
 
   expect(logger.mock.calls).toEqual([])
@@ -1173,7 +1195,7 @@ test('rejects the assertion when the Yarn Berry release predates OIDC support', 
       version: '4.2.0',
     })
   ).rejects.toThrow(
-    'Trusted publishing requires yarn >= 4.3.0, but "4.2.0" was found.'
+    'Trusted publishing requires yarn >= 4.11.0, but "4.2.0" was found.'
   )
 })
 

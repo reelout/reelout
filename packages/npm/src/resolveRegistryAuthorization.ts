@@ -12,19 +12,23 @@ import {
   getRegistryCredentialAliases,
   normalizeRegistry,
 } from './normalizeRegistry'
+import { packageDirectory } from './packageDirectory'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 
 /**
  * Resolve the `Authorization` header value for a registry request.
  *
- * Derives the registry from the request URL and, when provided, the
- * publish registry, and looks up ambient credentials for both with the
- * active package manager's configuration — the publish registry's
- * credentials first, because the publish flow derives its
- * configuration keys from it, then the request URL's own registry.
- * Falls back to an `NPM_TOKEN` bearer token when no ambient
- * credentials exist and the request is served by the publish
- * registry's origin, so the token is never sent to an unrelated host.
+ * Derives the registry candidates from the request URL and, when
+ * provided, the publish registry, and looks up ambient credentials for
+ * each with the active package manager's configuration — the publish
+ * registry first, because the publish flow derives its configuration
+ * keys from it, then the request URL's path-scoped registry prefixes,
+ * most specific first, down to its origin, because path-scoped
+ * credentials such as a GitLab project's npm endpoint are keyed by the
+ * full URL, not just its origin. Falls back to an `NPM_TOKEN` bearer
+ * token when no ambient credentials exist and the request is served by
+ * the publish registry's origin, so the token is never sent to an
+ * unrelated host.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -40,8 +44,6 @@ export async function resolveRegistryAuthorization(
   requestUrl: string,
   publishRegistry: string | undefined
 ): Promise<string | undefined> {
-  const registry = registryFromRequestUrl(requestUrl)
-
   const normalizedPublishRegistry = normalizeRegistry(publishRegistry)
 
   const registries: string[] = []
@@ -50,18 +52,18 @@ export async function resolveRegistryAuthorization(
     registries.push(normalizedPublishRegistry)
   }
 
-  if (registry !== undefined && registry !== normalizedPublishRegistry) {
-    registries.push(registry)
+  for (const registry of registriesFromRequestUrl(requestUrl)) {
+    if (!registries.includes(registry)) {
+      registries.push(registry)
+    }
   }
 
-  for (const candidate of registries) {
-    const authorization = packageManager.isYarnBerry
-      ? await resolveYarnRegistryAuthorization(context, pkg, candidate)
-      : await resolveNpmRegistryAuthorization(context, candidate)
+  const authorization = packageManager.isYarnBerry
+    ? await resolveYarnRegistryAuthorization(context, pkg, registries)
+    : await resolveNpmRegistryAuthorization(context, pkg, registries)
 
-    if (authorization) {
-      return authorization
-    }
+  if (authorization) {
+    return authorization
   }
 
   const token = context.env.NPM_TOKEN?.trim()
@@ -95,43 +97,83 @@ function registryOriginsMatch(registry: string, requestUrl: string): boolean {
 }
 
 /**
- * Derive the registry URL that serves a request.
+ * Derive the registry URLs that could serve a request.
+ *
+ * Lists the request URL's path-scoped registry prefixes as '/'-terminated
+ * directory URLs, most specific first, ending with the request's origin,
+ * because path-scoped credentials — such as a GitLab project's npm
+ * endpoint — are keyed by the full URL and matched exactly by both the
+ * npm and the Yarn configuration lookups. The most specific prefix is
+ * the full request path, so a request whose URL is itself a registry
+ * URL finds its own credentials.
  *
  * @param requestUrl Absolute URL of the registry request
- * @returns The registry URL, or undefined when the request URL is invalid
+ * @returns The registry URL candidates, most specific first, or an
+ * empty array when the request URL is invalid
  */
-function registryFromRequestUrl(requestUrl: string): string | undefined {
+function registriesFromRequestUrl(requestUrl: string): string[] {
+  let url: URL
+
   try {
-    return normalizeRegistry(new URL(requestUrl).origin)
+    url = new URL(requestUrl)
   } catch {
-    return undefined
+    return []
   }
+
+  const segments = url.pathname.split('/').filter((segment) => segment !== '')
+
+  const registries: string[] = []
+
+  for (let index = segments.length; index > 0; index -= 1) {
+    url.pathname = `/${segments.slice(0, index).join('/')}/`
+
+    const registry = normalizeRegistry(url.href)
+
+    if (registry !== undefined) {
+      registries.push(registry)
+    }
+  }
+
+  url.pathname = '/'
+
+  const origin = normalizeRegistry(url.href)
+
+  if (origin !== undefined) {
+    registries.push(origin)
+  }
+
+  return registries
 }
 
 /**
- * Resolve ambient Yarn Berry registry credentials for a registry.
+ * Resolve ambient Yarn Berry registry credentials for a registry
+ * request.
  *
- * Checks the package scope's settings, the registry's `npmRegistries`
- * entry, and the top-level configuration, which applies to any registry
- * without a registry-specific entry of its own, mirroring how Yarn
- * itself resolves `npmAuthToken` and `npmAuthIdent` values. Registries
- * sharing credentials with this one, such as the public npm registry's
- * alias host, are checked alongside it.
+ * Checks the package scope's settings first, then each candidate
+ * registry's `npmRegistries` entry, and finally the top-level
+ * configuration, which applies to any registry without a
+ * registry-specific entry of its own, mirroring how Yarn itself
+ * resolves `npmAuthToken` and `npmAuthIdent` values. Registries
+ * sharing credentials with a candidate, such as the public npm
+ * registry's alias host, are checked alongside it. The Yarn
+ * configuration is read from the package directory, so workspace
+ * members resolve their own registry settings while inheriting the
+ * workspace's configuration through Yarn's ancestor resolution.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
- * @param registry Registry URL the request is served from
+ * @param registries Registry URL candidates, most specific first
  * @returns The authorization header value, or undefined without credentials
  */
 async function resolveYarnRegistryAuthorization(
   context: ReleaseContext,
-  pkg: Pick<Package, 'name'>,
-  registry: string
+  pkg: Pick<Package, 'location' | 'name'>,
+  registries: string[]
 ): Promise<string | undefined> {
   let configuration
 
   try {
-    configuration = await loadYarnConfig(context.cwd)
+    configuration = await loadYarnConfig(packageDirectory(context, pkg))
   } catch (error) {
     context.logger.debug(
       `Yarn configuration could not be loaded for the registry request: ${formatError(error)}`
@@ -153,29 +195,39 @@ async function resolveYarnRegistryAuthorization(
     return scopeAuthorization
   }
 
-  const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
-    registry,
-    { configuration }
-  )
+  let hasRegistryEntry = false
 
-  for (const candidate of getRegistryCredentialAliases(registry)) {
-    const candidateConfiguration = npmConfigUtils.getRegistryConfiguration(
-      candidate,
+  for (const registry of registries) {
+    const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
+      registry,
       { configuration }
     )
 
-    const candidateAuthorization = authorizationFromYarnConfig(
-      candidateConfiguration
-    )
+    if (registryConfiguration !== null) {
+      hasRegistryEntry = true
+    }
 
-    if (candidateAuthorization) {
-      return candidateAuthorization
+    for (const candidate of getRegistryCredentialAliases(registry)) {
+      const candidateConfiguration =
+        candidate === registry
+          ? registryConfiguration
+          : npmConfigUtils.getRegistryConfiguration(candidate, {
+              configuration,
+            })
+
+      const candidateAuthorization = authorizationFromYarnConfig(
+        candidateConfiguration
+      )
+
+      if (candidateAuthorization) {
+        return candidateAuthorization
+      }
     }
   }
 
   // Mirror Yarn's getAuthConfiguration: only registries without their
   // own npmRegistries entry fall back to the top-level credentials.
-  if (registryConfiguration === null) {
+  if (!hasRegistryEntry) {
     return authorizationFromYarnConfig(configuration)
   }
 
@@ -183,25 +235,33 @@ async function resolveYarnRegistryAuthorization(
 }
 
 /**
- * Resolve ambient npm registry credentials for a registry.
+ * Resolve ambient npm registry credentials for a registry request.
  *
- * Reads the effective `.npmrc` configuration and extracts the registry's
- * bearer token or legacy basic-auth credentials. Registries sharing
- * credentials with this one, such as the public npm registry's alias
- * host, are checked alongside it.
+ * Reads the effective `.npmrc` configuration and extracts each
+ * candidate registry's bearer token or legacy basic-auth credentials.
+ * Registries sharing credentials with a candidate, such as the public
+ * npm registry's alias host, are checked alongside it. The npm
+ * configuration is read from the package directory, so workspace
+ * members resolve their own `.npmrc` credentials while inheriting the
+ * workspace's configuration through the npm configuration's ancestor
+ * resolution.
  *
  * @param context Release context containing environment and working directory
- * @param registry Registry URL the request is served from
+ * @param pkg Target package metadata object
+ * @param registries Registry URL candidates, most specific first
  * @returns The authorization header value, or undefined without credentials
  */
 async function resolveNpmRegistryAuthorization(
   context: ReleaseContext,
-  registry: string
+  pkg: Pick<Package, 'location' | 'name'>,
+  registries: string[]
 ): Promise<string | undefined> {
   let config
 
   try {
-    config = await loadConfig(context.cwd, { env: context.env })
+    config = await loadConfig(packageDirectory(context, pkg), {
+      env: context.env,
+    })
   } catch (error) {
     context.logger.debug(
       `npm configuration could not be loaded for the registry request: ${formatError(error)}`
@@ -210,15 +270,17 @@ async function resolveNpmRegistryAuthorization(
     return undefined
   }
 
-  for (const candidate of getRegistryCredentialAliases(registry)) {
-    const credentials = config.getCredentialsByURI(candidate)
+  for (const registry of registries) {
+    for (const candidate of getRegistryCredentialAliases(registry)) {
+      const credentials = config.getCredentialsByURI(candidate)
 
-    if (credentials.token) {
-      return `Bearer ${credentials.token}`
-    }
+      if (credentials.token) {
+        return `Bearer ${credentials.token}`
+      }
 
-    if (credentials.auth) {
-      return `Basic ${credentials.auth}`
+      if (credentials.auth) {
+        return `Basic ${credentials.auth}`
+      }
     }
   }
 

@@ -2,9 +2,11 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
+import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import { colors } from 'consola/utils'
 import semver from 'semver'
 import { getAuthTokenKey } from './getAuthTokenKey'
+import { getOrCreateWeakMapValue } from './getOrCreateWeakMapValue'
 import { hasAuth, hasConfiguredAuth } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadYarnConfig } from './loadYarnConfig'
@@ -12,6 +14,7 @@ import {
   getRegistryCredentialAliases,
   normalizeRegistry,
 } from './normalizeRegistry'
+import { packageDirectory } from './packageDirectory'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import {
   DEFAULT_YARN_REGISTRY,
@@ -38,9 +41,25 @@ const credentialFallbackPackages = new WeakMap<
 const warnedTokenRegistries = new WeakMap<ReleaseContext, Set<string>>()
 
 /**
+ * Diagnostics explaining why the `NPM_TOKEN` could not be injected for a
+ * registry, keyed by release context and registry, so credential
+ * validation can report why no token was injected without re-running
+ * the injection decision.
+ */
+const tokenInjectionFailures = new WeakMap<
+  ReleaseContext,
+  Map<string, string>
+>()
+
+/**
  * The first pnpm release whose configuration schema validation drops
  * URL-scoped environment credential keys. Its prereleases sort before
  * it and are gated as part of the dead zone too.
+ *
+ * pnpm 11.0.0 stopped delegating its publish to the npm CLI and
+ * stopped reading `npm_config_*` environment variables
+ * (https://github.com/pnpm/pnpm/releases/tag/v11.0.0), so no layer
+ * reads an injected URL-scoped credential anymore.
  */
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
 
@@ -49,6 +68,11 @@ const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
  * keys again. Earlier pnpm releases were not verified to read them, so
  * treating them as dead keeps the release conservative, and pnpm
  * prereleases sort before this release and stay in the dead zone.
+ *
+ * pnpm 11.6.0 added support for configuring URL-scoped registry
+ * settings through `npm_config_//...` and `pnpm_config_//...`
+ * environment variables
+ * (https://github.com/pnpm/pnpm/releases/tag/v11.6.0).
  */
 const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
 
@@ -98,13 +122,58 @@ export function isCredentialFallback(
 }
 
 /**
+ * Record why the `NPM_TOKEN` could not be injected for a registry.
+ *
+ * The Yarn Berry injection paths call this when the release
+ * configuration keeps the injected token from authenticating the
+ * publish, so credential validation can report the recorded reason
+ * instead of the generic invalid-credentials diagnosis.
+ *
+ * @param context Release context the injection state is recorded for
+ * @param registry Registry URL the token was not injected for
+ * @param message Diagnostic explaining why the token was not injected
+ */
+function markTokenInjectionFailure(
+  context: ReleaseContext,
+  registry: string,
+  message: string
+): void {
+  const normalized = normalizeRegistry(registry) ?? registry
+
+  getOrCreateWeakMapValue(
+    tokenInjectionFailures,
+    context,
+    () => new Map<string, string>()
+  ).set(normalized, message)
+}
+
+/**
+ * Determine why the `NPM_TOKEN` could not be injected for a registry.
+ *
+ * @param context Release context carrying the injection state
+ * @param registry Registry URL to look up
+ * @returns The recorded diagnostic, or undefined when the token was
+ * injected or no token was configured
+ */
+export function getTokenInjectionFailure(
+  context: ReleaseContext,
+  registry: string
+): string | undefined {
+  const normalized = normalizeRegistry(registry) ?? registry
+
+  return tokenInjectionFailures.get(context)?.get(normalized)
+}
+
+/**
  * Configure target registry authentication tokens in the runtime environment.
  *
  * Verifies authentication state and applies environment overrides: Yarn
  * Berry receives `YARN_NPM_AUTH_TOKEN` when its publish registry matches
  * Yarn's default registry — Yarn Berry applies the token to every registry
  * without its own credentials, so other registries are skipped with a
- * warning — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
+ * warning, and a matching registry whose `npmRegistries` entry carries no
+ * credentials is skipped too, because the entry would shadow the injected
+ * token — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
  * and `npm_config_<authTokenKey>` for npm CLI commands, pnpm receives
  * both `npm_config_<authTokenKey>` and `pnpm_config_<authTokenKey>`,
  * because pnpm releases read the two prefixes differently, and npm
@@ -112,8 +181,13 @@ export function isCredentialFallback(
  * `verifyTrustedPublishing` marked as credential fallbacks skip the
  * authentication check that OIDC environment tokens satisfy and inject
  * the `NPM_TOKEN` — ambient registry credentials still take precedence —
- * because the OIDC tokens no longer authenticate their publish. Returns
- * an async disposable environment object carrying the credential
+ * because the OIDC tokens no longer authenticate their publish. A skipped
+ * Yarn Berry injection records why the token could not be injected for
+ * the registry, so a failing credential check reports that reason. The
+ * Yarn configuration is read from the package directory, so workspace
+ * members resolve their own registry settings while inheriting the
+ * workspace's configuration through Yarn's ancestor resolution.
+ * Returns an async disposable environment object carrying the credential
  * overrides; nothing is persisted, so disposal is a no-op.
  *
  * @param context Release context containing environment and working directory
@@ -121,7 +195,8 @@ export function isCredentialFallback(
  * @param packageManager Information about the active package manager
  * @returns Disposable environment object or undefined when skipping auth
  * @throws If the active pnpm release is one of the pnpm 11 releases
- * before 11.6.0, which read no URL-scoped environment credential keys
+ * before 11.6.0, which read no URL-scoped environment credential keys,
+ * or if the pnpm version cannot be resolved to rule those releases out
  */
 export async function prepareAuth(
   context: ReleaseContext,
@@ -141,7 +216,7 @@ export async function prepareAuth(
   const registry = await resolvePublishRegistry(context, pkg, packageManager)
 
   if (packageManager.isYarnBerry) {
-    const configuration = await loadYarnConfig(context.cwd)
+    const configuration = await loadYarnConfig(packageDirectory(context, pkg))
 
     const defaultRegistry =
       normalizeRegistry(configuration.get('npmPublishRegistry')) ??
@@ -149,7 +224,45 @@ export async function prepareAuth(
       DEFAULT_YARN_REGISTRY
 
     if (!getRegistryCredentialAliases(defaultRegistry).includes(registry)) {
-      warnUninjectableRegistryOnce(context, registry)
+      warnTokenInjectionFailureOnce(
+        context,
+        registry,
+        `NPM_TOKEN was not injected for "${registry}": Yarn Berry would apply it to every registry without its own credentials.`
+      )
+
+      markTokenInjectionFailure(
+        context,
+        registry,
+        `NPM_TOKEN could not be injected for "${registry}": Yarn Berry would apply it to every registry without its own credentials.`
+      )
+
+      return
+    }
+
+    const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
+      registry,
+      { configuration }
+    )
+
+    const registryToken = registryConfiguration?.get('npmAuthToken')
+    const registryIdent = registryConfiguration?.get('npmAuthIdent')
+
+    if (
+      registryConfiguration !== null &&
+      !(typeof registryToken === 'string' && registryToken) &&
+      !(typeof registryIdent === 'string' && registryIdent)
+    ) {
+      warnTokenInjectionFailureOnce(
+        context,
+        registry,
+        `NPM_TOKEN was not injected for "${registry}": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+      )
+
+      markTokenInjectionFailure(
+        context,
+        registry,
+        `NPM_TOKEN could not be injected for "${registry}": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+      )
 
       return
     }
@@ -172,13 +285,15 @@ export async function prepareAuth(
     const version =
       packageManager.version ?? (await resolvePnpmVersion(context))
 
-    // An unresolvable version skips the dead-zone gate: dead-zone pnpm
-    // releases drop these environment keys during their configuration
-    // schema validation, so an injected token never reaches the
-    // registry through them either way.
-    if (version !== undefined && isInPnpmEnvCredentialDeadZone(version)) {
+    if (version === undefined) {
       throw new Error(
-        `NPM_TOKEN cannot be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.`
+        'NPM_TOKEN could not be injected: the pnpm version could not be resolved.'
+      )
+    }
+
+    if (isInPnpmEnvCredentialDeadZone(version)) {
+      throw new Error(
+        `NPM_TOKEN could not be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.`
       )
     }
 
@@ -219,33 +334,29 @@ function isInPnpmEnvCredentialDeadZone(version: string): boolean {
 }
 
 /**
- * Warn that an injected `NPM_TOKEN` cannot target a registry, once per
- * registry per release.
+ * Warn that the `NPM_TOKEN` could not be injected for a registry, once
+ * per registry per release.
  *
  * @param context Release context the warning state is recorded for
  * @param registry Registry the token was not injected for
+ * @param message Warning explaining why the token was not injected
  */
-function warnUninjectableRegistryOnce(
+function warnTokenInjectionFailureOnce(
   context: ReleaseContext,
-  registry: string
+  registry: string,
+  message: string
 ): void {
-  let registries = warnedTokenRegistries.get(context)
-
-  if (registries === undefined) {
-    registries = new Set<string>()
-
-    warnedTokenRegistries.set(context, registries)
-  }
-
-  if (registries.has(registry)) return
-
-  registries.add(registry)
-
-  context.logger.warn(
-    colors.yellow(
-      `NPM_TOKEN was not injected for "${registry}": Yarn Berry would apply it to every registry without its own credentials.`
-    )
+  const warnedRegistries = getOrCreateWeakMapValue(
+    warnedTokenRegistries,
+    context,
+    () => new Set<string>()
   )
+
+  if (warnedRegistries.has(registry)) return
+
+  warnedRegistries.add(registry)
+
+  context.logger.warn(colors.yellow(message))
 }
 
 /**

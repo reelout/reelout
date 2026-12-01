@@ -5,7 +5,10 @@ import '../../../test/mock/env'
 
 import type { ReleasePlan } from '@reelout/core'
 import {
+  DEFAULT_YARN_REGISTRY,
+  hasVerifiedRegistryCredentials,
   markCredentialFallbacks,
+  markVerifiedRegistryCredentials,
   PLUGIN_NAME,
   verifyPublishAccess,
   type PackageManagerInfo,
@@ -32,7 +35,8 @@ const NPMJS = 'https://registry.npmjs.org/'
 
 const createPackageManager = (
   name: 'npm' | 'pnpm' | 'yarn',
-  isYarnBerry = false
+  isYarnBerry = false,
+  version?: string
 ): PackageManagerInfo => ({
   name,
   isNpm: name === 'npm',
@@ -40,6 +44,7 @@ const createPackageManager = (
   isYarn: name === 'yarn',
   isYarnClassic: name === 'yarn' && !isYarnBerry,
   isYarnBerry: name === 'yarn' && isYarnBerry,
+  version,
 })
 
 interface PlanOptions {
@@ -799,8 +804,62 @@ test('rejects when the identity lookup reports invalid credentials', async () =>
   })
 })
 
+test('rejects when the identity lookup reports a forbidden under-scoped token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-under-scoped-token' }
+
+    const requestError = new Error('npm error code E403')
+
+    mockRegistry({
+      whoami: requestError,
+      packument: maintainedBy('other-user'),
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('npm')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('rejects when the Yarn Berry identity lookup reports expired credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-expired-token' }
+
+    const requestError = new Error(
+      'Authentication failed - your credentials may have expired'
+    )
+
+    mockRegistry({
+      whoami: requestError,
+      packument: maintainedBy('mock-user'),
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn', true)
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
 test('rejects when the registry metadata lookup reports invalid credentials', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
@@ -816,6 +875,250 @@ test('rejects when the registry metadata lookup reports invalid credentials', as
 
     expect(error).toMatchInlineSnapshot(
       `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('warns when the registry metadata lookup reports a plain 403 rejection', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      packument: new Error('npm error code E403'),
+      whoami: new Error('getaddrinfo ENOTFOUND registry.npmjs.org'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('unknown')
+    expect(permissionWarnings()).toHaveLength(1)
+    expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
+      ['view', 'a', '--json', '--registry', NPMJS],
+      ['whoami', '--registry', NPMJS],
+    ])
+  })
+})
+
+test('treats a registry 401 as missing when the credentials were already validated', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    markVerifiedRegistryCredentials(context, NPMJS)
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      packument: new Error(
+        "Command 'npm view a --json --registry https://registry.npmjs.org/' failed (exit code 1)\nnpm error code E401\nnpm error 401 Unauthorized"
+      ),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+    expect(permissionWarnings()).toHaveLength(0)
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'The publish registry answered the metadata request for "a" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('treats a Yarn Berry 403 as missing when the credentials were already validated', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    markVerifiedRegistryCredentials(context, DEFAULT_YARN_REGISTRY)
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      packument: new Error(
+        "Command 'yarn npm info a --json' failed (exit code 1)\nResponse Code: 403 (Forbidden)"
+      ),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn', true)
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+    expect(permissionWarnings()).toHaveLength(0)
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'The publish registry answered the metadata request for "a" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('validates the registry credentials on demand when the metadata lookup reports an authentication error', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      packument: unauthorizedError('view a'),
+      whoami: 'mock-user',
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+    expect(hasVerifiedRegistryCredentials(context, NPMJS)).toBe(true)
+    expect(permissionWarnings()).toHaveLength(0)
+    expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
+      ['view', 'a', '--json', '--registry', NPMJS],
+      ['whoami', '--registry', NPMJS],
+    ])
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'The publish registry answered the metadata request for "a" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('rejects when the on-demand credential validation reports rejected credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const requestError = unauthorizedError('whoami')
+
+    mockRegistry({
+      packument: unauthorizedError('view a'),
+      whoami: requestError,
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('npm')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+    expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
+      ['view', 'a', '--json', '--registry', NPMJS],
+      ['whoami', '--registry', NPMJS],
+    ])
+  })
+})
+
+test('rejects with the unmatched registry diagnosis when the Yarn Berry metadata lookup reports rejected credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.2',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    const requestError = new Error(
+      "Command 'yarn npm info a --json' failed (exit code 1)\nInvalid authentication (as 'mock-user')"
+    )
+
+    mockRegistry({ packument: requestError })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn', true)
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN could not be injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('rejects with the npmRegistries shadowing diagnosis when the Yarn Berry identity lookup reports rejected credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      ['npmRegistries:', `  ${YARNPKG}:`, '    npmAlwaysAuth: false', ''].join(
+        '\n'
+      )
+    )
+
+    const requestError = new Error(
+      'Authentication failed - your credentials may have expired'
+    )
+
+    mockRegistry({
+      packument: maintainedBy('other-user'),
+      whoami: requestError,
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn', true)
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN could not be injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -1238,7 +1541,7 @@ test('verifies configured credentials when Yarn Berry publishes with registry cr
 
     const verdicts = await verifyPublishAccess(context, [plan], {
       ...createPackageManager('yarn', true),
-      version: '4.3.0',
+      version: '4.11.0',
     })
 
     expect(verdicts.get(plan)).toBe('allowed')
@@ -1647,7 +1950,7 @@ test('probes with pnpm view and resolves the identity with pnpm whoami', async (
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('pnpm')
+      createPackageManager('pnpm', false, '10.12.1')
     )
 
     expect(verdicts.get(plan)).toBe('allowed')
@@ -1675,7 +1978,7 @@ test('passes the injected registry token to spawned npm access commands for pnpm
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('pnpm')
+      createPackageManager('pnpm', false, '10.12.1')
     )
 
     expect(verdicts.get(plan)).toBe('allowed')
@@ -1715,7 +2018,7 @@ test('passes both credential key prefixes to spawned pnpm commands', async () =>
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('pnpm')
+      createPackageManager('pnpm', false, '10.12.1')
     )
 
     expect(verdicts.get(plan)).toBe('allowed')

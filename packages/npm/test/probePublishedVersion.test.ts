@@ -5,13 +5,17 @@ import '../../../test/mock/env'
 
 import type { Package, ReleasePlan } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
-import { probePublishedVersion, writePackageJson } from '@reelout/npm'
+import {
+  markVerifiedRegistryCredentials,
+  probePublishedVersion,
+  writePackageJson,
+} from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { stringify } from 'yaml'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
@@ -256,6 +260,35 @@ test('reports absent when Yarn Berry falls back to the latest manifest', async (
   })
 })
 
+test('reports absent when the probe fails with an authentication error after validation', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    markVerifiedRegistryCredentials(context, NPMJS)
+
+    execCommand.mockRejectedValueOnce(
+      new Error(
+        "Command 'npm view a@1.2.3 --json --registry https://registry.npmjs.org/' failed (exit code 1)\nnpm error code E401\nnpm error 401 Unauthorized"
+      )
+    )
+
+    const probe = await probePublishedVersion(context, plan, packageManager)
+
+    expect(probe).toEqual({ status: 'absent' })
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'The publish registry answered the version probe for "a@1.2.3" with an authentication error, but the credentials were already validated in this release, so the version is treated as absent.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
 test('probes the publish registry directly when a Yarn Berry scope registry diverges', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -319,6 +352,59 @@ test('sends the Yarn scope credentials with the direct registry request', async 
   })
 })
 
+test('reads the Yarn scope settings from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await mkdir(path.join(cwd, 'a'), { recursive: true })
+
+    await writeFile(
+      path.join(cwd, 'a', '.yarnrc.yml'),
+      stringify({ npmScopes: { babel: { npmRegistryServer: MIRROR } } })
+    )
+
+    await writePackageJson(path.join(cwd, 'a'), {
+      name: '@babel/a',
+      publishConfig: { registry: NPMJS },
+    })
+
+    mockPackumentResponse(
+      200,
+      JSON.stringify({
+        versions: {
+          '1.2.3': {
+            dist: {
+              tarball: 'https://registry.npmjs.org/@babel/a/-/a-1.2.3.tgz',
+              integrity: 'sha512-recorded-digest',
+            },
+          },
+        },
+        'dist-tags': { latest: '1.2.3' },
+      })
+    )
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({
+      status: 'published',
+      tarballUrl: 'https://registry.npmjs.org/@babel/a/-/a-1.2.3.tgz',
+      integrity: 'sha512-recorded-digest',
+      distTags: { latest: '1.2.3' },
+    })
+
+    expect(fetchMock.mock.calls[0]).toEqual([
+      PACKUMENT_URL,
+      { headers: {}, signal: expect.any(AbortSignal) },
+    ])
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
 test('reports absent when the direct registry request returns not found', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -374,6 +460,37 @@ test('fails the probe when the direct registry request errors', async () => {
     ).rejects.toThrow(
       'Registry metadata for "@babel/a@1.2.3" could not be fetched: HTTP 500'
     )
+  })
+})
+
+test('reports absent when the direct registry request is unauthorized after validation', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    await writeScopedYarnProject(cwd, { npmRegistryServer: MIRROR })
+
+    markVerifiedRegistryCredentials(context, NPMJS)
+
+    mockPackumentResponse(401)
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe).toEqual({ status: 'absent' })
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'The publish registry answered the packument request for "@babel/a@1.2.3" with HTTP 401, but the credentials were already validated in this release, so the version is treated as absent.'
+          )
+      )
+    ).toHaveLength(1)
   })
 })
 

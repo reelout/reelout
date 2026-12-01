@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Fai
+
+import { assertNoCratesIoSourceReplacement } from '@reelout/cargo'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { temporaryDirectoryTask } from 'tempy'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { context } from '../../../test/mock/context'
+
+const osHome = vi.hoisted(() => ({ dir: '/nonexistent-home' }))
+
+vi.mock('node:os', async (importActual) => ({
+  ...(await importActual<Record<string, unknown>>()),
+  homedir: () => osHome.dir,
+}))
+
+const writeCargoFile = async (home: string, name: string, content: string) => {
+  await mkdir(path.join(home, '.cargo'), { recursive: true })
+  await writeFile(path.join(home, '.cargo', name), `${content}\n`)
+}
+
+const writeConfig = async (home: string, config: string) => {
+  await writeCargoFile(home, 'config.toml', config)
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+})
+
+test('passes without source configuration', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('rejects a replaced crates.io source', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[source.crates-io]\nreplace-with = "my-mirror"\n\n[source.my-mirror]\nregistry = "sparse+https://mirror.example.com/"'
+    )
+
+    const file = path.join(home, '.cargo', 'config.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}".`
+    )
+  })
+})
+
+test('rejects a replaced crates.io source of a project configuration', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfig(project, '[source.crates-io]\nreplace-with = "my-mirror"')
+
+    const file = path.join(project, '.cargo', 'config.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `replaced by the [source.crates-io] replace-with entry of "${file}"`
+    )
+  })
+})
+
+test('keeps the home replacement when the project adds no source', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfig(home, '[source.crates-io]\nreplace-with = "my-mirror"')
+
+    await writeConfig(project, '[registry]\ndefault = "crates-io"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] replace-with entry'
+    )
+  })
+})
+
+test('passes the historical sparse opt-in registry', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[source.crates-io]\nregistry = "sparse+https://index.crates.io/"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('rejects a registry URL other than the crates.io index', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[source.crates-io]\nregistry = "sparse+https://mirror.example.com/"'
+    )
+
+    const file = path.join(home, '.cargo', 'config.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `replaced by the [source.crates-io] registry entry of "${file}"`
+    )
+  })
+})
+
+test('passes the git index URL of the configured git protocol', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[registries.crates-io]\nprotocol = "git"\n\n[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('reads the protocol from the environment variable', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = {
+      CARGO_REGISTRIES_CRATES_IO_PROTOCOL: 'git',
+      HOME: home,
+    }
+
+    await writeConfig(
+      home,
+      '[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('rejects the sparse index URL of the configured git protocol', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[registries.crates-io]\nprotocol = "git"\n\n[source.crates-io]\nregistry = "sparse+https://index.crates.io/"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] registry entry'
+    )
+  })
+})
+
+test('rejects a local-registry replacement', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, '[source.crates-io]\nlocal-registry = "vendor"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] local-registry entry'
+    )
+  })
+})
+
+test('rejects a directory replacement', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, '[source.crates-io]\ndirectory = "vendor"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] directory entry'
+    )
+  })
+})
+
+test('rejects a git replacement', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[source.crates-io]\ngit = "https://example.com/crates.io-index.git"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] git entry'
+    )
+  })
+})
+
+test('ignores source tables of other registries', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[source.my-mirror]\nregistry = "sparse+https://mirror.example.com/"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('ignores blank replacement entries', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, '[source.crates-io]\nreplace-with = ""')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('treats an unparseable configuration as carrying no replacement', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, 'not = [valid')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})

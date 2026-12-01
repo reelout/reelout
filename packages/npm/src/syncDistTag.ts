@@ -3,8 +3,8 @@
 
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { execCommand } from '@reelout/core'
-import path from 'node:path'
 import type { PackageManagerInfo } from './inspectPackageManager'
+import { packageDirectory } from './packageDirectory'
 import { prepareAuth } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 
@@ -59,7 +59,7 @@ export async function syncDistTag(
     return
   }
 
-  const packageDir = path.resolve(context.cwd, plan.package.location)
+  const packageDir = packageDirectory(context, plan.package)
 
   await using env = await prepareAuth(context, plan.package, packageManager)
 

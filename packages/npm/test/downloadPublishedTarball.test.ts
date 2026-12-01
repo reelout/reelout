@@ -401,7 +401,7 @@ test('keeps the URL-derived lookup when no publish registry is provided', async 
   )
 
   expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-    headers: {},
+    headers: { authorization: 'Bearer mock-path-token' },
     signal: expect.any(AbortSignal),
   })
 })

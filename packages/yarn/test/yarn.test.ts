@@ -312,7 +312,7 @@ test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.'
+    'Trusted publishing requires yarn >= 4.11.0, but "4.2.2" was found.'
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
@@ -338,7 +338,7 @@ test('skips the publish phase with a version warning when Yarn predates OIDC tru
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Trusted publishing requires yarn >= 4.3.0, but "4.2.2" was found.'
+        'Trusted publishing requires yarn >= 4.11.0, but "4.2.2" was found.'
       )
     )
   ).toHaveLength(1)
@@ -360,7 +360,7 @@ test('does not warn or skip when Yarn meets the OIDC version gate', async () => 
 
   execCommand.mockImplementation(
     async (command: string, args: readonly string[]) => {
-      if (args.includes('-v')) return '4.3.0'
+      if (args.includes('-v')) return '4.11.0'
 
       return ''
     }
@@ -389,7 +389,7 @@ test('fails with a version diagnosis when the Yarn version cannot be resolved', 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'Trusted publishing requires yarn >= 4.3.0, but "an unknown version" was found.'
+    'Trusted publishing requires yarn >= 4.11.0, but "an unknown version" was found.'
   )
 
   expect(publishPackage).not.toHaveBeenCalled()

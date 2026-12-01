@@ -6,7 +6,7 @@ import '../../../test/mock/env'
 import type { Package } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
 import { resolveRegistryAuthorization } from '@reelout/npm'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
@@ -206,5 +206,149 @@ test('falls back to NPM_TOKEN when the request origin matches the publish regist
         'https://npm.example.com'
       )
     ).toBe('Bearer mock-npm-token')
+  })
+})
+
+test('resolves Yarn credentials from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const memberDir = path.join(cwd, 'packages', 'a')
+
+    await mkdir(memberDir, { recursive: true })
+
+    await writeFile(
+      path.join(memberDir, '.yarnrc.yml'),
+      'npmRegistries:\n  "https://npm.example.com":\n    npmAuthToken: member-registry-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        { location: 'packages/a' } as Package,
+        yarnBerry,
+        'https://npm.example.com/a',
+        undefined
+      )
+    ).toBe('Bearer member-registry-token')
+  })
+})
+
+test('resolves npm credentials from the workspace member directory', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const memberDir = path.join(cwd, 'packages', 'a')
+
+    await mkdir(memberDir, { recursive: true })
+
+    await writeFile(
+      path.join(memberDir, '.npmrc'),
+      '//npm.example.com/:_authToken=member-npm-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        { location: 'packages/a' } as Package,
+        {} as PackageManagerInfo,
+        'https://npm.example.com/a',
+        undefined
+      )
+    ).toBe('Bearer member-npm-token')
+  })
+})
+
+test('resolves path-scoped npm credentials for a request below the registry path', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//gitlab.example.com/api/v4/projects/1/packages/npm/:_authToken=path-scoped-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        {} as PackageManagerInfo,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/@scope/pkg',
+        undefined
+      )
+    ).toBe('Bearer path-scoped-token')
+  })
+})
+
+test('resolves path-scoped Yarn credentials for a request below the registry path', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmRegistries:\n  "https://gitlab.example.com/api/v4/projects/1/packages/npm/":\n    npmAuthToken: path-scoped-yarn-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/@scope/pkg',
+        undefined
+      )
+    ).toBe('Bearer path-scoped-yarn-token')
+  })
+})
+
+test('prefers the most specific path-scoped npm credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      [
+        '//gitlab.example.com/:_authToken=host-scoped-token',
+        '//gitlab.example.com/api/v4/projects/1/packages/npm/:_authToken=path-scoped-token',
+        '',
+      ].join('\n')
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        {} as PackageManagerInfo,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/@scope/pkg',
+        undefined
+      )
+    ).toBe('Bearer path-scoped-token')
+  })
+})
+
+test('returns anonymous access when a credential-less path-scoped npmRegistries entry shadows top-level Yarn credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        'npmAuthToken: mock-top-level-token',
+        'npmRegistries:',
+        '  "https://gitlab.example.com/api/v4/projects/1/packages/npm/":',
+        '    npmAlwaysAuth: false',
+        '',
+      ].join('\n')
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/@scope/pkg',
+        undefined
+      )
+    ).toBeUndefined()
   })
 })

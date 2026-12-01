@@ -7,6 +7,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { PackageManagerInfo } from './inspectPackageManager'
+import { packageDirectory } from './packageDirectory'
 
 /**
  * Pack a plan's package into a tarball with the active package manager.
@@ -26,7 +27,7 @@ export async function packLocalTarball(
   plan: ReleasePlan,
   packageManager: PackageManagerInfo
 ): Promise<Buffer> {
-  const packageDir = path.resolve(context.cwd, plan.package.location)
+  const packageDir = packageDirectory(context, plan.package)
 
   const packDir = await mkdtemp(path.join(tmpdir(), 'reelout-pack-'))
 

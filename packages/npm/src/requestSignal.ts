@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { requestSignal as coreRequestSignal } from '@reelout/core'
 
 /**
  * Build the abort signal for a network request that must not outlive the
@@ -15,7 +16,5 @@ export function requestSignal(
   context: ReleaseContext,
   timeoutMs: number
 ): AbortSignal {
-  return context.signal
-    ? AbortSignal.any([context.signal, AbortSignal.timeout(timeoutMs)])
-    : AbortSignal.timeout(timeoutMs)
+  return coreRequestSignal(context.signal, timeoutMs)
 }
