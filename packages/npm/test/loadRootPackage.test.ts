@@ -5,8 +5,9 @@ import '../../../test/mock/fs'
 
 import type { Workspace } from '@reelout/core'
 import { loadRootPackage } from '@reelout/npm'
+import { createConsola } from 'consola/core'
 import { vol } from 'memfs'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { createMockLogger, logger } from '../../../test/mock/context'
 
 let workspace: Workspace
@@ -53,6 +54,21 @@ test('logs a failed root load at warn level when the entry is elsewhere', async 
 
   expect(logger).toHaveBeenCalledTimes(1)
   expect(logger).toHaveBeenCalledWith(
+    expect.stringContaining('Package could not be loaded:')
+  )
+})
+
+test('logs a failed root load at debug level when it is the entry', async () => {
+  const debugLogger = vi.fn()
+
+  await loadRootPackage('/repo', workspace, {
+    logger: createConsola({
+      mockFn: (type) => (type === 'debug' ? debugLogger : () => {}),
+    }),
+  })
+
+  expect(debugLogger).toHaveBeenCalledTimes(1)
+  expect(debugLogger).toHaveBeenCalledWith(
     expect.stringContaining('Package could not be loaded:')
   )
 })
