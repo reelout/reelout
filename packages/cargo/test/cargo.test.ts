@@ -95,7 +95,7 @@ vi.mock(import('@reelout/cargo/verifyTrustedPublishing'), () => ({
 }))
 
 interface CreatePlanOptions {
-  name?: string | undefined
+  name: string
   location: string
   releaseVersion?: string | null | undefined
   private?: boolean | undefined
@@ -202,7 +202,7 @@ test('keeps the existing repository when the manifest defines none', async () =>
   expect(context.repository).toBe(existing)
 })
 
-test('discovers cargo packages and warns about load failures', async () => {
+test('discovers cargo packages and forwards the context logger to the loader', async () => {
   vol.fromJSON({
     '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.3"\n',
   })
@@ -244,11 +244,9 @@ test('discovers cargo packages and warns about load failures', async () => {
     ['root-crate', PLUGIN_NAME],
   ])
 
-  expect(
-    warnCalls().some((message) =>
-      message.includes('Package could not be loaded: mock load failure')
-    )
-  ).toBe(true)
+  expect(loadCargoPackages).toHaveBeenCalledWith(context.cwd, {
+    logger: context.logger,
+  })
 })
 
 test('filters discovered packages against the context filter patterns', async () => {

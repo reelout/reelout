@@ -33,6 +33,8 @@ export async function syncDistTag(
   const version = plan.release?.version
 
   /* istanbul ignore if -- callers guarantee a named, versioned plan */
+  // The name check guards against third-party plans that bypass the
+  // complete-plan filter at runtime.
   if (name == null || version == null) {
     return
   }

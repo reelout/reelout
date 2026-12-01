@@ -56,7 +56,9 @@ async function main() {
       )
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+    if (
+      (error as NodeJS.ErrnoException | null | undefined)?.code === 'ENOENT'
+    ) {
       fileIterator = iterate(toPosixPath(pattern), options)
     } else {
       throw error

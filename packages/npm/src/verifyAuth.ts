@@ -67,7 +67,7 @@ export async function verifyAuth(
 ): Promise<AuthKind> {
   const rootPackage: Pick<Package, 'location' | 'name'> = {
     location: '.',
-    name: undefined,
+    name: '',
   }
 
   const manager =

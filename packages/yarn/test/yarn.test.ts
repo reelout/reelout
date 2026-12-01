@@ -75,7 +75,7 @@ vi.mock(import('@reelout/github/isRepositoryPublic'), () => ({
 const NPMJS = 'https://registry.npmjs.org/'
 
 interface CreateReleasePlanOptions {
-  name?: string | undefined
+  name: string
   location: string
   releaseVersion?: string | null | undefined
   private?: boolean | undefined

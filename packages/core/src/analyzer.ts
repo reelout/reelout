@@ -23,10 +23,11 @@ import { version } from '../package.json'
  *
  *   History slicing starts at each package's own verified release tag: the
  *   tag matching the package's current version is resolved and verified, and
- *   only commits after it are analyzed. Packages that can never be tagged
- *   (workspace packages without a name) are ignored: they keep their release
- *   plan but receive no history-based release. Packages without a verified
- *   tag are analyzed from the beginning of history.
+ *   only commits after it are analyzed. Non-entry packages without a name
+ *   cannot be tagged and are ignored: they keep their release plan but
+ *   receive no history-based release (built-in discovery drops such
+ *   packages, so this guard covers third-party plugins). Packages without a
+ *   verified tag are analyzed from the beginning of history.
  *
  * @returns A release plugin configured for package change analysis.
  */

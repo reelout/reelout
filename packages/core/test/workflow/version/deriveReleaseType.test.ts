@@ -17,7 +17,7 @@ function createReleasePlan(
   return {
     history,
     package: {
-      name: undefined,
+      name: '',
       version,
       root: false,
       entry: false,

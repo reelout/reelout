@@ -9,7 +9,7 @@ import { expect, test } from 'vitest'
 
 interface CreatePlanOptions {
   provider?: string | undefined
-  name?: string | undefined
+  name: string
   private?: boolean | undefined
   releaseVersion: string | null
 }
@@ -56,11 +56,9 @@ test('rejects private packages', () => {
   ).toBe(false)
 })
 
-test('rejects anonymous packages', () => {
+test('rejects packages with an empty name', () => {
   expect(
-    isCompleteReleasePlan(
-      createPlan({ name: undefined, releaseVersion: '1.2.3' })
-    )
+    isCompleteReleasePlan(createPlan({ name: '', releaseVersion: '1.2.3' }))
   ).toBe(false)
 })
 

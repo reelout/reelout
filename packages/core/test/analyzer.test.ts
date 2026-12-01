@@ -154,7 +154,7 @@ test('derives release plans for packages missing an explicit version', async () 
             "entry": true,
             "files": "**/*",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "version": "0.0.0",
@@ -258,7 +258,7 @@ test('derives release plans for packages with an existing version', async () => 
             "entry": true,
             "files": "**/*",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "version": "0.0.0",
@@ -538,7 +538,7 @@ test('ignores version mismatches between package context and repository tags', a
             "entry": true,
             "files": "**/*",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "version": "9.9.9",
@@ -657,7 +657,7 @@ test('preserves pre-existing release plans and formats changelog entries', async
             "entry": true,
             "files": "**/*",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "version": "0.0.1",
@@ -798,7 +798,7 @@ test('identifies package changes across a multi-package workspace', async () => 
       version: '0.0.0',
     }
     const pkg4 = {
-      name: undefined,
+      name: '',
       version: '0.0.0',
     }
 
@@ -877,6 +877,24 @@ test('identifies package changes across a multi-package workspace', async () => 
     await execGit(cwd, ['add', '.'])
     await execGit(cwd, ['commit', '-m', 'docs: update readme'])
 
+    const fooPkg = await buildPackage({
+      rootDir: context.cwd,
+      packageDir: 'foo',
+      workspace,
+      packageManager: 'npm',
+    })
+
+    await expect(
+      buildPackage({
+        rootDir: context.cwd,
+        packageDir: 'qux',
+        workspace,
+        packageManager: 'npm',
+      })
+    ).rejects.toMatchInlineSnapshot(
+      '[Error: Package in "qux" is missing a name.]'
+    )
+
     context.packages = [
       await buildPackage({
         rootDir: context.cwd,
@@ -902,12 +920,13 @@ test('identifies package changes across a multi-package workspace', async () => 
         workspace,
         packageManager: 'npm',
       }),
-      await buildPackage({
-        rootDir: context.cwd,
-        packageDir: 'qux',
-        workspace,
-        packageManager: 'npm',
-      }),
+      {
+        ...fooPkg,
+        name: '',
+        version: '0.1.0-dev',
+        location: 'qux',
+        files: 'qux/**/*',
+      },
     ]
 
     await executeReleaseWorkflow(context, [plugin()])
@@ -924,13 +943,13 @@ test('identifies package changes across a multi-package workspace', async () => 
                 "README.md",
               ],
               "footer": null,
-              "hash": "d950fabfbfc810c6c65fbe7c0679868ab14448f4",
+              "hash": "4118638f9192907ffc0aa6f76bba79eed8e20f9f",
               "header": "docs: update readme",
               "mentions": [],
               "merge": null,
               "notes": [],
               "parent": [
-                "dc1a6618b6e7f136022ba018cae2204e6ceff843",
+                "5fdad8e85738c6b19dadae6c18ad8a026a545648",
               ],
               "references": [],
               "revert": null,
@@ -947,13 +966,13 @@ test('identifies package changes across a multi-package workspace', async () => 
                 "foo/index.ts",
               ],
               "footer": null,
-              "hash": "83aeb94df7c256d385847f6184a1a881221c038e",
+              "hash": "6c7a26e074f5e4fd4788ccb206446bc5541002e0",
               "header": "fix(foo): update entry",
               "mentions": [],
               "merge": null,
               "notes": [],
               "parent": [
-                "0cda9656205031eb427c5621de968d77d8d49052",
+                "ea79f394c9e0c69a3b2410f1ce2fd9cd5c7d9dde",
               ],
               "references": [],
               "revert": null,
@@ -970,7 +989,7 @@ test('identifies package changes across a multi-package workspace', async () => 
             "entry": true,
             "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,*/**/*}",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "tag": {
@@ -993,13 +1012,13 @@ test('identifies package changes across a multi-package workspace', async () => 
                 "foo/index.ts",
               ],
               "footer": null,
-              "hash": "83aeb94df7c256d385847f6184a1a881221c038e",
+              "hash": "6c7a26e074f5e4fd4788ccb206446bc5541002e0",
               "header": "fix(foo): update entry",
               "mentions": [],
               "merge": null,
               "notes": [],
               "parent": [
-                "0cda9656205031eb427c5621de968d77d8d49052",
+                "ea79f394c9e0c69a3b2410f1ce2fd9cd5c7d9dde",
               ],
               "references": [],
               "revert": null,
@@ -1037,13 +1056,13 @@ test('identifies package changes across a multi-package workspace', async () => 
                 "bar/index.ts",
               ],
               "footer": null,
-              "hash": "a1764f52f8c35bdaffc190ebf4cfc31bc31db626",
+              "hash": "660af3a658cac4b712c95457c460933caa426ab3",
               "header": "feat(bar): add entry",
               "mentions": [],
               "merge": null,
               "notes": [],
               "parent": [
-                "83aeb94df7c256d385847f6184a1a881221c038e",
+                "6c7a26e074f5e4fd4788ccb206446bc5541002e0",
               ],
               "references": [],
               "revert": null,
@@ -1096,7 +1115,7 @@ test('identifies package changes across a multi-package workspace', async () => 
             "entry": false,
             "files": "qux/**/*",
             "location": "qux",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": false,
             "version": "0.1.0-dev",
@@ -1232,7 +1251,7 @@ test('propagates release plans to dependent packages on workspace updates', asyn
             "entry": true,
             "files": "!{package-lock.json,npm-shrinkwrap.json,pnpm-lock.yaml,yarn.lock,*/**/*}",
             "location": ".",
-            "name": undefined,
+            "name": "",
             "private": undefined,
             "root": true,
             "version": "0.0.0",

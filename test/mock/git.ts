@@ -75,7 +75,7 @@ vi.mock(
           ).trim()
 
           /* istanbul ignore next */
-          if (origin?.startsWith(pathToFileURL(rootTemporaryDirectory).href)) {
+          if (origin.startsWith(pathToFileURL(rootTemporaryDirectory).href)) {
             return repository
           }
         } catch {}

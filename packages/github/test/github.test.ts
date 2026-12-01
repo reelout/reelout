@@ -49,7 +49,7 @@ const notFound = () => Object.assign(new Error('Not Found'), { status: 404 })
 
 const createReleasePlan = (
   location: string,
-  name: string | undefined,
+  name: string,
   tag?: Tag
 ): ReleasePlan => ({
   package: {
@@ -271,7 +271,7 @@ test('creates GitHub releases for packages in reverse alphabetical order', async
 
   context.plans = [
     createReleasePlan('b', 'b', { name: 'b@1.0.0', message: 'Notes for b' }),
-    createReleasePlan('.', undefined, {
+    createReleasePlan('.', '', {
       name: 'v1.0.0',
       message: 'Notes for root',
     }),

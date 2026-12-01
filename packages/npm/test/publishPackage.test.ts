@@ -30,8 +30,8 @@ const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => {
-    outputStreams.push({ stdout: options?.stdout, stderr: options?.stderr })
-    return execCommand(command, args, { cwd: options?.cwd, env: options?.env })
+    outputStreams.push({ stdout: options.stdout, stderr: options.stderr })
+    return execCommand(command, args, { cwd: options.cwd, env: options.env })
   },
 }))
 
@@ -263,11 +263,11 @@ test('skips publishing when package is marked as private', async () => {
   expect(execCommand).not.toHaveBeenCalled()
 })
 
-test('skips publishing when package name is missing', async () => {
+test('skips publishing when package name is empty', async () => {
   await expect(
     publishPackage(context, {
       ...plan,
-      package: { ...plan.package, name: undefined },
+      package: { ...plan.package, name: '' },
     })
   ).resolves.toBeUndefined()
 

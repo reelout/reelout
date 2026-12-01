@@ -59,6 +59,7 @@ export async function generateReleaseCommitMessage(
       if (a.package.entry) return -1
       if (b.package.entry) return 1
       /* istanbul ignore next */
+      // Third-party plans can still carry an undefined name at runtime.
       return (a.package.name ?? '').localeCompare(b.package.name ?? '')
     })
 

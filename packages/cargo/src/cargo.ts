@@ -3,7 +3,6 @@
 
 import {
   filterPackages,
-  formatError,
   sortPackages,
   type Package,
   type ReleasePlan,
@@ -181,18 +180,14 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       const packages: Package[] = []
 
-      for (const result of await loadCargoPackages(context.cwd)) {
+      for (const result of await loadCargoPackages(context.cwd, {
+        logger: context.logger,
+      })) {
         if (result.status === 'fulfilled') {
           packages.push({
             ...result.value,
             provider: PLUGIN_NAME,
           })
-        } else {
-          context.logger.warn(
-            colors.yellow(
-              `Package could not be loaded: ${formatError(result.reason)}`
-            )
-          )
         }
       }
 

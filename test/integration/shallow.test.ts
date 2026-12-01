@@ -185,6 +185,9 @@ test('releases packages in shallow clone across varying manifests', async () => 
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -194,7 +197,7 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "Status: [32mSUCCESS[39m",
           ],
           [
-            "Release complete: [1m[32m3 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m3 released[39m[22m [90m(3)[39m
 
         [42m 0.0.1 ← 0.0.0 [49m[90m patch [39m
 
@@ -333,6 +336,9 @@ test('releases packages in shallow clone across varying manifests', async () => 
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -342,7 +348,7 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "Status: [32mSUCCESS[39m",
           ],
           [
-            "Release complete: [1m[32m3 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m3 released[39m[22m [90m(3)[39m
 
         [42m 0.0.2 ← 0.0.1 [49m[90m patch [39m
 
@@ -499,6 +505,9 @@ test('releases packages in shallow clone across varying manifests', async () => 
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -508,7 +517,7 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "Status: [32mSUCCESS[39m",
           ],
           [
-            "Release complete: [1m[32m2 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m2 released[39m[22m [90m(3)[39m
 
         [42m 0.0.3 ← 0.0.2 [49m[90m patch [39m
 
@@ -675,6 +684,9 @@ test('releases packages in shallow clone across varying manifests', async () => 
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
+            "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
+          ],
+          [
             "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
           ],
           [
@@ -684,7 +696,7 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "Status: [32mSUCCESS[39m",
           ],
           [
-            "Release complete: [1m[32m3 released[39m[22m [90m(4)[39m
+            "Release complete: [1m[32m3 released[39m[22m [90m(3)[39m
 
         [42m 0.0.4 ← 0.0.3 [49m[90m patch [39m
 

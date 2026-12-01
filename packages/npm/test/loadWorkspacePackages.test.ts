@@ -7,6 +7,7 @@ import type { Workspace } from '@reelout/core'
 import { loadWorkspacePackages } from '@reelout/npm'
 import { vol } from 'memfs'
 import { beforeEach, expect, test } from 'vitest'
+import { createMockLogger, logger } from '../../../test/mock/context'
 
 let workspace: Workspace
 
@@ -77,7 +78,7 @@ test('returns packages matching patterns sorted', async () => {
     `)
 })
 
-test('skips invalid packages and rejects unparsable entries', async () => {
+test('rejects workspace packages with invalid manifests', async () => {
   workspace.entry = '.'
   workspace.members = ['packages/*']
 
@@ -91,17 +92,8 @@ test('skips invalid packages and rejects unparsable entries', async () => {
     .toMatchInlineSnapshot(`
       [
         {
-          "status": "fulfilled",
-          "value": {
-            "dependencies": [],
-            "entry": false,
-            "files": "packages/pkg1/**/*",
-            "location": "packages/pkg1",
-            "name": undefined,
-            "private": undefined,
-            "root": false,
-            "version": "1.0.0",
-          },
+          "reason": [Error: Package in "packages/pkg1" is missing a name.],
+          "status": "rejected",
         },
         {
           "reason": [Error: Package version "undefined" in "packages/pkg2" is not a valid semantic version.],
@@ -113,6 +105,24 @@ test('skips invalid packages and rejects unparsable entries', async () => {
         },
       ]
     `)
+})
+
+test('logs a failed workspace member load at warn level', async () => {
+  workspace.entry = '.'
+  workspace.members = ['packages/*']
+
+  vol.fromJSON({
+    '/repo/packages/pkg1/package.json': 'not a json',
+  })
+
+  await loadWorkspacePackages('/repo', workspace, {
+    logger: createMockLogger(),
+  })
+
+  expect(logger).toHaveBeenCalledTimes(1)
+  expect(logger).toHaveBeenCalledWith(
+    expect.stringContaining('Package could not be loaded:')
+  )
 })
 
 test('includes the pnpm workspace manifest for pnpm-managed members', async () => {

@@ -83,6 +83,8 @@ export async function probePublishedVersion(
   const version = plan.release?.version
 
   /* istanbul ignore if -- publishable plans guarantee a name and version */
+  // The name check guards against third-party plans that bypass the
+  // complete-plan filter at runtime.
   if (name == null || version == null) {
     return { status: 'absent' }
   }

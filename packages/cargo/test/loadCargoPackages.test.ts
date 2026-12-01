@@ -3,10 +3,12 @@
 
 import type { Package } from '@reelout/core'
 import { loadCargoPackages } from '@reelout/cargo'
+import { createConsola } from 'consola/core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { createMockLogger, logger } from '../../../test/mock/context'
 
 async function writeManifest(
   dir: string,
@@ -231,7 +233,7 @@ test('accepts crate names containing hyphens and underscores', async () => {
     const results = await loadCargoPackages(cwd)
 
     expect(results).toHaveLength(1)
-    expect(fulfilledPackage(results[0])?.name).toBe('my_crate-name')
+    expect(fulfilledPackage(results[0]).name).toBe('my_crate-name')
   })
 })
 
@@ -408,7 +410,7 @@ test('marks crates with an explicit publish permission as public', async () => {
   })
 })
 
-test('loads crates without a name', async () => {
+test('loads the entry crate without a name', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await writeManifest(cwd, ['[package]', 'version = "1.2.3"'])
 
@@ -416,9 +418,77 @@ test('loads crates without a name', async () => {
 
     expect(results).toHaveLength(1)
     expect(fulfilledPackage(results[0])).toMatchObject({
-      name: undefined,
+      name: '',
       version: '1.2.3',
+      entry: true,
     })
+  })
+})
+
+test('rejects member crates without a name', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await writeManifest(cwd, ['[workspace]', 'members = ["crates/child"]'])
+    await writeManifest(path.join(cwd, 'crates/child'), [
+      '[package]',
+      'version = "1.2.3"',
+    ])
+
+    const results = await loadCargoPackages(cwd)
+
+    expect(results).toHaveLength(1)
+    expect(rejectionMessage(results[0])).toBe(
+      'Crate in "crates/child" is missing a name.'
+    )
+  })
+})
+
+test('logs a failed member crate build at warn level', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await writeManifest(cwd, [
+      '[package]',
+      'name = "root-crate"',
+      'version = "0.2.0"',
+      '',
+      '[workspace]',
+      'members = ["crates/child"]',
+    ])
+    await writeManifest(path.join(cwd, 'crates/child'), [
+      '[package]',
+      'name = "child"',
+      'version = "not-semver"',
+    ])
+
+    await loadCargoPackages(cwd, { logger: createMockLogger() })
+
+    expect(logger).toHaveBeenCalledTimes(1)
+    expect(logger).toHaveBeenCalledWith(
+      expect.stringContaining('Package could not be loaded:')
+    )
+  })
+})
+
+test('logs a failed root crate build at debug level', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const debugLogger = vi.fn()
+
+    await writeManifest(cwd, [
+      '[package]',
+      'name = "root-crate"',
+      'version = "not-semver"',
+    ])
+
+    const results = await loadCargoPackages(cwd, {
+      logger: createConsola({
+        mockFn: (type) => (type === 'debug' ? debugLogger : () => {}),
+      }),
+    })
+
+    expect(results).toHaveLength(1)
+    expect(results[0]?.status).toBe('rejected')
+    expect(debugLogger).toHaveBeenCalledTimes(1)
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('Package could not be loaded:')
+    )
   })
 })
 

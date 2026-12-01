@@ -89,16 +89,16 @@ function parseTarballEntries(
 ): Map<string, TarballEntry> | null {
   const entries = new Map<string, TarballEntry>()
 
-  let failed = false
+  const state = { failed: false }
 
   const parser = new Parser()
 
   parser.on('warn', () => {
-    failed = true
+    state.failed = true
   })
 
   parser.on('error', () => {
-    failed = true
+    state.failed = true
   })
 
   parser.on('entry', (entry: ReadEntry) => {
@@ -124,7 +124,7 @@ function parseTarballEntries(
 
   parser.end(tarball)
 
-  return failed ? null : entries
+  return state.failed ? null : entries
 }
 
 /**

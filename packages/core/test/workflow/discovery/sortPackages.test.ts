@@ -12,8 +12,8 @@ function getPackageDirs(packages: Package[]) {
 test('resolves ties alphabetically by directory path', () => {
   const packages = [
     { location: 'c', name: 'c', dependencies: [] },
-    { location: 'b', name: undefined, dependencies: [] },
-    { location: '.', name: undefined, dependencies: [] as string[] },
+    { location: 'b', name: '', dependencies: [] },
+    { location: '.', name: '', dependencies: [] as string[] },
     { location: 'a', name: 'a', dependencies: [] },
   ] as Package[]
 
@@ -94,7 +94,7 @@ test('handles downstream circular loops connected to linear root dependencies', 
 
 test('handles complex graphs with interlocking cycles and shared leaf nodes', () => {
   const packages = [
-    { location: '.', name: undefined, dependencies: ['a', 'b'] },
+    { location: '.', name: '', dependencies: ['a', 'b'] },
     { location: 'a', name: 'a', dependencies: ['b', 'd'] },
     { location: 'b', name: 'b', dependencies: ['c'] },
     { location: 'c', name: 'c', dependencies: ['b', 'd', 'x'] },
