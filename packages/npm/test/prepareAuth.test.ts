@@ -192,7 +192,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
     getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })
@@ -208,7 +208,7 @@ test('rejects when the active pnpm release is the first dead zone release', asyn
     getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })
@@ -224,7 +224,7 @@ test('rejects when the active pnpm release is a dead zone prerelease', async () 
     getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
+      'NPM_TOKEN could not be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })
@@ -240,7 +240,7 @@ test('rejects when the active pnpm release predates the dead zone end as a prere
     getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.'
+      'NPM_TOKEN could not be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })
@@ -256,7 +256,7 @@ test('rejects when the pnpm version cannot be resolved', async () => {
     getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected: the pnpm version could not be resolved.'
+      'NPM_TOKEN could not be injected: the pnpm version could not be resolved, so configure the token in an .npmrc file, then retry the release.'
     )
   })
 })

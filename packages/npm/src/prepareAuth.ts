@@ -287,13 +287,13 @@ export async function prepareAuth(
 
     if (version === undefined) {
       throw new Error(
-        'NPM_TOKEN could not be injected: the pnpm version could not be resolved.'
+        'NPM_TOKEN could not be injected: the pnpm version could not be resolved, so configure the token in an .npmrc file, then retry the release.'
       )
     }
 
     if (isInPnpmEnvCredentialDeadZone(version)) {
       throw new Error(
-        `NPM_TOKEN could not be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials.`
+        `NPM_TOKEN could not be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.`
       )
     }
 
