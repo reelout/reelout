@@ -38,7 +38,7 @@ test('aborts when the release signal is already aborted', () => {
   expect(signal.aborted).toBe(true)
 })
 
-test('aborts when the timeout elapses while the release runs', async () => {
+test('aborts when the timeout elapses even though the release signal is live', async () => {
   const controller = new AbortController()
 
   const signal = requestSignal(controller.signal, 10)

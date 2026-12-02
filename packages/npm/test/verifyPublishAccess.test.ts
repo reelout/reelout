@@ -909,7 +909,7 @@ test('warns when the registry metadata lookup reports a plain 403 rejection', as
   })
 })
 
-test('treats a registry 401 as missing when the credentials were already validated', async () => {
+test('allows publishing despite a registry 401 when the credentials were already validated', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
@@ -946,7 +946,7 @@ test('treats a registry 401 as missing when the credentials were already validat
   })
 })
 
-test('treats a Yarn Berry 403 as missing when the credentials were already validated', async () => {
+test('allows publishing despite a Yarn Berry 403 when the credentials were already validated', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
