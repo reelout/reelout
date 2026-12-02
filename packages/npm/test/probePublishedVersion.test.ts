@@ -352,6 +352,38 @@ test('sends the Yarn scope credentials with the direct registry request', async 
   })
 })
 
+test('joins the packument URL against a path-prefixed publish registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await mkdir(path.join(cwd, 'a'), { recursive: true })
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      stringify({ npmScopes: { babel: { npmRegistryServer: MIRROR } } })
+    )
+
+    await writePackageJson(path.join(cwd, 'a'), {
+      name: '@babel/a',
+      publishConfig: { registry: 'https://reg.example.com/repository/npm' },
+    })
+
+    mockPackumentResponse(200, JSON.stringify({ versions: { '1.2.3': {} } }))
+
+    const probe = await probePublishedVersion(
+      context,
+      scopedPlan,
+      yarnBerryPackageManager
+    )
+
+    expect(probe.status).toBe('published')
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'https://reg.example.com/repository/npm/@babel%2Fa'
+    )
+  })
+})
+
 test('reads the Yarn scope settings from the workspace member directory', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

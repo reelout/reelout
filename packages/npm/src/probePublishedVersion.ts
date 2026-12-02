@@ -260,7 +260,11 @@ async function probeWithPackumentRequest(
 ): Promise<PublishedVersionStatus> {
   const target = `${name}@${version}`
 
-  const url = `${publishRegistry}${name.replace('/', '%2F')}`
+  // A path-prefixed registry keeps no trailing slash, so terminate the
+  // registry URL before joining the packument path.
+  const encodedName = name.replace('/', '%2F')
+
+  const url = `${publishRegistry.replace(/\/?$/, '/')}${encodedName}`
 
   const authorization = await resolveRegistryAuthorization(
     context,
