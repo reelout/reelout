@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.5](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.4...%40reelout%2Fcontext%400.9.5) (2026-12-02)
+
+### Bug Fixes
+
+- correct authentication detection and publishing gates ([#43](https://github.com/reelout/reelout/issues/43)) ([74948e5](https://github.com/reelout/reelout/commit/74948e58370e7662f7507c5fb83e1dbd5dd1587e))
+
 ## [0.9.4](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.3...%40reelout%2Fcontext%400.9.4) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES
