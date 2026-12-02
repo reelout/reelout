@@ -27,8 +27,9 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * `registry.yarnpkg.com` host never contributes the other host's
  * credentials — mirroring how the package managers resolve registry
  * credentials. Falls back to an `NPM_TOKEN` bearer token when no
- * ambient credentials exist and the request is served by the publish
- * registry's origin, so the token is never sent to an unrelated host.
+ * ambient credentials exist and the request stays inside the publish
+ * registry's path on its origin, so the token is never sent to another
+ * host or to a path the registry does not serve.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -76,21 +77,38 @@ export async function resolveRegistryAuthorization(
     normalizedPublishRegistry ??
     (await resolvePublishRegistry(context, pkg, packageManager))
 
-  return registryOriginsMatch(tokenPublishRegistry, requestUrl)
+  return registryServesRequest(tokenPublishRegistry, requestUrl)
     ? `Bearer ${token}`
     : undefined
 }
 
 /**
- * Check whether a registry and a request URL share the same origin.
+ * Check whether a registry serves a request URL.
  *
- * @param registry Registry URL the package publishes to
+ * Matches when both URLs parse, share an origin, and the request path
+ * stays inside the registry's path, so a token scoped to the registry
+ * never travels to another path on the same host. The registry's path
+ * counts as a directory prefix — a trailing slash is added when
+ * missing — and a registry at the host root serves every path on it.
+ *
+ * @param registry Registry URL that may serve the request
  * @param requestUrl Absolute URL of the registry request
- * @returns True when both URLs parse and share an origin, false otherwise
+ * @returns True when the request stays inside the registry's path on
+ * its origin, false otherwise
  */
-function registryOriginsMatch(registry: string, requestUrl: string): boolean {
+function registryServesRequest(registry: string, requestUrl: string): boolean {
   try {
-    return new URL(registry).origin === new URL(requestUrl).origin
+    const registryUrl = new URL(registry)
+    const request = new URL(requestUrl)
+
+    const registryPath = registryUrl.pathname.endsWith('/')
+      ? registryUrl.pathname
+      : `${registryUrl.pathname}/`
+
+    return (
+      registryUrl.origin === request.origin &&
+      request.pathname.startsWith(registryPath)
+    )
   } catch {
     return false
   }
