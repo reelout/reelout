@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.7](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.6...%40reelout%2Fcontext%400.9.7) (2026-12-02)
+
+### Bug Fixes
+
+- harden registry credential matching and registry targeting across npm and Yarn ([#46](https://github.com/reelout/reelout/issues/46)) ([fbd351e](https://github.com/reelout/reelout/commit/fbd351ee7cac8606a704cd4a791dc4a9a1cae873))
+
 ## [0.9.6](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.5...%40reelout%2Fcontext%400.9.6) (2026-12-02)
 
 ### Bug Fixes
