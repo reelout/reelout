@@ -140,13 +140,13 @@ test('matches the Yarn Berry expired credential whoami rejection', () => {
   ).toBe(true)
 })
 
-test('matches every shared rejection through the whoami rejection check', () => {
+test('matches every shared rejection through the authenticated-request rejection check', () => {
   expect(isAuthenticatedRequestRejected(new Error('npm error code E401'))).toBe(
     true
   )
 })
 
-test('ignores unreachable registry errors through the whoami rejection check', () => {
+test('ignores unreachable registry errors through the authenticated-request rejection check', () => {
   expect(
     isAuthenticatedRequestRejected(
       new Error('getaddrinfo ENOTFOUND registry.npmjs.org')
@@ -154,7 +154,7 @@ test('ignores unreachable registry errors through the whoami rejection check', (
   ).toBe(false)
 })
 
-test('ignores registry outages through the whoami rejection check', () => {
+test('ignores registry outages through the authenticated-request rejection check', () => {
   expect(
     isAuthenticatedRequestRejected(
       new Error(
