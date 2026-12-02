@@ -88,6 +88,26 @@ test('returns npm configuration environment variables when package manager is np
   })
 })
 
+test('drops the disposal symbol when the prepared environment is spread into a child environment', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await using env = await prepareAuth(context, pkg1, { isNpm: true })
+
+    expect(Object.hasOwn(env ?? {}, Symbol.asyncDispose)).toBe(true)
+
+    const spread = { ...env }
+
+    expect(Object.keys(spread)).toEqual([
+      'npm_config_//registry.npmjs.org/:_authToken',
+    ])
+
+    expect(Symbol.asyncDispose in spread).toBe(false)
+  })
+})
+
 test('returns npm and pnpm configuration environment variables when package manager is pnpm', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
