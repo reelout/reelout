@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.2](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.1...%40reelout%2Fnpm%400.16.2) (2026-12-02)
+
+### Bug Fixes
+
+- harden credential detection and name missing-auth remedies across npm, Yarn, and Cargo ([#45](https://github.com/reelout/reelout/issues/45)) ([bc2ab53](https://github.com/reelout/reelout/commit/bc2ab5327f1cba2e07fd74c860a80289747089bd))
+
 ## [0.16.1](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.0...%40reelout%2Fnpm%400.16.1) (2026-12-02)
 
 ### Bug Fixes
