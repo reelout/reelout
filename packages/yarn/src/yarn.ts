@@ -12,7 +12,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
-  describeMissingAuthRemedies,
+  describeMissingAuthRemedySuffix,
   describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
@@ -131,9 +131,10 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
           context.logger.warn(colors.yellow(oidcVersionDiagnosis))
         }
 
-        const remedies = describeMissingAuthRemedies(context, packageManager)
-
-        const remedySuffix = remedies.length > 0 ? ` ${remedies.join(' ')}` : ''
+        const remedySuffix = describeMissingAuthRemedySuffix(
+          context,
+          packageManager
+        )
 
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and
         // Yarn Classic from ".npmrc", so the message names the file the
