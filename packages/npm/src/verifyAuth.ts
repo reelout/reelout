@@ -67,10 +67,9 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * CircleCI, whose OIDC publish support Yarn added later — and no
  * ambient registry credentials take precedence — `token` when
  * `NPM_TOKEN` or ambient registry credentials exist, and `none` when no
- * credentials are
- * configured. Yarn Classic releases never classify as `oidc`: the
- * registry offers no OIDC exchange for Yarn Classic, so their OIDC
- * environment tokens are ignored and token-shaped credentials decide.
+ * credentials are configured. Yarn Classic releases never classify as
+ * `oidc`: the registry offers no OIDC exchange for Yarn Classic, so their
+ * OIDC environment tokens are ignored and token-shaped credentials decide.
  * Token-shaped credentials are validated with a `whoami` pre-flight
  * against the publish registry so expired tokens fail before packages
  * are published, reporting rejected credentials as invalid, missing
