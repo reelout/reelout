@@ -14,31 +14,34 @@ import { resolveCargoHome } from './resolveCargoHome'
  * credential provider.
  *
  * Detects the configuration cargo consults before falling back to a
- * plain registry token: a non-blank `CARGO_REGISTRY_CREDENTIAL_PROVIDER`
- * environment variable, or a non-blank `[registry]` `credential-provider`
- * entry — a string or an array of path and arguments, whitespace-only
- * values counting as absent — of cargo's credentials file
- * (`$CARGO_HOME/credentials`, or `$CARGO_HOME/credentials.toml` when the
- * extension-less file does not exist, cargo reading the extension-less
- * file when both exist; `CARGO_HOME` defaults to `~/.cargo`) or of the
- * cargo configuration files — the home configuration and the
- * configuration of every `.cargo` directory between the filesystem root
- * and the working directory — or a credential provider beyond the
- * built-in `cargo:token` in the merged global provider list: the
+ * plain registry token. Detection covers a non-blank
+ * `CARGO_REGISTRY_CREDENTIAL_PROVIDER` environment variable and a
+ * non-blank `[registry]` `credential-provider` entry of cargo's
+ * credentials file and of the cargo configuration files. The
+ * `credential-provider` entry is a string or an array of path and
+ * arguments, whitespace-only values counting as absent. The
+ * credentials file is `$CARGO_HOME/credentials`, or
+ * `$CARGO_HOME/credentials.toml` when the extension-less file does
+ * not exist, cargo reading the extension-less file when both exist;
+ * `CARGO_HOME` defaults to `~/.cargo`. The configuration files are
+ * the home configuration and the configuration of every `.cargo`
+ * directory between the filesystem root and the working directory.
+ * Detection also covers a credential provider beyond the built-in
+ * `cargo:token` in the merged global provider list: the
  * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,
  * whitespace-separated, and the `[registry]`
  * `global-credential-providers` arrays of the credentials and
- * configuration files concatenate the way cargo merges them, and a list
- * whose entries are all `cargo:token` equals the built-in default cargo
- * falls back to, so only another provider detects. The pre-1.73
- * `credential-process` key is not detected, because cargo renamed it
- * to `credential-provider` in 1.73 and stabilized registry
- * authentication in 1.74 without reading `credential-process` again,
- * and a `[credential-alias]` table alone does not detect either,
- * because aliases only resolve provider entries that reference them.
- * The resolved providers are never written or logged; detection only
- * decides whether cargo authenticates itself, in which case no registry
- * token is injected into any `cargo` command.
+ * configuration files concatenate the way cargo merges them, and a
+ * list whose entries are all `cargo:token` equals the built-in
+ * default cargo falls back to, so only another provider detects. The
+ * pre-1.73 `credential-process` key is not detected, because cargo
+ * renamed it to `credential-provider` in 1.73 and stabilized registry
+ * authentication in 1.74 without reading `credential-process` again.
+ * A `[credential-alias]` table alone does not detect either, because
+ * aliases only resolve provider entries that reference them. The
+ * resolved providers are never written or logged. Detection only
+ * decides whether cargo authenticates itself, in which case no
+ * registry token is injected into any `cargo` command.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
