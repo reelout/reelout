@@ -2003,6 +2003,47 @@ test('passes the injected registry token to spawned npm access commands for pnpm
   })
 })
 
+test('passes the injected registry token to spawned npm access commands for Yarn Berry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: '@scope/pkg' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('other-user'),
+      collaborators: JSON.stringify({ 'mock-user': 'write' }),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn', true)
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls[2]).toEqual([
+      'npm',
+      [
+        'access',
+        'ls-collaborators',
+        '@scope/pkg',
+        '--json',
+        '--registry',
+        YARNPKG,
+      ],
+      expect.objectContaining({
+        env: expect.objectContaining({
+          YARN_NPM_AUTH_TOKEN: 'mock-npm-token',
+          'npm_config_//registry.yarnpkg.com/:_authToken': 'mock-npm-token',
+        }),
+      }),
+    ])
+  })
+})
+
 test('passes both credential key prefixes to spawned pnpm commands', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
