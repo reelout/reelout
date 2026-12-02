@@ -13,6 +13,7 @@ import {
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
+import { describeMissingAuthRemedySuffix } from './describeMissingAuthRemedySuffix'
 import { hasPackageManifest } from './hasPackageManifest'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
@@ -26,7 +27,7 @@ import { resolveProvenance } from './resolveProvenance'
 import { resolveWorkspaceMembers } from './resolveWorkspaceMembers'
 import type { PublishAccess } from './types'
 import { verifyPublishAccess } from './verifyPublishAccess'
-import { describeMissingAuthRemedySuffix, verifyAuth } from './verifyAuth'
+import { verifyAuth } from './verifyAuth'
 import {
   assertOidcCapablePackageManager,
   verifyTrustedPublishing,

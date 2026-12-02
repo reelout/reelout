@@ -5,8 +5,6 @@ import '../../../test/mock/env'
 
 import {
   DEFAULT_YARN_REGISTRY,
-  describeMissingAuthRemedies,
-  describeMissingAuthRemedySuffix,
   hasVerifiedRegistryCredentials,
   verifyAuth,
   type PackageManagerInfo,
@@ -768,72 +766,4 @@ test('rejects with the unmatched registry diagnosis when the publish registry is
     )
     expect((error as Error).cause).toBe(requestError)
   })
-})
-
-test('describes the NODE_AUTH_TOKEN remedy when the release carries NODE_AUTH_TOKEN', () => {
-  expect(
-    describeMissingAuthRemedies(
-      { env: { NODE_AUTH_TOKEN: 'mock-node-auth-token' } },
-      { isNpm: true }
-    )
-  ).toEqual([
-    'NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.',
-  ])
-})
-
-test('describes no remedies when no recognized authentication configuration exists', () => {
-  expect(describeMissingAuthRemedies({ env: {} }, { isNpm: true })).toEqual([])
-})
-
-test('ignores whitespace-only NODE_AUTH_TOKEN', () => {
-  expect(
-    describeMissingAuthRemedies(
-      { env: { NODE_AUTH_TOKEN: '   ' } },
-      { isNpm: true }
-    )
-  ).toEqual([])
-})
-
-test('describes the Yarn Classic remedy when OIDC environment tokens exist', () => {
-  expect(
-    describeMissingAuthRemedies(
-      { env: { NPM_ID_TOKEN: 'mock-npm-id-token' } },
-      { isYarn: true, isYarnClassic: true }
-    )
-  ).toEqual([
-    'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.',
-  ])
-})
-
-test('describes no Yarn Classic remedy without OIDC environment tokens', () => {
-  expect(
-    describeMissingAuthRemedies(
-      { env: {} },
-      { isYarn: true, isYarnClassic: true }
-    )
-  ).toEqual([])
-})
-
-test('describes no Yarn Classic remedy for Yarn Berry releases', () => {
-  expect(
-    describeMissingAuthRemedies(
-      { env: { NPM_ID_TOKEN: 'mock-npm-id-token' } },
-      { isYarn: true, isYarnBerry: true }
-    )
-  ).toEqual([])
-})
-
-test('formats the missing-credentials remedies with a leading space', () => {
-  expect(
-    describeMissingAuthRemedySuffix(
-      { env: { NODE_AUTH_TOKEN: 'mock-node-auth-token' } },
-      { isNpm: true }
-    )
-  ).toBe(
-    ' NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
-  )
-})
-
-test('formats an empty suffix when no missing-credentials remedies apply', () => {
-  expect(describeMissingAuthRemedySuffix({ env: {} }, { isNpm: true })).toBe('')
 })

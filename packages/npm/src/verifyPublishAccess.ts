@@ -4,6 +4,7 @@
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { colors } from 'consola/utils'
+import { credentialsRejectedError } from './credentialsRejectedError'
 import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import {
@@ -34,7 +35,6 @@ import {
   markVerifiedRegistryCredentials,
   warnValidatedRegistryAuthError,
 } from './verifiedRegistryCredentials'
-import { credentialsRejectedError } from './verifyAuth'
 
 /**
  * The outcome of verifying publish permission for a release plan.

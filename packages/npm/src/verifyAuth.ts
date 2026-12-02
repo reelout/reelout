@@ -3,6 +3,7 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
+import { credentialsRejectedError } from './credentialsRejectedError'
 import {
   hasAuth,
   hasOIDCAuth,
@@ -12,40 +13,9 @@ import {
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
-import { getTokenInjectionFailure, prepareAuth, type Env } from './prepareAuth'
+import { prepareAuth, type Env } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
-
-/**
- * Report that the registry credentials are invalid or expired.
- */
-export const INVALID_CREDENTIALS_MESSAGE =
-  'NPM_TOKEN or ambient registry credentials are invalid or expired.'
-
-/**
- * Build the error for a registry lookup that rejected the configured
- * credentials.
- *
- * Reports the recorded reason the `NPM_TOKEN` could not be injected for
- * the registry instead of the generic invalid-credentials message, so a
- * skipped injection surfaces its own diagnosis, and carries the rejected
- * lookup's error as the cause.
- *
- * @param context Release context carrying the injection state
- * @param registry Registry URL the rejected lookup ran against
- * @param error The error from the rejected lookup
- * @returns The error reporting the rejected credentials
- */
-export function credentialsRejectedError(
-  context: ReleaseContext,
-  registry: string,
-  error: unknown
-): Error {
-  return new Error(
-    getTokenInjectionFailure(context, registry) ?? INVALID_CREDENTIALS_MESSAGE,
-    { cause: error }
-  )
-}
 
 /**
  * The kind of registry authentication detected for a release.
@@ -55,63 +25,6 @@ export function credentialsRejectedError(
  * - `token`: `NPM_TOKEN` or ambient registry credentials are present.
  */
 export type AuthKind = 'none' | 'oidc' | 'token'
-
-/**
- * Describe the remedies for a release without registry credentials.
- *
- * Reports the configuration a release without registry credentials
- * plausibly carries, so the missing-credentials failure names what to
- * change: a `NODE_AUTH_TOKEN` environment variable — GitHub Actions'
- * convention for npm publishing, which the release does not read in
- * favor of `NPM_TOKEN` — and OIDC environment tokens under Yarn
- * Classic, whose registry offers no OIDC exchange for Yarn Classic's
- * publish command.
- *
- * @param context Release context containing environment variables
- * @param packageManager Information about the active package manager
- * @returns Remedies for the detected configuration, empty when none apply
- */
-export function describeMissingAuthRemedies(
-  context: Pick<ReleaseContext, 'env'>,
-  packageManager: Partial<PackageManagerInfo>
-): string[] {
-  const remedies: string[] = []
-
-  if (context.env.NODE_AUTH_TOKEN?.trim()) {
-    remedies.push(
-      'NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
-    )
-  }
-
-  if (packageManager.isYarnClassic && hasOIDCAuth(context.env)) {
-    remedies.push(
-      'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
-    )
-  }
-
-  return remedies
-}
-
-/**
- * Format the missing-credentials remedies for appending to a failure
- * message.
- *
- * Joins the remedies `describeMissingAuthRemedies` reports with a
- * leading space, so appending the result to a message adds the
- * remedies and leaves the message unchanged when none apply.
- *
- * @param context Release context containing environment variables
- * @param packageManager Information about the active package manager
- * @returns The formatted remedies, empty when none apply
- */
-export function describeMissingAuthRemedySuffix(
-  context: Pick<ReleaseContext, 'env'>,
-  packageManager: Partial<PackageManagerInfo>
-): string {
-  const remedies = describeMissingAuthRemedies(context, packageManager)
-
-  return remedies.length > 0 ? ` ${remedies.join(' ')}` : ''
-}
 
 /**
  * Verify that registry authentication is available for a release.
