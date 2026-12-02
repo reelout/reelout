@@ -472,7 +472,7 @@ test('prefers Yarn Berry per-registry credentials from npmRegistries', async () 
   })
 })
 
-test('finds Yarn Berry npmRegistries credentials configured for the aliasing host', async () => {
+test('does not use Yarn Berry npmRegistries credentials configured for the aliasing host', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -486,7 +486,7 @@ test('finds Yarn Berry npmRegistries credentials configured for the aliasing hos
     await downloadPublishedTarball(context, plan, yarnBerry, TARBALL_URL)
 
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-      headers: { authorization: 'Bearer mock-registry-token' },
+      headers: {},
       signal: expect.any(AbortSignal),
     })
   })
@@ -626,7 +626,7 @@ test('uses top-level Yarn Berry npmjs credentials for the aliasing yarnpkg tarba
   })
 })
 
-test('finds npm credentials configured for the aliasing yarnpkg host', async () => {
+test('does not use npm credentials configured for the aliasing yarnpkg host', async () => {
   await writeFile(
     path.join(HOME_DIR, '.npmrc'),
     '//registry.yarnpkg.com/:_authToken=mock-alias-token'
@@ -637,12 +637,12 @@ test('finds npm credentials configured for the aliasing yarnpkg host', async () 
   await downloadPublishedTarball(context, plan, npm, TARBALL_URL)
 
   expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-    headers: { authorization: 'Bearer mock-alias-token' },
+    headers: {},
     signal: expect.any(AbortSignal),
   })
 })
 
-test('finds npm credentials configured for npmjs when the tarball is served by the aliasing host', async () => {
+test('does not use npm credentials configured for npmjs when the tarball is served by the aliasing host', async () => {
   await writeFile(
     path.join(HOME_DIR, '.npmrc'),
     '//registry.npmjs.org/:_authToken=mock-alias-token'
@@ -653,7 +653,7 @@ test('finds npm credentials configured for npmjs when the tarball is served by t
   await downloadPublishedTarball(context, plan, npm, YARNPKG_TARBALL_URL)
 
   expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-    headers: { authorization: 'Bearer mock-alias-token' },
+    headers: {},
     signal: expect.any(AbortSignal),
   })
 })

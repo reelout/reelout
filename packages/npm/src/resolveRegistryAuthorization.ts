@@ -2,16 +2,13 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { formatError } from '@reelout/core'
+import { formatError, registerSecretValue } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
-import {
-  getRegistryCredentialAliases,
-  normalizeRegistry,
-} from './normalizeRegistry'
+import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 
@@ -25,10 +22,13 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * keys from it, then the request URL's path-scoped registry prefixes,
  * most specific first, down to its origin, because path-scoped
  * credentials such as a GitLab project's npm endpoint are keyed by the
- * full URL, not just its origin. Falls back to an `NPM_TOKEN` bearer
- * token when no ambient credentials exist and the request is served by
- * the publish registry's origin, so the token is never sent to an
- * unrelated host.
+ * full URL, not just its origin. Every lookup is keyed by the candidate
+ * registry itself — an alias domain such as the public npm registry's
+ * `registry.yarnpkg.com` host never contributes the other host's
+ * credentials — mirroring how the package managers resolve registry
+ * credentials. Falls back to an `NPM_TOKEN` bearer token when no
+ * ambient credentials exist and the request is served by the publish
+ * registry's origin, so the token is never sent to an unrelated host.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -153,9 +153,7 @@ function registriesFromRequestUrl(requestUrl: string): string[] {
  * registry's `npmRegistries` entry, and finally the top-level
  * configuration, which applies to any registry without a
  * registry-specific entry of its own, mirroring how Yarn itself
- * resolves `npmAuthToken` and `npmAuthIdent` values. Registries
- * sharing credentials with a candidate, such as the public npm
- * registry's alias host, are checked alongside it. The Yarn
+ * resolves `npmAuthToken` and `npmAuthIdent` values. The Yarn
  * configuration is read from the package directory, so workspace
  * members resolve their own registry settings while inheriting the
  * workspace's configuration through Yarn's ancestor resolution.
@@ -207,21 +205,12 @@ async function resolveYarnRegistryAuthorization(
       hasRegistryEntry = true
     }
 
-    for (const candidate of getRegistryCredentialAliases(registry)) {
-      const candidateConfiguration =
-        candidate === registry
-          ? registryConfiguration
-          : npmConfigUtils.getRegistryConfiguration(candidate, {
-              configuration,
-            })
+    const registryAuthorization = authorizationFromYarnConfig(
+      registryConfiguration
+    )
 
-      const candidateAuthorization = authorizationFromYarnConfig(
-        candidateConfiguration
-      )
-
-      if (candidateAuthorization) {
-        return candidateAuthorization
-      }
+    if (registryAuthorization) {
+      return registryAuthorization
     }
   }
 
@@ -239,12 +228,12 @@ async function resolveYarnRegistryAuthorization(
  *
  * Reads the effective `.npmrc` configuration and extracts each
  * candidate registry's bearer token or legacy basic-auth credentials.
- * Registries sharing credentials with a candidate, such as the public
- * npm registry's alias host, are checked alongside it. The npm
- * configuration is read from the package directory, so workspace
- * members resolve their own `.npmrc` credentials while inheriting the
- * workspace's configuration through the npm configuration's ancestor
- * resolution.
+ * Every credential value read is registered for redaction, in memory,
+ * so a child process echoing its configuration cannot leak it into the
+ * logs. The npm configuration is read from the package directory, so
+ * workspace members resolve their own `.npmrc` credentials while
+ * inheriting the workspace's configuration through the npm
+ * configuration's ancestor resolution.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -271,16 +260,17 @@ async function resolveNpmRegistryAuthorization(
   }
 
   for (const registry of registries) {
-    for (const candidate of getRegistryCredentialAliases(registry)) {
-      const credentials = config.getCredentialsByURI(candidate)
+    const credentials = config.getCredentialsByURI(registry)
 
-      if (credentials.token) {
-        return `Bearer ${credentials.token}`
-      }
+    registerSecretValue(credentials.token)
+    registerSecretValue(credentials.auth)
 
-      if (credentials.auth) {
-        return `Basic ${credentials.auth}`
-      }
+    if (credentials.token) {
+      return `Bearer ${credentials.token}`
+    }
+
+    if (credentials.auth) {
+      return `Basic ${credentials.auth}`
     }
   }
 
@@ -293,6 +283,9 @@ async function resolveNpmRegistryAuthorization(
  * Prefers the registry's bearer token and falls back to its basic-auth
  * ident, base64-encoding a plaintext `user:token` value the way Yarn
  * itself does while passing an already-encoded ident through unchanged.
+ * Every credential value read is registered for redaction, in memory,
+ * so a child process echoing its configuration cannot leak it into the
+ * logs.
  *
  * @param config The Yarn scope, registry, or top-level configuration to read
  * @returns The authorization header value, or undefined without credentials
@@ -303,12 +296,16 @@ function authorizationFromYarnConfig(
   const token = config?.get('npmAuthToken')
 
   if (typeof token === 'string' && token) {
+    registerSecretValue(token)
+
     return `Bearer ${token}`
   }
 
   const ident = config?.get('npmAuthIdent')
 
   if (typeof ident === 'string' && ident) {
+    registerSecretValue(ident)
+
     return ident.includes(':')
       ? `Basic ${Buffer.from(ident).toString('base64')}`
       : `Basic ${ident}`

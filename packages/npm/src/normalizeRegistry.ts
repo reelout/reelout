@@ -36,15 +36,17 @@ export function normalizeRegistry(
 }
 
 /**
- * List the registry URLs whose credentials are shared with a registry.
+ * List a registry and its alias domain.
  *
  * `registry.yarnpkg.com` is a pure alias domain of `registry.npmjs.org`,
- * so credentials configured for one host are also looked up for the
- * other, in both directions. Every other registry shares credentials
- * only with itself. The order prefers the given registry over its alias.
+ * so the two hosts serve the same registry and share credentials.
+ * Every other registry is listed alone. The order prefers the given
+ * registry over its alias. Credential lookups stay keyed by the
+ * configured registry host — the pair only serves same-service
+ * detection, such as gating Yarn Berry's token injection.
  *
  * @param registry Registry URL string to expand
- * @returns The registry and its credential-sharing alias, when one exists
+ * @returns The registry and its alias, when one exists
  */
 export function getRegistryCredentialAliases(registry: string): string[] {
   let url: URL

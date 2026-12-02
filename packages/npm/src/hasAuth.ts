@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { isCI, isGitHubActions, isTruthyString } from '@reelout/core'
+import {
+  isCI,
+  isGitHubActions,
+  isTruthyString,
+  registerSecretValue,
+} from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -148,6 +153,9 @@ export async function prefersConfiguredYarnAuth(
  * registry credentials. Both lookups anchor at the package directory,
  * so per-package credential files apply first and workspace-level
  * configuration still applies through the loaders' ancestor resolution.
+ * Every credential value read here is registered for redaction, in
+ * memory, so a child process echoing its configuration cannot leak the
+ * value into the logs.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -165,7 +173,13 @@ async function hasConfiguredAuthForRegistry(
     const hasTokenOrIdent = (
       config: YarnConfigurationSection | null | undefined
     ) => {
-      return Boolean(config?.get('npmAuthToken') || config?.get('npmAuthIdent'))
+      const token = config?.get('npmAuthToken')
+      const ident = config?.get('npmAuthIdent')
+
+      registerSecretValue(typeof token === 'string' ? token : undefined)
+      registerSecretValue(typeof ident === 'string' ? ident : undefined)
+
+      return Boolean(token || ident)
     }
 
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))
@@ -181,11 +195,10 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
-    // Credentials configured under the registry's credential-sharing
-    // alias host do not count: Yarn's own exact registry lookup decides
-    // authentication, and alias awareness belongs to credential
-    // injection and ReelOut's HTTP resolution, where Yarn itself
-    // applies the alias.
+    // Credentials configured under the registry's alias host do not
+    // count: Yarn's own registry lookup — and npm's — reads credentials
+    // keyed by the configured registry host only, so the alias host's
+    // credentials never authenticate a publish to this registry.
     const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
       registry,
       { configuration }
@@ -209,6 +222,9 @@ async function hasConfiguredAuthForRegistry(
   })
 
   const credentials = config.getCredentialsByURI(registry)
+
+  registerSecretValue(credentials.token)
+  registerSecretValue(credentials.auth)
 
   return Boolean(credentials.token || credentials.auth)
 }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { registerSecretValue } from '@reelout/core'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -28,8 +29,11 @@ import { resolveCargoHome } from './resolveCargoHome'
  * directories overriding shallower ones, the way cargo merges them.
  * The resolved token is never written or logged; it only
  * decides whether registry credentials exist and gates the
- * trusted-publishing verification path. It is not injected into any
- * `cargo` command, whose environment passes through untouched — the
+ * trusted-publishing verification path. It is registered for
+ * redaction — in process memory only, never persisted — so a `cargo`
+ * command echoing its configuration cannot leak it into the logs. It
+ * is not injected into any `cargo` command, whose environment passes
+ * through untouched — the
  * trusted-publishing exchange token is the one injected into `cargo
  * publish` as `CARGO_REGISTRY_TOKEN`.
  *
@@ -38,6 +42,24 @@ import { resolveCargoHome } from './resolveCargoHome'
  * @returns The resolved token, or undefined when no credentials exist
  */
 export async function resolveCargoToken(
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+): Promise<string | undefined> {
+  const token = await readCargoToken(context)
+
+  registerSecretValue(token)
+
+  return token
+}
+
+/**
+ * Read the crates.io registry token from the first configuration
+ * source that carries one.
+ *
+ * @param context Release context containing working directory,
+ * environment variables, and logger
+ * @returns The resolved token, or undefined when no source carries one
+ */
+async function readCargoToken(
   context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
 ): Promise<string | undefined> {
   const envToken = context.env.CARGO_REGISTRY_TOKEN?.trim()

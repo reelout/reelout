@@ -2,10 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { Package } from '@reelout/core'
+import { redactSecrets } from '@reelout/core'
 import {
   describeYarnOidcVersionBlocker,
   hasAuth,
   hasConfiguredAuth,
+  resolveRegistryAuthorization,
   type PackageManagerInfo,
 } from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -119,6 +121,42 @@ test('returns true when local .npmrc defines an authentication token for the reg
     await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
 
     expect(await hasAuth(context, pkg1, {})).toBe(true)
+  })
+})
+
+test('registers the .npmrc registry token for redaction', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=npmrc-file-token-value'
+    )
+
+    expect(await hasAuth(context, pkg1, {})).toBe(true)
+
+    expect(redactSecrets('npm echoed: npmrc-file-token-value', {})).toBe(
+      'npm echoed: [REDACTED]'
+    )
+  })
+})
+
+test('registers the Yarn configuration token for redaction', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmAuthToken: yarn-file-token-value\n'
+    )
+
+    expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
+
+    expect(redactSecrets('yarn echoed: yarn-file-token-value', {})).toBe(
+      'yarn echoed: [REDACTED]'
+    )
   })
 })
 
@@ -411,6 +449,36 @@ test("returns false when Yarn Berry credentials are configured only under the re
 
     expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(false)
     expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg1,
+        yarn2,
+        YARNPKG,
+        undefined
+      )
+    ).toBeUndefined()
+  })
+})
+
+test("returns false when npm credentials are configured only under the registry's credential-sharing alias host", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(
+      npmrc,
+      '//registry.yarnpkg.com/:_authToken=mock-npm-token\n'
+    )
+
+    expect(await hasConfiguredAuth(context, pkg1, {})).toBe(false)
+    expect(await hasAuth(context, pkg1, {})).toBe(false)
+
+    expect(
+      await resolveRegistryAuthorization(context, pkg1, {}, NPMJS, undefined)
+    ).toBeUndefined()
   })
 })
 
