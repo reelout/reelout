@@ -1717,6 +1717,64 @@ test('fails fast before publishing when registry authentication is unavailable i
   expect(execCommand).toHaveBeenCalledTimes(0)
 })
 
+test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailable', async () => {
+  context.env = { NODE_AUTH_TOKEN: 'mock-node-auth-token' }
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '0.0.0' }),
+  })
+
+  context.plans = [
+    {
+      package: { provider: PLUGIN_NAME, location: 'a' },
+      history: [] as GitCommit[],
+      release: { version: '1.2.3' },
+    },
+  ] as ReleasePlan[]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(publishPackage).toHaveBeenCalledTimes(0)
+  expect(execCommand).toHaveBeenCalledTimes(0)
+  expect(
+    logger.mock.calls.filter(
+      ([message]) =>
+        typeof message === 'string' &&
+        message.includes(
+          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+        )
+    )
+  ).toHaveLength(1)
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailable in strict mode', async () => {
+  context.strict = true
+
+  context.env = { NODE_AUTH_TOKEN: 'mock-node-auth-token' }
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '0.0.0' }),
+  })
+
+  context.plans = [
+    {
+      package: { provider: PLUGIN_NAME, location: 'a' },
+      history: [] as GitCommit[],
+      release: { version: '1.2.3' },
+    },
+  ] as ReleasePlan[]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+  )
+
+  expect(publishPackage).toHaveBeenCalledTimes(0)
+  expect(execCommand).toHaveBeenCalledTimes(0)
+})
+
 test('rejects workflow execution when registry authentication verification fails', async () => {
   context.env = { NPM_TOKEN: 'mock-expired-token' }
 

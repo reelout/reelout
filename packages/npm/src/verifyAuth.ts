@@ -57,6 +57,42 @@ export function credentialsRejectedError(
 export type AuthKind = 'none' | 'oidc' | 'token'
 
 /**
+ * Describe the remedies for a release without registry credentials.
+ *
+ * Reports the configuration a release without registry credentials
+ * plausibly carries, so the missing-credentials failure names what to
+ * change: a `NODE_AUTH_TOKEN` environment variable — GitHub Actions'
+ * convention for npm publishing, which the release does not read in
+ * favor of `NPM_TOKEN` — and OIDC environment tokens under Yarn
+ * Classic, whose registry offers no OIDC exchange for Yarn Classic's
+ * publish command.
+ *
+ * @param context Release context containing environment variables
+ * @param packageManager Information about the active package manager
+ * @returns Remedies for the detected configuration, empty when none apply
+ */
+export function describeMissingAuthRemedies(
+  context: Pick<ReleaseContext, 'env'>,
+  packageManager: Partial<PackageManagerInfo>
+): string[] {
+  const remedies: string[] = []
+
+  if (context.env.NODE_AUTH_TOKEN?.trim()) {
+    remedies.push(
+      'NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+    )
+  }
+
+  if (packageManager.isYarnClassic && hasOIDCAuth(context.env)) {
+    remedies.push(
+      'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
+    )
+  }
+
+  return remedies
+}
+
+/**
  * Verify that registry authentication is available for a release.
  *
  * Classifies the configured authentication as `oidc` when the release
