@@ -165,10 +165,7 @@ async function hasConfiguredAuthForRegistry(
     const hasTokenOrIdent = (
       config: YarnConfigurationSection | null | undefined
     ) => {
-      const token = config?.get('npmAuthToken')
-      const ident = config?.get('npmAuthIdent')
-
-      return Boolean(token || ident)
+      return Boolean(config?.get('npmAuthToken') || config?.get('npmAuthIdent'))
     }
 
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))

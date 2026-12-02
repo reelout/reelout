@@ -13,11 +13,14 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  *
  * Points the context's release channel dist-tag — or `latest` when no channel
  * is configured — at the released version when the registry's current tag does
- * not already reference it. The command targets the plan's resolved publish
- * registry — npm and pnpm through `--registry`, Yarn Berry through the
- * `YARN_NPM_REGISTRY_SERVER` environment, because `yarn npm tag` otherwise
- * resolves its own default registry instead of the manifest's publish
- * registry. Previews the command without running it in dry-run mode.
+ * not already reference it. npm and pnpm receive the registry through
+ * `--registry`. Yarn Berry resolves the tag destination on its own, but the
+ * command fetches the current dist-tags from the registry it resolves for
+ * fetches first and fails when the package only exists on the publish
+ * registry, so the resolved registry is passed through the
+ * `YARN_NPM_REGISTRY_SERVER` environment to keep that request on the publish
+ * registry — a scope's `npmRegistryServer` still takes precedence over the
+ * environment. Previews the command without running it in dry-run mode.
  *
  * @param context Release context containing environment and working directory
  * @param plan Release plan describing the published package

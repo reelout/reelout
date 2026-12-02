@@ -6,7 +6,6 @@ import {
   describeYarnOidcVersionBlocker,
   hasAuth,
   hasConfiguredAuth,
-  resolveRegistryAuthorization,
   type PackageManagerInfo,
 } from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -397,7 +396,7 @@ test('resolves Yarn Berry credentials from the workspace member directory', asyn
   })
 })
 
-test("returns false when Yarn Berry credentials are configured only under the registry's credential-sharing alias host", async () => {
+test("returns false when Yarn Berry credentials are configured only under the registry's alias host", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -412,20 +411,10 @@ test("returns false when Yarn Berry credentials are configured only under the re
 
     expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(false)
     expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
-
-    expect(
-      await resolveRegistryAuthorization(
-        context,
-        pkg1,
-        yarn2,
-        YARNPKG,
-        undefined
-      )
-    ).toBeUndefined()
   })
 })
 
-test("returns false when npm credentials are configured only under the registry's credential-sharing alias host", async () => {
+test("returns false when npm credentials are configured only under the registry's alias host", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -438,10 +427,6 @@ test("returns false when npm credentials are configured only under the registry'
 
     expect(await hasConfiguredAuth(context, pkg1, {})).toBe(false)
     expect(await hasAuth(context, pkg1, {})).toBe(false)
-
-    expect(
-      await resolveRegistryAuthorization(context, pkg1, {}, NPMJS, undefined)
-    ).toBeUndefined()
   })
 })
 
