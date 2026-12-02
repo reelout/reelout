@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { redactSecrets, registerSecretValue } from '@reelout/core'
+import { redactSecrets } from '@reelout/core'
 import { expect, test } from 'vitest'
 
 test('redacts the password segment of credential-bearing URLs, keeping the username', () => {
@@ -151,12 +151,4 @@ test('redacts nested secret values longest first', () => {
   )
 
   expect(redacted).toBe('auth failed: [REDACTED]')
-})
-
-test('redacts registered configuration-file credential values', () => {
-  registerSecretValue('mock-config-file-token-value')
-
-  expect(
-    redactSecrets('registry echoed: mock-config-file-token-value', {})
-  ).toBe('registry echoed: [REDACTED]')
 })

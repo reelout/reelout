@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { formatError, registerSecretValue } from '@reelout/core'
+import { formatError } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -228,9 +228,7 @@ async function resolveYarnRegistryAuthorization(
  *
  * Reads the effective `.npmrc` configuration and extracts each
  * candidate registry's bearer token or legacy basic-auth credentials.
- * Every credential value read is registered for redaction, in memory,
- * so a child process echoing its configuration cannot leak it into the
- * logs. The npm configuration is read from the package directory, so
+ * The npm configuration is read from the package directory, so
  * workspace members resolve their own `.npmrc` credentials while
  * inheriting the workspace's configuration through the npm
  * configuration's ancestor resolution.
@@ -262,9 +260,6 @@ async function resolveNpmRegistryAuthorization(
   for (const registry of registries) {
     const credentials = config.getCredentialsByURI(registry)
 
-    registerSecretValue(credentials.token)
-    registerSecretValue(credentials.auth)
-
     if (credentials.token) {
       return `Bearer ${credentials.token}`
     }
@@ -283,9 +278,6 @@ async function resolveNpmRegistryAuthorization(
  * Prefers the registry's bearer token and falls back to its basic-auth
  * ident, base64-encoding a plaintext `user:token` value the way Yarn
  * itself does while passing an already-encoded ident through unchanged.
- * Every credential value read is registered for redaction, in memory,
- * so a child process echoing its configuration cannot leak it into the
- * logs.
  *
  * @param config The Yarn scope, registry, or top-level configuration to read
  * @returns The authorization header value, or undefined without credentials
@@ -296,16 +288,12 @@ function authorizationFromYarnConfig(
   const token = config?.get('npmAuthToken')
 
   if (typeof token === 'string' && token) {
-    registerSecretValue(token)
-
     return `Bearer ${token}`
   }
 
   const ident = config?.get('npmAuthIdent')
 
   if (typeof ident === 'string' && ident) {
-    registerSecretValue(ident)
-
     return ident.includes(':')
       ? `Basic ${Buffer.from(ident).toString('base64')}`
       : `Basic ${ident}`

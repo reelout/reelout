@@ -4,7 +4,6 @@
 import '../../../test/mock/env'
 
 import type { Package } from '@reelout/core'
-import { redactSecrets } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
 import { resolveRegistryAuthorization } from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -372,55 +371,5 @@ test('returns anonymous access when a credential-less path-scoped npmRegistries 
         undefined
       )
     ).toBeUndefined()
-  })
-})
-
-test('registers the resolved Yarn credentials for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-
-    await writeFile(
-      path.join(cwd, '.yarnrc.yml'),
-      'npmRegistryServer: https://mirror.example.com\nnpmAuthToken: berry-file-token-value\n'
-    )
-
-    expect(
-      await resolveRegistryAuthorization(
-        context,
-        pkg,
-        yarnBerry,
-        'https://npm.example.com/a',
-        undefined
-      )
-    ).toBe('Bearer berry-file-token-value')
-
-    expect(redactSecrets('yarn echoed: berry-file-token-value', {})).toBe(
-      'yarn echoed: [REDACTED]'
-    )
-  })
-})
-
-test('registers the resolved npm credentials for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-
-    await writeFile(
-      path.join(cwd, '.npmrc'),
-      '//npm.example.com/:_authToken=npm-file-token-value\n'
-    )
-
-    expect(
-      await resolveRegistryAuthorization(
-        context,
-        pkg,
-        {} as PackageManagerInfo,
-        'https://npm.example.com/a',
-        undefined
-      )
-    ).toBe('Bearer npm-file-token-value')
-
-    expect(redactSecrets('npm echoed: npm-file-token-value', {})).toBe(
-      'npm echoed: [REDACTED]'
-    )
   })
 })

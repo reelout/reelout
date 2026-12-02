@@ -2,12 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import {
-  isCI,
-  isGitHubActions,
-  isTruthyString,
-  registerSecretValue,
-} from '@reelout/core'
+import { isCI, isGitHubActions, isTruthyString } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -153,9 +148,6 @@ export async function prefersConfiguredYarnAuth(
  * registry credentials. Both lookups anchor at the package directory,
  * so per-package credential files apply first and workspace-level
  * configuration still applies through the loaders' ancestor resolution.
- * Every credential value read here is registered for redaction, in
- * memory, so a child process echoing its configuration cannot leak the
- * value into the logs.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -175,9 +167,6 @@ async function hasConfiguredAuthForRegistry(
     ) => {
       const token = config?.get('npmAuthToken')
       const ident = config?.get('npmAuthIdent')
-
-      registerSecretValue(typeof token === 'string' ? token : undefined)
-      registerSecretValue(typeof ident === 'string' ? ident : undefined)
 
       return Boolean(token || ident)
     }
@@ -222,9 +211,6 @@ async function hasConfiguredAuthForRegistry(
   })
 
   const credentials = config.getCredentialsByURI(registry)
-
-  registerSecretValue(credentials.token)
-  registerSecretValue(credentials.auth)
 
   return Boolean(credentials.token || credentials.auth)
 }

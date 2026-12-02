@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Fai
 
 import { resolveCargoToken } from '@reelout/cargo'
-import { redactSecrets } from '@reelout/core'
 import { createConsola } from 'consola/core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -374,21 +373,5 @@ test('treats a whitespace-only CARGO_HOME as unset', async () => {
     await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
 
     await expect(resolveCargoToken(context)).resolves.toBe('credentials-token')
-  })
-})
-
-test('registers the resolved token for redaction', async () => {
-  await temporaryDirectoryTask(async (home) => {
-    context.env = { HOME: home }
-
-    await writeCredentials(home, '[registry]\ntoken = "registered-token-value"')
-
-    await expect(resolveCargoToken(context)).resolves.toBe(
-      'registered-token-value'
-    )
-
-    expect(redactSecrets('cargo echoed: registered-token-value', {})).toBe(
-      'cargo echoed: [REDACTED]'
-    )
   })
 })

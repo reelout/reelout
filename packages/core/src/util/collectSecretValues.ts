@@ -27,18 +27,8 @@ const SECRET_ENV_KEYS = new Set([
 const MIN_SECRET_LENGTH = 8
 
 /**
- * Credential values parsed from configuration files, registered for
- * redaction wherever they surface in command output or failure errors.
- *
- * The registry lives in process memory only — registered values are
- * never persisted — and holds each value once.
- */
-const registeredSecretValues = new Set<string>()
-
-/**
- * Collect the values of known credential environment entries and
- * registered configuration-file credentials, skipping values too
- * short or blank to redact safely.
+ * Collect the values of known credential environment entries, skipping
+ * values too short or blank to redact safely.
  *
  * Duplicate values are collected once, and longer values come first, so
  * a value containing another value is redacted before its substring.
@@ -49,7 +39,7 @@ const registeredSecretValues = new Set<string>()
 export function collectSecretValues(
   env: Readonly<NodeJS.ProcessEnv>
 ): string[] {
-  const values = new Set<string>(registeredSecretValues)
+  const values = new Set<string>()
 
   for (const key of Object.keys(env)) {
     if (!SECRET_ENV_KEYS.has(key.toUpperCase())) continue
@@ -62,22 +52,4 @@ export function collectSecretValues(
   }
 
   return [...values].sort((left, right) => right.length - left.length)
-}
-
-/**
- * Register a credential value parsed from a configuration file for
- * redaction.
- *
- * The value is held in process memory only — never persisted — and
- * values shorter than the redactable minimum are ignored, so
- * placeholder values never collide with ordinary words.
- *
- * @param value Credential value to register for redaction
- */
-export function registerSecretValue(value: string | undefined): void {
-  const trimmed = value?.trim()
-
-  if (!trimmed || trimmed.length < MIN_SECRET_LENGTH) return
-
-  registeredSecretValues.add(trimmed)
 }

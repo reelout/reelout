@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Fai
 
 import type { Package } from '@reelout/core'
-import { redactSecrets } from '@reelout/core'
 import {
   describeYarnOidcVersionBlocker,
   hasAuth,
@@ -121,42 +120,6 @@ test('returns true when local .npmrc defines an authentication token for the reg
     await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
 
     expect(await hasAuth(context, pkg1, {})).toBe(true)
-  })
-})
-
-test('registers the .npmrc registry token for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = {}
-
-    await writeFile(
-      path.join(cwd, '.npmrc'),
-      '//registry.npmjs.org/:_authToken=npmrc-file-token-value'
-    )
-
-    expect(await hasAuth(context, pkg1, {})).toBe(true)
-
-    expect(redactSecrets('npm echoed: npmrc-file-token-value', {})).toBe(
-      'npm echoed: [REDACTED]'
-    )
-  })
-})
-
-test('registers the Yarn configuration token for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-    context.env = {}
-
-    await writeFile(
-      path.join(cwd, '.yarnrc.yml'),
-      'npmAuthToken: yarn-file-token-value\n'
-    )
-
-    expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
-
-    expect(redactSecrets('yarn echoed: yarn-file-token-value', {})).toBe(
-      'yarn echoed: [REDACTED]'
-    )
   })
 })
 
