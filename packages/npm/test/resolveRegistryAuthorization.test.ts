@@ -281,6 +281,40 @@ test('never sends NPM_TOKEN to a sibling path that shares the publish registry p
   })
 })
 
+test('falls back to NPM_TOKEN for a path-scoped publish registry without a trailing slash', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/@scope%2Fpkg',
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm'
+      )
+    ).toBe('Bearer mock-npm-token')
+  })
+})
+
+test('never sends NPM_TOKEN to a sibling path of a slash-less publish registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://gitlab.example.com/api/v4/projects/1/packages/npmother/@scope%2Fpkg',
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm'
+      )
+    ).toBeUndefined()
+  })
+})
+
 test('resolves Yarn credentials from the workspace member directory', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
