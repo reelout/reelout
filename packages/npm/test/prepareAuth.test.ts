@@ -88,7 +88,7 @@ test('returns npm configuration environment variables when package manager is np
   })
 })
 
-test('drops the disposal symbol when the prepared environment is spread into a child environment', async () => {
+test('keeps the disposal symbol out of a spread copy of the prepared environment', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
