@@ -33,6 +33,15 @@ const MIN_SECRET_LENGTH = 8
  * Duplicate values are collected once, and longer values come first, so
  * a value containing another value is redacted before its substring.
  *
+ * Only environment values are collected, by design. Credentials resolved
+ * from configuration files (`.npmrc`, `.yarnrc.yml`, Cargo
+ * `credentials.toml`) are deliberately not registered for redaction:
+ * when a local package manager echoes one, it surfaces only in the
+ * user's own terminal, where the user already owns and can read that
+ * file, so redacting it guards no trust boundary. Environment tokens
+ * remain the CI exposure and stay redacted at the single egress in
+ * `execCommand`.
+ *
  * @param env Environment to collect credential values from
  * @returns Redactable credential values, longest first
  */
