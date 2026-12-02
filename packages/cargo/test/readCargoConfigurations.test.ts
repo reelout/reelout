@@ -82,6 +82,50 @@ test('resolves undefined data for missing configuration files', async () => {
   })
 })
 
+test('discovers the default cargo home once when it sits on the ancestor chain', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+
+    const files = (await readCargoConfigurations(context)).map(
+      ({ file }) => file
+    )
+
+    expect(
+      files.filter((file) => file === path.join(home, '.cargo', 'config.toml'))
+    ).toHaveLength(1)
+  })
+})
+
+test('discovers a CARGO_HOME inside the ancestor chain once', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { CARGO_HOME: path.join(project, '.cargo'), HOME: home }
+    context.cwd = project
+
+    await writeConfiguration(path.join(project, '.cargo'), 'key = "project"')
+
+    const files = (await readCargoConfigurations(context)).map(
+      ({ file }) => file
+    )
+
+    expect(
+      files.filter(
+        (file) => file === path.join(project, '.cargo', 'config.toml')
+      )
+    ).toHaveLength(1)
+  })
+})
+
 test('logs a debug message when a configuration file is not valid TOML', async () => {
   await temporaryDirectoryTask(async (home) => {
     const debugLogger = vi.fn()
