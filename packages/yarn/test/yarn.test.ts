@@ -294,6 +294,50 @@ test('fails in strict mode when no registry authentication exists', async () => 
   )
 })
 
+test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists', async () => {
+  context.env = { NODE_AUTH_TOKEN: 'mock-node-auth-token' }
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+      )
+    )
+  ).toHaveLength(1)
+
+  expect(publishPackage).not.toHaveBeenCalled()
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('names the Yarn Classic remedy when OIDC environment tokens exist under Yarn Classic', async () => {
+  getPackageManagerVersion.mockResolvedValue(1)
+
+  provideYarnOidcAuth()
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".npmrc") are required for Yarn authentication. OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
+      )
+    )
+  ).toHaveLength(1)
+
+  expect(publishPackage).not.toHaveBeenCalled()
+  expect(context.outcome?.status).toBe('success')
+})
+
 test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing support', async () => {
   provideYarnOidcAuth()
 

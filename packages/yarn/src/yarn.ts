@@ -12,6 +12,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
+  describeMissingAuthRemedies,
   describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
@@ -51,7 +52,9 @@ export interface PluginOptions {
  *   failing with a version diagnosis in strict mode and warning
  *   otherwise when OIDC environment tokens exist but the Yarn release
  *   predates the trusted-publishing exchange, and failing in strict
- *   mode or skipping the publish phase when no credentials exist.
+ *   mode or skipping the publish phase when no credentials exist,
+ *   appending the missing-authentication remedies for the detected
+ *   configuration.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
  *   workspace member packages, filters them against the `filter` patterns,
  *   and loads package metadata into context.
@@ -128,6 +131,10 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
           context.logger.warn(colors.yellow(oidcVersionDiagnosis))
         }
 
+        const remedies = describeMissingAuthRemedies(context, packageManager)
+
+        const remedySuffix = remedies.length > 0 ? ` ${remedies.join(' ')}` : ''
+
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and
         // Yarn Classic from ".npmrc", so the message names the file the
         // active release family reads.
@@ -137,7 +144,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
         if (context.strict) {
           throw new Error(
-            `NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication in strict mode.`
+            `NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication in strict mode.${remedySuffix}`
           )
         }
 
@@ -145,7 +152,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication.`
+            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication.${remedySuffix}`
           )
         )
       }
