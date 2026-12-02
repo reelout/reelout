@@ -338,6 +338,22 @@ test('names the Yarn Classic remedy when OIDC environment tokens exist under Yar
   expect(context.outcome?.status).toBe('success')
 })
 
+test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists in strict mode', async () => {
+  context.strict = true
+
+  context.env = { NODE_AUTH_TOKEN: 'mock-node-auth-token' }
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication in strict mode. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
 test('fails with a version diagnosis when Yarn predates OIDC trusted-publishing support', async () => {
   provideYarnOidcAuth()
 
