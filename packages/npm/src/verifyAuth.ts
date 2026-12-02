@@ -93,6 +93,27 @@ export function describeMissingAuthRemedies(
 }
 
 /**
+ * Format the missing-credentials remedies for appending to a failure
+ * message.
+ *
+ * Joins the remedies `describeMissingAuthRemedies` reports with a
+ * leading space, so appending the result to a message adds the
+ * remedies and leaves the message unchanged when none apply.
+ *
+ * @param context Release context containing environment variables
+ * @param packageManager Information about the active package manager
+ * @returns The formatted remedies, empty when none apply
+ */
+export function describeMissingAuthRemedySuffix(
+  context: Pick<ReleaseContext, 'env'>,
+  packageManager: Partial<PackageManagerInfo>
+): string {
+  const remedies = describeMissingAuthRemedies(context, packageManager)
+
+  return remedies.length > 0 ? ` ${remedies.join(' ')}` : ''
+}
+
+/**
  * Verify that registry authentication is available for a release.
  *
  * Classifies the configured authentication as `oidc` when the release

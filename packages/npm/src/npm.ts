@@ -26,7 +26,7 @@ import { resolveProvenance } from './resolveProvenance'
 import { resolveWorkspaceMembers } from './resolveWorkspaceMembers'
 import type { PublishAccess } from './types'
 import { verifyPublishAccess } from './verifyPublishAccess'
-import { describeMissingAuthRemedies, verifyAuth } from './verifyAuth'
+import { describeMissingAuthRemedySuffix, verifyAuth } from './verifyAuth'
 import {
   assertOidcCapablePackageManager,
   verifyTrustedPublishing,
@@ -118,9 +118,10 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       }
 
       if (authKind === 'none') {
-        const remedies = describeMissingAuthRemedies(context, packageManager)
-
-        const remedySuffix = remedies.length > 0 ? ` ${remedies.join(' ')}` : ''
+        const remedySuffix = describeMissingAuthRemedySuffix(
+          context,
+          packageManager
+        )
 
         if (context.strict) {
           throw new Error(
