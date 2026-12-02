@@ -53,6 +53,12 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * classification; whether OIDC trusted publishing applies to a package
  * is decided later, once its plans and publish registries are known.
  *
+ * The `whoami` pre-flight shares that ordering: it runs before packages
+ * are discovered, so no real package exists to resolve a registry from,
+ * and it verifies only the root pseudo-package's publish registry. A
+ * release publishing to several registries has its remaining
+ * registries verified later, once each package publishes.
+ *
  * @param context Release context containing environment and working directory
  * @param packageManager Information about the active package manager, inspected from the working directory when omitted
  * @returns The detected authentication kind
@@ -61,6 +67,12 @@ export async function verifyAuth(
   context: ReleaseContext,
   packageManager?: PackageManagerInfo
 ): Promise<AuthKind> {
+  // The pre-flight runs in the configure phase, before the discover
+  // phase lists the workspace's packages, so no real package exists to
+  // resolve a registry from. The root pseudo-package stands in: its
+  // registry resolves from the root manifest and the package manager's
+  // configuration, and packages publishing to other registries are
+  // verified at publish time.
   const rootPackage: Pick<Package, 'location' | 'name'> = {
     location: '.',
     name: '',
