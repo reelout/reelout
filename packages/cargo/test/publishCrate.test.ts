@@ -162,6 +162,26 @@ test('injects the trusted-publishing registry token into the environment', async
   })
 })
 
+test('keeps the trusted-publishing registry token out of dry runs', async () => {
+  context.env = { CARGO_HOME: '/cargo-home' }
+
+  await publishCrate(
+    context,
+    createPlan({ name: 'a', releaseVersion: '1.2.3' }),
+    { dryRun: true, registryToken: 'mock-publish-token' }
+  )
+
+  expect(execCommand.mock.calls[0]?.[2]).toEqual({
+    cwd: '/repo',
+    env: {
+      CARGO_HOME: '/cargo-home',
+    },
+    signal: undefined,
+    stdout: expect.any(Writable),
+    stderr: expect.any(Writable),
+  })
+})
+
 test('keeps publish output out of CI logs when debug is disabled', async () => {
   context.env = { CI: 'true' }
 

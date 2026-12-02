@@ -404,6 +404,9 @@ async function resolveIdentityToken(
  * Posts to the public npm registry's trusted-publishing token exchange
  * endpoint and ignores the returned short-lived token, because the publish
  * itself authenticates through the package manager's own OIDC support.
+ * The exchange posts to the registry's canonical "registry.npmjs.org"
+ * host even for Yarn Berry packages whose publish registry resolves to
+ * its "registry.yarnpkg.com" alias: both hosts serve the same registry.
  * The request aborts after the trusted-publishing request timeout.
  *
  * @param context Release context containing environment and working directory

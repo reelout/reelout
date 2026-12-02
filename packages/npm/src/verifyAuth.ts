@@ -3,6 +3,7 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
+import { credentialsRejectedError } from './credentialsRejectedError'
 import {
   hasAuth,
   hasOIDCAuth,
@@ -12,40 +13,9 @@ import {
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
-import { getTokenInjectionFailure, prepareAuth, type Env } from './prepareAuth'
+import { prepareAuth, type Env } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
-
-/**
- * Report that the registry credentials are invalid or expired.
- */
-export const INVALID_CREDENTIALS_MESSAGE =
-  'NPM_TOKEN or ambient registry credentials are invalid or expired.'
-
-/**
- * Build the error for a registry lookup that rejected the configured
- * credentials.
- *
- * Reports the recorded reason the `NPM_TOKEN` could not be injected for
- * the registry instead of the generic invalid-credentials message, so a
- * skipped injection surfaces its own diagnosis, and carries the rejected
- * lookup's error as the cause.
- *
- * @param context Release context carrying the injection state
- * @param registry Registry URL the rejected lookup ran against
- * @param error The error from the rejected lookup
- * @returns The error reporting the rejected credentials
- */
-export function credentialsRejectedError(
-  context: ReleaseContext,
-  registry: string,
-  error: unknown
-): Error {
-  return new Error(
-    getTokenInjectionFailure(context, registry) ?? INVALID_CREDENTIALS_MESSAGE,
-    { cause: error }
-  )
-}
 
 /**
  * The kind of registry authentication detected for a release.

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import path from 'node:path'
 import { candidateCargoDirectories } from './candidateCargoDirectories'
 import {
   readCargoConfigurationFile,
@@ -25,9 +26,12 @@ export interface CargoConfiguration {
  * `CARGO_HOME` defaults to `~/.cargo`) comes first, followed by the
  * configuration of every `.cargo` directory between the filesystem
  * root and the working directory, shallower directories before deeper
- * ones. Each directory contributes one configuration file, and a file
- * that is missing, unreadable, or unparseable yields undefined data
- * while keeping its place in the discovery order.
+ * ones. A directory that appears both as the cargo home and on the
+ * ancestor chain — the default `~/.cargo` of a working directory
+ * under the home — is discovered once, in its home place. Each
+ * directory contributes one configuration file, and a file that is
+ * missing, unreadable, or unparseable yields undefined data while
+ * keeping its place in the discovery order.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
@@ -38,10 +42,20 @@ export async function readCargoConfigurations(
 ): Promise<CargoConfiguration[]> {
   const configurations: CargoConfiguration[] = []
 
+  const discoveredDirectories = new Set<string>()
+
   for (const directory of [
     resolveCargoHome(context.env),
     ...candidateCargoDirectories(context.cwd),
   ]) {
+    const resolvedDirectory = path.resolve(directory)
+
+    if (discoveredDirectories.has(resolvedDirectory)) {
+      continue
+    }
+
+    discoveredDirectories.add(resolvedDirectory)
+
     const file = await resolveCargoConfigurationFile(directory, 'config')
 
     configurations.push({

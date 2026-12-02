@@ -13,6 +13,7 @@ import {
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
+import { describeMissingAuthRemedySuffix } from './describeMissingAuthRemedySuffix'
 import { hasPackageManifest } from './hasPackageManifest'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
@@ -48,7 +49,8 @@ export interface PluginOptions {
  *   no root `package.json` or Yarn is the active package manager. Otherwise
  *   resolves and attaches Git repository metadata from root package
  *   configuration, then verifies registry authentication, failing in strict
- *   mode or skipping the publish phase when no credentials exist, and
+ *   mode or skipping the publish phase when no credentials exist, appending
+ *   the missing-authentication remedies for the detected configuration, and
  *   failing when OIDC authentication is detected but the package manager
  *   CLI predates its first OIDC-publishing release.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
@@ -117,9 +119,14 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       }
 
       if (authKind === 'none') {
+        const remedySuffix = describeMissingAuthRemedySuffix(
+          context,
+          packageManager
+        )
+
         if (context.strict) {
           throw new Error(
-            'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.'
+            `NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.${remedySuffix}`
           )
         }
 
@@ -127,7 +134,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
+            `Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.${remedySuffix}`
           )
         )
       }

@@ -27,7 +27,8 @@ export interface PublishCrateOptions {
  * execution with a debug log if the crate is private, unversioned, or
  * missing a name. The environment is passed through untouched, so `cargo`
  * reads `CARGO_REGISTRY_TOKEN` itself, unless a trusted-publishing
- * `registryToken` is provided and injected as `CARGO_REGISTRY_TOKEN`.
+ * `registryToken` is provided — never in a dry run — and injected as
+ * `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing environment, streams, and
  * working directory
@@ -76,11 +77,15 @@ export async function publishCrate(
 
   const capture = captureCommandOutput(context, { pipe: !quiet })
 
+  // A dry run uploads nothing, so the trusted-publishing publish token
+  // stays out of its environment even when a caller passes one.
+  const registryToken = options.dryRun ? undefined : options.registryToken
+
   try {
     await execCommand('cargo', commandArgs, {
       cwd: context.cwd,
-      env: options.registryToken
-        ? { ...context.env, CARGO_REGISTRY_TOKEN: options.registryToken }
+      env: registryToken
+        ? { ...context.env, CARGO_REGISTRY_TOKEN: registryToken }
         : { ...context.env },
       signal: context.signal,
       stdout: capture.stdout,
