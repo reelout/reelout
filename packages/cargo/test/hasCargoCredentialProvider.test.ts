@@ -44,6 +44,12 @@ test('ignores a whitespace-only CARGO_REGISTRY_CREDENTIAL_PROVIDER', async () =>
   await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
 })
 
+test('ignores a CARGO_REGISTRY_CREDENTIAL_PROVIDER naming cargo:token', async () => {
+  context.env = { CARGO_REGISTRY_CREDENTIAL_PROVIDER: 'cargo:token' }
+
+  await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+})
+
 test('detects a credential provider in the credentials file', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
@@ -75,6 +81,55 @@ test('ignores a blank credential provider in the credentials file', async () => 
     context.env = { HOME: home }
 
     await writeCredentials(home, '[registry]\ncredential-provider = ""')
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('ignores a credential provider naming cargo:token in the credentials file', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:token"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('ignores a credential-provider array naming only cargo:token', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = ["cargo:token"]'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('detects a credential-provider array with an entry beyond cargo:token', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = ["cargo:token", "cargo:libsecret"]'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('ignores a credential-provider array of blank entries', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, '[registry]\ncredential-provider = ["", ""]')
 
     await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
   })
