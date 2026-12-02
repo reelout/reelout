@@ -106,7 +106,7 @@ test('syncs the dist-tag through pnpm with the resolved registry', async () => {
   )
 })
 
-test('syncs the dist-tag through yarn berry without a registry', async () => {
+test('syncs the dist-tag through yarn berry against the resolved registry', async () => {
   await syncDistTag(
     context,
     plan,
@@ -122,9 +122,11 @@ test('syncs the dist-tag through yarn berry without a registry', async () => {
   expect(execCommand).toHaveBeenCalledWith(
     'yarn',
     ['npm', 'tag', 'add', 'a@1.2.3', 'latest'],
-    expect.objectContaining({ cwd: packageDir })
+    expect.objectContaining({
+      cwd: packageDir,
+      env: expect.objectContaining({ YARN_NPM_REGISTRY_SERVER: NPMJS }),
+    })
   )
-  expect(resolvePublishRegistry).not.toHaveBeenCalled()
 })
 
 test('syncs the configured release channel dist-tag', async () => {
