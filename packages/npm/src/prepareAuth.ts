@@ -124,10 +124,11 @@ export function isCredentialFallback(
 /**
  * Record why the `NPM_TOKEN` could not be injected for a registry.
  *
- * The Yarn Berry injection paths call this when the release
- * configuration keeps the injected token from authenticating the
- * publish, so credential validation can report the recorded reason
- * instead of the generic invalid-credentials diagnosis.
+ * The Yarn Berry injection paths report this through
+ * `reportTokenInjectionFailure` when the release configuration keeps
+ * the injected token from authenticating the publish, so credential
+ * validation can report the recorded reason instead of the generic
+ * invalid-credentials diagnosis.
  *
  * @param context Release context the injection state is recorded for
  * @param registry Registry URL the token was not injected for
