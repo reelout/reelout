@@ -385,7 +385,7 @@ test('prefers publish-registry credentials for a path-based custom registry', as
   })
 })
 
-test('keeps the URL-derived lookup when no publish registry is provided', async () => {
+test('resolves path-scoped credentials through the URL-derived lookup when no publish registry is provided', async () => {
   await writeFile(
     path.join(HOME_DIR, '.npmrc'),
     '//npm.example.com/custom/:_authToken=mock-path-token'
@@ -401,7 +401,7 @@ test('keeps the URL-derived lookup when no publish registry is provided', async 
   )
 
   expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-    headers: {},
+    headers: { authorization: 'Bearer mock-path-token' },
     signal: expect.any(AbortSignal),
   })
 })

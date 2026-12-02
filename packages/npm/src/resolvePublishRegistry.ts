@@ -3,12 +3,12 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { formatError } from '@reelout/core'
-import path from 'node:path'
 import { extractPackageScope } from './extractPackageScope'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
+import { packageDirectory } from './packageDirectory'
 import { readPackageJson } from './readPackageJson'
 
 export const DEFAULT_REGISTRY = 'https://registry.npmjs.org/'
@@ -36,7 +36,7 @@ export async function resolvePublishRegistry(
   pkg: Pick<Package, 'location' | 'name'>,
   packageManager: Partial<PackageManagerInfo>
 ): Promise<string> {
-  const packageDir = path.resolve(context.cwd, pkg.location)
+  const packageDir = packageDirectory(context, pkg)
 
   const packageScope = extractPackageScope(pkg.name)
 

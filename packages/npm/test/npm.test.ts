@@ -2354,7 +2354,9 @@ test('rejects before any publish when the local tarball cannot be packed', async
 })
 
 test('rejects when the probe fails with an authentication error', async () => {
-  provideOIDCAuth()
+  const context = createMockContext()
+
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
   mountPackageFixture()
 

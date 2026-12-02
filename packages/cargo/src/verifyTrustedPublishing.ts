@@ -2,10 +2,8 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { formatError } from '@reelout/core'
+import { formatError, isJsonObject, requestSignal } from '@reelout/core'
 import { CARGO_REGISTRY_API, USER_AGENT } from './cratesIoApi'
-import { isJsonObject } from './isJsonObject'
-import { requestSignal } from './requestSignal'
 
 /** The OIDC audience of the crates.io trusted-publishing identity tokens. */
 const TRUSTED_PUBLISHING_AUDIENCE = 'crates.io'
@@ -15,8 +13,10 @@ const REQUEST_TIMEOUT_MS = 30_000
 
 /**
  * The age at which the crates.io publish token is renewed, in
- * milliseconds. crates.io expires publish tokens after 30 minutes, so
- * the session re-exchanges at 25 minutes.
+ * milliseconds. crates.io expires its trusted-publishing tokens after
+ * 30 minutes — the `ACCESS_TOKEN_LIFETIME` constant of the
+ * trusted-publishing token exchange in the crates.io source — so the
+ * session re-exchanges at 25 minutes.
  */
 const PUBLISH_TOKEN_MAX_AGE_MS = 25 * 60 * 1000
 
@@ -27,6 +27,12 @@ export interface TrustedPublishingSession {
    * the previous one aged out.
    */
   token(): Promise<string>
+
+  /**
+   * Force a fresh exchange of the crates.io publish token, ignoring the
+   * age of the current one.
+   */
+  renew(): Promise<string>
 }
 
 /**
@@ -42,7 +48,10 @@ export interface TrustedPublishingSession {
  * consumed by the first exchange, so a renewal without the GitHub
  * Actions token pair fails the release. Concurrent calls share one
  * in-flight exchange, so a pre-issued identity token is never spent
- * twice.
+ * twice, and `renew` forces a fresh exchange — mid-release token
+ * expirations renew instead of waiting out the token age — while
+ * sharing that in-flight exchange, so a forced and an aged renewal
+ * never spend two identity tokens.
  *
  * @param context Release context containing environment, logger, and abort
  * signal
@@ -55,6 +64,25 @@ export function createTrustedPublishingSession(
 
   let inFlight: Promise<string> | undefined
 
+  const settle = (exchange: Promise<string>): Promise<string> => {
+    inFlight = exchange.then(
+      (token) => {
+        current = { token, exchangedAt: Date.now() }
+
+        inFlight = undefined
+
+        return token
+      },
+      (error: unknown) => {
+        inFlight = undefined
+
+        throw error
+      }
+    )
+
+    return inFlight
+  }
+
   return {
     async token(): Promise<string> {
       if (
@@ -65,25 +93,25 @@ export function createTrustedPublishingSession(
       }
 
       if (inFlight === undefined) {
-        const exchange =
+        return settle(
           current === undefined
             ? verifyTrustedPublishing(context)
-            : renewTrustedPublishingToken(context)
+            : renewTrustedPublishingToken(context).then((token) => {
+                context.logger.info(
+                  'A fresh trusted-publishing publish token was exchanged after the previous one aged out.'
+                )
 
-        inFlight = exchange.then(
-          (token) => {
-            current = { token, exchangedAt: Date.now() }
-
-            inFlight = undefined
-
-            return token
-          },
-          (error: unknown) => {
-            inFlight = undefined
-
-            throw error
-          }
+                return token
+              })
         )
+      }
+
+      return inFlight
+    },
+
+    async renew(): Promise<string> {
+      if (inFlight === undefined) {
+        return settle(renewTrustedPublishingToken(context))
       }
 
       return inFlight
@@ -233,13 +261,7 @@ async function renewTrustedPublishingToken(
 
   const identityToken = await requestIdentityTokenFromGitHubActions(context)
 
-  const token = await exchangeTrustedPublishingToken(context, identityToken)
-
-  context.logger.info(
-    'A fresh trusted-publishing publish token was exchanged after the previous one aged out.'
-  )
-
-  return token
+  return exchangeTrustedPublishingToken(context, identityToken)
 }
 
 /**

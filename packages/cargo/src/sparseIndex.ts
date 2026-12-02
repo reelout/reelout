@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { formatError } from '@reelout/core'
+import { formatError, requestSignal } from '@reelout/core'
 import { USER_AGENT } from './cratesIoApi'
-import { requestSignal } from './requestSignal'
 
 const SPARSE_INDEX_URL = 'https://index.crates.io'
 

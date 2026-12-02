@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
+export { isJsonObject } from '@reelout/core'
 export * from './buildPackage'
 export * from './buildPackageFilePattern'
 export * from './bumpPackageDependencies'
@@ -16,7 +17,6 @@ export * from './inspectPackageManager'
 export * from './inspectVersionedPackageManager'
 export * from './isCompleteReleasePlan'
 export * from './isCredentialsRejected'
-export * from './isJsonObject'
 export * from './isPackageTarballIdentical'
 export * from './isPublishOverRejection'
 export * from './isSameRepository'
@@ -52,6 +52,7 @@ export * from './resolveWorkspaceMembers'
 export * from './syncDistTag'
 export * from './types'
 export * from './updatePackageJson'
+export * from './verifiedRegistryCredentials'
 export * from './verifyAuth'
 export * from './verifyPublishAccess'
 export * from './verifyTrustedPublishing'

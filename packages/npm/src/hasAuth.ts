@@ -10,6 +10,7 @@ import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
+import { packageDirectory } from './packageDirectory'
 import {
   DEFAULT_REGISTRY,
   DEFAULT_YARN_REGISTRY,
@@ -18,14 +19,27 @@ import {
 
 /**
  * The first Yarn release that publishes with OIDC trusted publishing.
+ *
+ * Yarn's npm plugin exchanges OIDC tokens from 4.10.0, fixes scoped
+ * packages in 4.10.3, and fixes GitLab CI detection in 4.11.0 — the
+ * releases of https://github.com/yarnpkg/berry/pull/6898,
+ * https://github.com/yarnpkg/berry/pull/6911, and
+ * https://github.com/yarnpkg/berry/pull/6938 — so 4.11.0 is the first
+ * release whose exchange covers scoped packages and every supported CI
+ * platform.
  */
-export const MINIMUM_YARN_OIDC_VERSION = '4.3.0'
+export const MINIMUM_YARN_OIDC_VERSION = '4.11.0'
 
 /**
- * The first Yarn release whose OIDC trusted-publishing gate includes
+ * The first Yarn release that publishes with OIDC trusted publishing on
  * CircleCI.
+ *
+ * CircleCI could fetch identity tokens from 4.14.0 but could first
+ * publish with them in 4.15.0 — the releases of
+ * https://github.com/yarnpkg/berry/pull/7075 and
+ * https://github.com/yarnpkg/berry/pull/7122.
  */
-export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.4.2'
+export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
 
 /**
  * Determine whether authentication credentials exist for a package registry.
@@ -35,11 +49,11 @@ export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.4.2'
  * registry — the only registry whose trusted-publishing OIDC exchange
  * those package managers support — while Yarn Berry releases count them
  * only when a supported CI platform issued them and the resolved Yarn
- * release is 4.3.0 or newer, or 4.4.2 or newer on CircleCI, whose OIDC
- * gate Yarn added later. Yarn Classic releases never count OIDC
- * environment tokens. All releases then check scope-level settings,
- * registry configs, and standard auth credentials to verify registry
- * access.
+ * release is 4.11.0 or newer, or 4.15.0 or newer on CircleCI, whose
+ * OIDC publish support Yarn added later. Yarn Classic releases never
+ * count OIDC environment tokens. All releases then check scope-level
+ * settings, registry configs, and standard auth credentials to verify
+ * registry access.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -131,7 +145,9 @@ export async function prefersConfiguredYarnAuth(
  * any registry without a registry-specific entry, mirroring how Yarn
  * itself resolves npmAuthToken and npmAuthIdent values — while every
  * other package manager resolves them from the npm configuration's
- * registry credentials.
+ * registry credentials. Both lookups anchor at the package directory,
+ * so per-package credential files apply first and workspace-level
+ * configuration still applies through the loaders' ancestor resolution.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -152,7 +168,7 @@ async function hasConfiguredAuthForRegistry(
       return Boolean(config?.get('npmAuthToken') || config?.get('npmAuthIdent'))
     }
 
-    const configuration = await loadYarnConfig(context.cwd)
+    const configuration = await loadYarnConfig(packageDirectory(context, pkg))
 
     const ident = pkg.name ? structUtils.parseIdent(pkg.name) : undefined
 
@@ -188,7 +204,9 @@ async function hasConfiguredAuthForRegistry(
     return false
   }
 
-  const config = await loadConfig(context.cwd, { env: context.env })
+  const config = await loadConfig(packageDirectory(context, pkg), {
+    env: context.env,
+  })
 
   const credentials = config.getCredentialsByURI(registry)
 
@@ -228,9 +246,10 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * npm registry — the only registry whose trusted-publishing OIDC exchange
  * those package managers support — and Yarn Berry releases to the public
  * npm registry or its alias domain when a supported CI platform issued
- * the tokens and the resolved Yarn release is 4.3.0 or newer, or 4.4.2 or
- * newer on CircleCI, whose OIDC gate Yarn added later. Yarn Classic
- * releases and other registries never count them as credentials.
+ * the tokens and the resolved Yarn release is 4.11.0 or newer, or
+ * 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn added
+ * later. Yarn Classic releases and other registries never count them
+ * as credentials.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect
@@ -258,10 +277,11 @@ export function usesOidcTrustedPublishing(
  * trusted publishing.
  *
  * Counts OIDC environment tokens as Yarn Berry credentials when a
- * supported CI platform issued them, the resolved Yarn release is 4.3.0
- * or newer — the first release whose npm plugin exchanges them — or
- * 4.4.2 or newer on CircleCI, the first release whose OIDC gate includes
- * it, and the publish registry is the public npm registry or its alias
+ * supported CI platform issued them, the resolved Yarn release is
+ * 4.11.0 or newer — the first release whose npm plugin exchanges them
+ * for every supported platform and registry shape — or 4.15.0 or newer
+ * on CircleCI, the first release whose OIDC exchange publishes there,
+ * and the publish registry is the public npm registry or its alias
  * domain, the only registries whose exchange Yarn Berry supports. Fails
  * closed: a Yarn release with an unknown version never counts, because
  * older Yarn Berry releases cannot exchange the tokens they are handed.
@@ -304,13 +324,13 @@ export function usesYarnOidcTrustedPublishing(
  *
  * Returns the trusted-publishing version diagnosis when the resolved Yarn
  * release predates the first release whose npm plugin exchanges the
- * tokens — 4.3.0, or 4.4.2 on CircleCI, whose OIDC gate Yarn added later —
- * or cannot be resolved at all, and undefined when the tokens are absent,
- * an unsupported CI platform issued them, or the Yarn release meets the
- * gate, leaving the caller free to apply its normal no-credentials
- * handling. The diagnosis mirrors `assertOidcCapablePackageManager` so the
- * real blocker — the Yarn version — is reported instead of a missing
- * `NPM_TOKEN`.
+ * tokens — 4.11.0, or 4.15.0 on CircleCI, whose OIDC publish support
+ * Yarn added later — or cannot be resolved at all, and undefined when
+ * the tokens are absent, an unsupported CI platform issued them, or the
+ * Yarn release meets the gate, leaving the caller free to apply its
+ * normal no-credentials handling. The diagnosis mirrors
+ * `assertOidcCapablePackageManager` so the real blocker — the Yarn
+ * version — is reported instead of a missing `NPM_TOKEN`.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect

@@ -11,15 +11,41 @@ import {
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
-import { isCredentialsRejected } from './isCredentialsRejected'
-import { prepareAuth, type Env } from './prepareAuth'
+import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
+import { getTokenInjectionFailure, prepareAuth, type Env } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
+import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
 
 /**
  * Report that the registry credentials are invalid or expired.
  */
 export const INVALID_CREDENTIALS_MESSAGE =
   'NPM_TOKEN or ambient registry credentials are invalid or expired.'
+
+/**
+ * Build the error for a registry lookup that rejected the configured
+ * credentials.
+ *
+ * Reports the recorded reason the `NPM_TOKEN` could not be injected for
+ * the registry instead of the generic invalid-credentials message, so a
+ * skipped injection surfaces its own diagnosis, and carries the rejected
+ * lookup's error as the cause.
+ *
+ * @param context Release context carrying the injection state
+ * @param registry Registry URL the rejected lookup ran against
+ * @param error The error from the rejected lookup
+ * @returns The error reporting the rejected credentials
+ */
+export function credentialsRejectedError(
+  context: ReleaseContext,
+  registry: string,
+  error: unknown
+): Error {
+  return new Error(
+    getTokenInjectionFailure(context, registry) ?? INVALID_CREDENTIALS_MESSAGE,
+    { cause: error }
+  )
+}
 
 /**
  * The kind of registry authentication detected for a release.
@@ -37,13 +63,13 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * publishes with OIDC environment tokens — npm and pnpm releases
  * whenever the tokens exist, mirroring their OIDC-first preference, and
  * Yarn Berry releases only when a supported CI platform issued them, the
- * resolved Yarn release is 4.3.0 or newer — 4.4.2 or newer on CircleCI,
- * whose OIDC gate Yarn added later — and no ambient registry
- * credentials take precedence — `token` when `NPM_TOKEN` or ambient
- * registry credentials exist, and `none` when no credentials are
- * configured. Yarn Classic releases never classify as `oidc`: the
- * registry offers no OIDC exchange for Yarn Classic, so their OIDC
- * environment tokens are ignored and token-shaped credentials decide.
+ * resolved Yarn release is 4.11.0 or newer — 4.15.0 or newer on
+ * CircleCI, whose OIDC publish support Yarn added later — and no
+ * ambient registry credentials take precedence — `token` when
+ * `NPM_TOKEN` or ambient registry credentials exist, and `none` when no
+ * credentials are configured. Yarn Classic releases never classify as
+ * `oidc`: the registry offers no OIDC exchange for Yarn Classic, so their
+ * OIDC environment tokens are ignored and token-shaped credentials decide.
  * Token-shaped credentials are validated with a `whoami` pre-flight
  * against the publish registry so expired tokens fail before packages
  * are published, reporting rejected credentials as invalid, missing
@@ -117,10 +143,15 @@ function registryUnreachableMessage(registry: string): string {
  *
  * Runs the package manager's `whoami` command against the publish registry
  * and classifies failures: rejections that report invalid or expired
- * credentials are rethrown naming the invalid credentials, a missing
+ * credentials are rethrown naming the invalid credentials — or naming the
+ * recorded reason the token injection was skipped, when the release
+ * configuration kept the token from being injected — a missing
  * package manager executable is rethrown naming the command, and any
  * other failure is rethrown naming the unreachable registry, so a network
- * outage is not misreported as a credentials problem.
+ * outage is not misreported as a credentials problem. A successful
+ * validation is recorded for the release, so later registry lookups can
+ * tell that registry's authentication errors for missing packages apart
+ * from rejected credentials.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -151,6 +182,8 @@ async function assertRegistryAuth(
         signal: context.signal,
       })
 
+      markVerifiedRegistryCredentials(context, registry)
+
       return
     }
 
@@ -160,8 +193,8 @@ async function assertRegistryAuth(
       signal: context.signal,
     })
   } catch (error) {
-    if (isCredentialsRejected(error)) {
-      throw new Error(INVALID_CREDENTIALS_MESSAGE, { cause: error })
+    if (isAuthenticatedRequestRejected(error)) {
+      throw credentialsRejectedError(context, registry, error)
     }
 
     if (isCommandNotFound(error)) {
@@ -173,6 +206,8 @@ async function assertRegistryAuth(
 
     throw new Error(registryUnreachableMessage(registry), { cause: error })
   }
+
+  markVerifiedRegistryCredentials(context, registry)
 }
 
 /**

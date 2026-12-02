@@ -58,8 +58,8 @@ export interface PluginOptions {
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
  *   internal workspace dependency versions in `package.json` files (skipped
  *   in dry-run).
- * - `publish`: For OIDC-authenticated Yarn Berry releases — Yarn 4.3.0 or
- *   newer on a supported CI platform targeting the public npm registry —
+ * - `publish`: For OIDC-authenticated Yarn Berry releases — Yarn 4.11.0
+ *   or newer on a supported CI platform targeting the public npm registry —
  *   verifies trusted publishing through the registry's token exchange
  *   before anything is published, failing when the registry rejects it.
  *   Verifies each publishable package's publish permission against its

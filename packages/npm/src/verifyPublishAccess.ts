@@ -2,9 +2,8 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
-import { execCommand, formatError } from '@reelout/core'
+import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { colors } from 'consola/utils'
-import path from 'node:path'
 import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import {
@@ -17,8 +16,11 @@ import {
   isCompleteReleasePlan,
   type CompleteReleasePlan,
 } from './isCompleteReleasePlan'
-import { isJsonObject } from './isJsonObject'
-import { isCredentialsRejected } from './isCredentialsRejected'
+import {
+  isCredentialsRejected,
+  isAuthenticatedRequestRejected,
+} from './isCredentialsRejected'
+import { packageDirectory } from './packageDirectory'
 import {
   NOT_FOUND_PATTERN,
   resolvesThroughDifferentScopeRegistry,
@@ -27,7 +29,12 @@ import { PLUGIN_NAME } from './PLUGIN_NAME'
 import { isCredentialFallback, prepareAuth, type Env } from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
-import { INVALID_CREDENTIALS_MESSAGE } from './verifyAuth'
+import {
+  hasVerifiedRegistryCredentials,
+  markVerifiedRegistryCredentials,
+  warnValidatedRegistryAuthError,
+} from './verifiedRegistryCredentials'
+import { credentialsRejectedError } from './verifyAuth'
 
 /**
  * The outcome of verifying publish permission for a release plan.
@@ -42,12 +49,22 @@ export type PublishAccessVerdict = 'allowed' | 'denied' | 'unknown'
  * Fail the release when a registry lookup rejects the configured
  * credentials.
  *
+ * Reports the recorded reason the `NPM_TOKEN` could not be injected for
+ * the registry instead of the generic invalid-credentials message, so a
+ * skipped injection surfaces its own diagnosis.
+ *
+ * @param context Release context carrying the injection state
+ * @param registry Registry URL the lookup ran against
  * @param error The error from the failed lookup
  * @throws If the error reports rejected registry credentials
  */
-function assertCredentialsAccepted(error: unknown): void {
+function assertCredentialsAccepted(
+  context: ReleaseContext,
+  registry: string,
+  error: unknown
+): void {
   if (isCredentialsRejected(error)) {
-    throw new Error(INVALID_CREDENTIALS_MESSAGE, { cause: error })
+    throw credentialsRejectedError(context, registry, error)
   }
 }
 
@@ -144,7 +161,7 @@ export async function verifyPublishAccess(
     // the spawned CLI commands would not share the credentials the publish
     // uses and the verdict stays inconclusive. Only the public npm registry
     // supports OIDC trusted publishing; Yarn Berry publishes with it since
-    // 4.3.0, while Yarn Classic does not. Yarn Berry plans with configured
+    // 4.11.0, while Yarn Classic does not. Yarn Berry plans with configured
     // registry credentials publish with those instead, and plans whose
     // trusted publishing fell back to static credentials publish with the
     // injected `NPM_TOKEN`, so both verdicts stay conclusive.
@@ -214,7 +231,7 @@ async function checkPlan(
   check.npmCliSharesCredentials =
     env !== undefined || !packageManager.isYarnBerry
 
-  const packageDir = path.resolve(context.cwd, plan.package.location)
+  const packageDir = packageDirectory(context, plan.package)
 
   const packument = await fetchPackument(check, plan, registry, packageDir, env)
 
@@ -286,10 +303,17 @@ async function checkPlan(
  *
  * Runs the package manager's metadata command against the bare package
  * name, reporting the package as missing on a not-found response and
- * propagating credential rejections as hard failures. Yarn Berry
- * packages whose scope resolves through a different registry than the
- * publish registry report no metadata, because the metadata command
- * would consult the scope registry instead.
+ * propagating credential rejections as hard failures. A registry that
+ * answers with an authentication error the release has not validated
+ * yet is validated first through the identity lookup, so a rejected
+ * validation still fails the release. A registry whose credentials the
+ * release already validated through a `whoami` and that still answers
+ * with an authentication error reports the package as missing with a
+ * warning, because registries such as GitHub Packages and GitLab's npm
+ * registry answer a missing package that way. Yarn Berry packages whose
+ * scope resolves through a different registry than the publish registry
+ * report no metadata, because the metadata command would consult the
+ * scope registry instead.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan whose package is looked up
@@ -352,7 +376,23 @@ async function fetchPackument(
       return { status: 'missing' }
     }
 
-    assertCredentialsAccepted(error)
+    if (isAuthenticatedRequestRejected(error)) {
+      if (!hasVerifiedRegistryCredentials(context, registry)) {
+        await resolveIdentity(check, plan, registry, env)
+      }
+
+      if (
+        warnValidatedRegistryAuthError(
+          context,
+          registry,
+          `The publish registry answered the metadata request for "${name}" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.`
+        )
+      ) {
+        return { status: 'missing' }
+      }
+    }
+
+    assertCredentialsAccepted(context, registry, error)
 
     context.logger.debug(
       `Package metadata could not be fetched for "${name}": ${message}`
@@ -398,7 +438,7 @@ async function manifestPinsPublishRegistry(
 ): Promise<boolean> {
   try {
     const packageJson = await readPackageJson(
-      path.resolve(context.cwd, plan.package.location)
+      packageDirectory(context, plan.package)
     )
 
     return Boolean(packageJson.publishConfig?.registry)
@@ -418,9 +458,13 @@ async function manifestPinsPublishRegistry(
  * `--publish` flag; scoped packages also pass `--scope` to prefer scope
  * credentials, unless the manifest pins `publishConfig.registry`, which
  * `--scope` would skip. npm and pnpm also read per-package `.npmrc` and
- * `publishConfig` settings from the working directory. Credential
- * rejections fail the release, while other failures and unusable output
- * resolve to undefined so callers can fall back to an unknown verdict.
+ * `publishConfig` settings from the working directory. A successful
+ * `whoami` records the registry's credentials as validated for the
+ * release, so later registry lookups treat that registry's
+ * authentication errors as reports about the requested package instead
+ * of rejected credentials. Credential rejections fail the release,
+ * while other failures and unusable output resolve to undefined so
+ * callers can fall back to an unknown verdict.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan whose credentials are resolved
@@ -448,6 +492,8 @@ async function resolveIdentity(
 
   let identity: string | undefined
 
+  const packageDir = packageDirectory(context, plan.package)
+
   try {
     let stdout: string
 
@@ -464,7 +510,7 @@ async function resolveIdentity(
       args.push('--publish')
 
       stdout = await execCommand('yarn', args, {
-        cwd: path.resolve(context.cwd, plan.package.location),
+        cwd: packageDir,
         env: { ...context.env, ...env },
         signal: context.signal,
       })
@@ -473,19 +519,23 @@ async function resolveIdentity(
         packageManager.isPnpm ? 'pnpm' : 'npm',
         ['whoami', '--registry', registry],
         {
-          cwd: path.resolve(context.cwd, plan.package.location),
+          cwd: packageDir,
           env: { ...context.env, ...env },
           signal: context.signal,
         }
       )
     }
 
+    markVerifiedRegistryCredentials(context, registry)
+
     const candidate = stdout.trim().split('\n')[0]?.trim() ?? ''
 
     identity =
       candidate.length > 0 && !/\s/.test(candidate) ? candidate : undefined
   } catch (error) {
-    assertCredentialsAccepted(error)
+    if (isAuthenticatedRequestRejected(error)) {
+      throw credentialsRejectedError(context, registry, error)
+    }
 
     context.logger.debug(
       `Registry identity could not be resolved: ${formatError(error)}`
@@ -502,6 +552,7 @@ async function resolveIdentity(
 /**
  * Run an npm CLI registry query and parse its JSON response.
  *
+ * Appends the registry to the arguments as the `--registry` flag.
  * Credential rejections fail the release only when the npm CLI shares the
  * release's registry credentials (an injected token or non-Yarn-Berry
  * ambient credentials); Yarn Berry ambient credential rejections, command
@@ -509,6 +560,7 @@ async function resolveIdentity(
  *
  * @param check Shared verification state for the release
  * @param args The npm CLI arguments, including the subcommand
+ * @param registry Registry URL the query runs against
  * @param cwd The directory the command runs in
  * @param npmEnv Environment for the spawned npm CLI
  * @returns The parsed JSON response, or undefined when the query failed
@@ -516,24 +568,27 @@ async function resolveIdentity(
 async function queryNpmCli(
   check: AccessCheckState,
   args: readonly string[],
+  registry: string,
   cwd: string,
   npmEnv: NodeJS.ProcessEnv
 ): Promise<unknown> {
+  const fullArgs = [...args, '--registry', registry]
+
   let stdout: string
 
   try {
-    stdout = await execCommand('npm', args, {
+    stdout = await execCommand('npm', fullArgs, {
       cwd,
       env: npmEnv,
       signal: check.context.signal,
     })
   } catch (error) {
     if (check.npmCliSharesCredentials) {
-      assertCredentialsAccepted(error)
+      assertCredentialsAccepted(check.context, registry, error)
     }
 
     check.context.logger.debug(
-      `The npm CLI query "${args.join(' ')}" could not be run: ${formatError(error)}`
+      `The npm CLI query "${fullArgs.join(' ')}" could not be run: ${formatError(error)}`
     )
 
     return undefined
@@ -578,14 +633,8 @@ async function checkCollaborators(
 
   const collaborators = await queryNpmCli(
     check,
-    [
-      'access',
-      'ls-collaborators',
-      plan.package.name,
-      '--json',
-      '--registry',
-      registry,
-    ],
+    ['access', 'ls-collaborators', plan.package.name, '--json'],
+    registry,
     packageDir,
     npmEnv
   )
@@ -666,7 +715,8 @@ async function checkTeamMembership(
 ): Promise<boolean | undefined> {
   const members = await queryNpmCli(
     check,
-    ['team', 'ls', team, '--json', '--registry', registry],
+    ['team', 'ls', team, '--json'],
+    registry,
     packageDir,
     npmEnv
   )
@@ -714,7 +764,8 @@ async function checkOrgRoster(
 
   const roster = await queryNpmCli(
     check,
-    ['org', 'ls', scope, '--json', '--registry', registry],
+    ['org', 'ls', scope, '--json'],
+    registry,
     packageDir,
     npmEnv
   )

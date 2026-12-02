@@ -2,18 +2,19 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext, ReleasePlan } from '@reelout/core'
-import { execCommand, formatError } from '@reelout/core'
+import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
-import path from 'node:path'
 import type { PackageManagerInfo } from './inspectPackageManager'
-import { isJsonObject } from './isJsonObject'
+import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
+import { packageDirectory } from './packageDirectory'
 import { prepareAuth } from './prepareAuth'
 import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
+import { warnValidatedRegistryAuthError } from './verifiedRegistryCredentials'
 
 /** Timeout for direct packument probes, in milliseconds. */
 const PROBE_TIMEOUT_MS = 60_000
@@ -54,7 +55,11 @@ export const NOT_FOUND_PATTERN =
  * authentication and network problems surface before anything is
  * published. Yarn Berry reports missing versions by falling back to the
  * latest manifest, so a manifest whose version differs from the target
- * counts as absent as well.
+ * counts as absent as well. A registry whose credentials the release
+ * already validated through a `whoami` and that still answers the probe
+ * with an authentication error reports the version as absent with a
+ * warning, because registries such as GitHub Packages and GitLab's npm
+ * registry answer a missing package that way.
  *
  * A Yarn Berry scope's `npmRegistryServer` overrides that environment
  * variable, so a scoped package whose Yarn scope resolves through a
@@ -91,7 +96,7 @@ export async function probePublishedVersion(
 
   const target = `${name}@${version}`
 
-  const packageDir = path.resolve(context.cwd, plan.package.location)
+  const packageDir = packageDirectory(context, plan.package)
 
   const registry = await resolvePublishRegistry(
     context,
@@ -144,6 +149,17 @@ export async function probePublishedVersion(
       return { status: 'absent' }
     }
 
+    if (
+      isAuthenticatedRequestRejected(error) &&
+      warnValidatedRegistryAuthError(
+        context,
+        registry,
+        `The publish registry answered the version probe for "${target}" with an authentication error, but the credentials were already validated in this release, so the version is treated as absent.`
+      )
+    ) {
+      return { status: 'absent' }
+    }
+
     throw error
   }
 
@@ -167,8 +183,11 @@ export async function probePublishedVersion(
  *
  * Reads the package scope's `npmRegistryServer` setting the same way the
  * Yarn CLI does, because that setting overrides the registry passed
- * through the environment. An unreadable Yarn configuration reports no
- * divergence, leaving the caller to surface the failure.
+ * through the environment. The Yarn configuration is read from the
+ * package directory, so workspace members resolve their own scope
+ * settings while inheriting the workspace's configuration through
+ * Yarn's ancestor resolution. An unreadable Yarn configuration reports
+ * no divergence, leaving the caller to surface the failure.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -177,7 +196,7 @@ export async function probePublishedVersion(
  */
 export async function resolvesThroughDifferentScopeRegistry(
   context: ReleaseContext,
-  pkg: Pick<Package, 'name'>,
+  pkg: Pick<Package, 'location' | 'name'>,
   publishRegistry: string
 ): Promise<boolean> {
   const ident = pkg.name ? structUtils.parseIdent(pkg.name) : undefined
@@ -189,7 +208,7 @@ export async function resolvesThroughDifferentScopeRegistry(
   let configuration
 
   try {
-    configuration = await loadYarnConfig(context.cwd)
+    configuration = await loadYarnConfig(packageDirectory(context, pkg))
   } catch (error) {
     context.logger.debug(
       `Yarn configuration could not be loaded while resolving the package's scope registry: ${formatError(error)}`
@@ -215,7 +234,11 @@ export async function resolvesThroughDifferentScopeRegistry(
  * ambient credential resolution a published-tarball download uses. A
  * missing packument, or a packument without the target version, reports
  * the version as absent, matching how the metadata commands report a
- * version that was never published.
+ * version that was never published. A response the release's
+ * already-validated credentials still fail with an authentication error
+ * reports the version as absent with a warning, matching the metadata
+ * commands' treatment of registries that answer a missing package that
+ * way.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -257,6 +280,17 @@ async function probeWithPackumentRequest(
   }
 
   if (!response.ok) {
+    if (
+      (response.status === 401 || response.status === 403) &&
+      warnValidatedRegistryAuthError(
+        context,
+        publishRegistry,
+        `The publish registry answered the packument request for "${target}" with HTTP ${response.status}, but the credentials were already validated in this release, so the version is treated as absent.`
+      )
+    ) {
+      return { status: 'absent' }
+    }
+
     throw new Error(
       `Registry metadata for "${target}" could not be fetched: HTTP ${response.status}`
     )

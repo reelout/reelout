@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
-import { formatError } from '@reelout/core'
+import { formatError, isJsonObject } from '@reelout/core'
 import { colors } from 'consola/utils'
 import semver from 'semver'
 import {
@@ -18,7 +18,6 @@ import {
   isCompleteReleasePlan,
   type CompleteReleasePlan,
 } from './isCompleteReleasePlan'
-import { isJsonObject } from './isJsonObject'
 import { normalizeRegistry } from './normalizeRegistry'
 import { markCredentialFallbacks } from './prepareAuth'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
@@ -40,6 +39,19 @@ const REQUEST_TIMEOUT_MS = 30_000
 /**
  * Minimum package manager CLI versions that publish with OIDC trusted
  * publishing. `undefined` marks package managers without OIDC support.
+ *
+ * npm publishes with OIDC from 11.5.1: 11.5.0 added the OIDC publish
+ * support of https://github.com/npm/cli/pull/8336, and 11.5.1 followed
+ * the same day with https://github.com/npm/cli/pull/8457, which keeps
+ * provenance defaulting scoped to OIDC publishes.
+ *
+ * pnpm publishes with OIDC from 11.0.0, whose native publish exchanges
+ * the OIDC identity token with the registry itself
+ * (https://github.com/pnpm/pnpm/releases/tag/v11.0.0), where pnpm
+ * releases before it delegated the publish to the npm CLI.
+ *
+ * The Yarn minimum is `MINIMUM_YARN_OIDC_VERSION`, whose definition
+ * documents the Yarn releases behind it.
  */
 const MINIMUM_OIDC_CLI_VERSIONS: Readonly<
   Record<PackageManager, string | undefined>
@@ -60,8 +72,8 @@ const MINIMUM_OIDC_CLI_VERSIONS: Readonly<
  * package manager's own OIDC support. Runs when OIDC environment tokens
  * exist — even alongside an `NPM_TOKEN`, which the OIDC authentication
  * takes precedence over — and the package manager publishes with OIDC:
- * npm, pnpm, or Yarn Berry 4.3.0 or newer on a supported CI platform,
- * 4.4.2 or newer on CircleCI. Complete plans targeting the public npm
+ * npm, pnpm, or Yarn Berry 4.11.0 or newer on a supported CI platform,
+ * 4.15.0 or newer on CircleCI. Complete plans targeting the public npm
  * registry are verified, Yarn Berry plans on the registry's alias domain
  * included, except Yarn Berry plans with configured registry credentials,
  * which publish with those instead. Complete plans on any other registry
@@ -303,15 +315,16 @@ export async function assertOidcCapablePackageManager(
  * because Yarn Berry on GitHub Actions ignores pre-issued tokens and
  * mints its own — and otherwise requests a fresh identity token from the
  * GitHub Actions endpoint, scoped to the public npm registry's
- * trusted-publishing audience. The request aborts after the
- * trusted-publishing request timeout.
+ * trusted-publishing audience. The request address must use HTTPS, so
+ * the request token is never sent unencrypted, and the request aborts
+ * after the trusted-publishing request timeout.
  *
  * @param context Release context containing environment and working directory
  * @param yarnBerryOidc Whether Yarn Berry publishes with OIDC trusted
  * publishing
  * @returns The OIDC identity token
- * @throws If no identity token source is configured, or GitHub Actions
- * returned no usable identity token
+ * @throws If no identity token source is configured, its request address
+ * is not HTTPS, or GitHub Actions returned no usable identity token
  */
 async function resolveIdentityToken(
   context: ReleaseContext,
@@ -334,13 +347,28 @@ async function resolveIdentityToken(
     throw new Error('OIDC identity token is not available.')
   }
 
+  let url: URL
+
+  try {
+    url = new URL(requestUrl)
+  } catch (error) {
+    throw new Error(
+      `OIDC identity token could not be retrieved from GitHub Actions: ${formatError(error)}`,
+      { cause: error }
+    )
+  }
+
+  if (url.protocol !== 'https:') {
+    throw new Error(
+      'The "ACTIONS_ID_TOKEN_REQUEST_URL" address must use HTTPS: the request token would otherwise be sent unencrypted.'
+    )
+  }
+
+  url.searchParams.set('audience', TRUSTED_PUBLISHING_AUDIENCE)
+
   let response: Response
 
   try {
-    const url = new URL(requestUrl)
-
-    url.searchParams.set('audience', TRUSTED_PUBLISHING_AUDIENCE)
-
     response = await fetch(url, {
       headers: { authorization: `Bearer ${requestToken}` },
       signal: requestSignal(context, REQUEST_TIMEOUT_MS),

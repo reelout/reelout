@@ -3,7 +3,12 @@
 
 import '../../../test/mock/env'
 
-import { verifyAuth, type PackageManagerInfo } from '@reelout/npm'
+import {
+  DEFAULT_YARN_REGISTRY,
+  hasVerifiedRegistryCredentials,
+  verifyAuth,
+  type PackageManagerInfo,
+} from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
@@ -107,6 +112,7 @@ test('returns token and runs pnpm whoami against the publish registry when NPM_T
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     resolvePackageManager.mockResolvedValue('pnpm')
+    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
 
     expect(await verifyAuth(context)).toBe('token')
 
@@ -140,7 +146,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
     getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(verifyAuth(context)).rejects.toThrow(
-      'NPM_TOKEN cannot be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer.'
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })
@@ -405,6 +411,53 @@ test('rejects naming the command when the whoami pre-flight cannot run the packa
   })
 })
 
+test('rejects when the whoami pre-flight check reports a forbidden under-scoped token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-under-scoped-token' }
+
+    resolvePackageManager.mockResolvedValue('npm')
+
+    const requestError = new Error('npm error code E403')
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context).catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('rejects when the Yarn Berry whoami pre-flight check reports expired credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmAuthToken: mock-expired-token\n'
+    )
+
+    const requestError = new Error(
+      'Authentication failed - your credentials may have expired'
+    )
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context, yarnBerry('4.11.0')).catch(
+      (err) => err
+    )
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
 test('verifies existing ambient credentials without injection when NPM_TOKEN is also set', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -438,7 +491,7 @@ test('returns oidc when Yarn Berry publishes with OIDC trusted publishing on Git
       GITHUB_ACTIONS: 'true',
     }
 
-    expect(await verifyAuth(context, yarnBerry('4.3.0'))).toBe('oidc')
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('oidc')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -453,7 +506,7 @@ test('returns oidc when Yarn Berry publishes with OIDC trusted publishing on Cir
       CIRCLECI: 'true',
     }
 
-    expect(await verifyAuth(context, yarnBerry('4.4.2'))).toBe('oidc')
+    expect(await verifyAuth(context, yarnBerry('4.15.0'))).toBe('oidc')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -468,7 +521,7 @@ test('returns none when Yarn Berry predates the CircleCI OIDC gate', async () =>
       CIRCLECI: 'true',
     }
 
-    expect(await verifyAuth(context, yarnBerry('4.3.0'))).toBe('none')
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('none')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -488,7 +541,7 @@ test('returns token when Yarn Berry registry credentials take precedence over OI
       'npmAuthToken: mock-ambient-token\n'
     )
 
-    expect(await verifyAuth(context, yarnBerry('4.3.0'))).toBe('token')
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('token')
 
     expect(execCommand.mock.calls).toEqual([
       [
@@ -512,7 +565,7 @@ test('returns none when Yarn Berry OIDC tokens lack a supported CI platform', as
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
-    expect(await verifyAuth(context, yarnBerry('4.3.0'))).toBe('none')
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('none')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -523,7 +576,7 @@ test('returns none when the generic CI flag is missing', async () => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
 
-    expect(await verifyAuth(context, yarnBerry('4.3.0'))).toBe('none')
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('none')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -589,5 +642,128 @@ test('returns none when the Yarn Berry version is unknown', async () => {
     expect(await verifyAuth(context, yarnBerry())).toBe('none')
 
     expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('records the whoami-validated registry credentials for the release', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    resolvePackageManager.mockResolvedValue('npm')
+
+    expect(await verifyAuth(context)).toBe('token')
+
+    expect(hasVerifiedRegistryCredentials(context, NPMJS)).toBe(true)
+    expect(
+      hasVerifiedRegistryCredentials(context, 'https://mirror.example.com/')
+    ).toBe(false)
+  })
+})
+
+test('records the whoami-validated registry credentials for Yarn Berry releases', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(await verifyAuth(context, yarnBerry('4.11.0'))).toBe('token')
+
+    expect(hasVerifiedRegistryCredentials(context, DEFAULT_YARN_REGISTRY)).toBe(
+      true
+    )
+  })
+})
+
+test('does not record registry credentials when the whoami pre-flight fails', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    resolvePackageManager.mockResolvedValue('npm')
+
+    const requestError = new Error('401 Unauthorized: invalid auth token')
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context).catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+
+    expect(hasVerifiedRegistryCredentials(context, NPMJS)).toBe(false)
+  })
+})
+
+test('rejects with the npmRegistries shadowing diagnosis when the registry entry carries no credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      [
+        'npmRegistries:',
+        '  https://registry.yarnpkg.com/:',
+        '    npmAlwaysAuth: false',
+        '',
+      ].join('\n')
+    )
+
+    const requestError = new Error(
+      'Authentication failed - your credentials may have expired'
+    )
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context, yarnBerry('4.11.0')).catch(
+      (err) => err
+    )
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN could not be injected for "https://registry.yarnpkg.com/": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('rejects with the unmatched registry diagnosis when the publish registry is outside the Yarn defaults', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    const requestError = new Error(
+      'Authentication failed - your credentials may have expired'
+    )
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context, yarnBerry('4.11.0')).catch(
+      (err) => err
+    )
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN could not be injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
   })
 })
