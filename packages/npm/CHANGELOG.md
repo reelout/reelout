@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.4](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.3...%40reelout%2Fnpm%400.16.4) (2026-12-02)
+
+### Bug Fixes
+
+- **npm:** scope the NPM_TOKEN fallback to the publish registry's path ([#47](https://github.com/reelout/reelout/issues/47)) ([e02f694](https://github.com/reelout/reelout/commit/e02f694d4551f289363c6fc4f128fca4d12ed699))
+
 ## [0.16.3](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.2...%40reelout%2Fnpm%400.16.3) (2026-12-02)
 
 ### Bug Fixes
