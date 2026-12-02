@@ -396,7 +396,7 @@ test('resolves Yarn Berry credentials from the workspace member directory', asyn
   })
 })
 
-test("returns false when Yarn Berry credentials are configured only under the registry's credential-sharing alias host", async () => {
+test("returns false when Yarn Berry credentials are configured only under the registry's alias host", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -411,6 +411,22 @@ test("returns false when Yarn Berry credentials are configured only under the re
 
     expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(false)
     expect(await hasAuth(context, pkg1, yarn2)).toBe(false)
+  })
+})
+
+test("returns false when npm credentials are configured only under the registry's alias host", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(
+      npmrc,
+      '//registry.yarnpkg.com/:_authToken=mock-npm-token\n'
+    )
+
+    expect(await hasConfiguredAuth(context, pkg1, {})).toBe(false)
+    expect(await hasAuth(context, pkg1, {})).toBe(false)
   })
 })
 

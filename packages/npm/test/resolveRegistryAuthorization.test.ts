@@ -64,7 +64,7 @@ test('prefers the npmRegistries entry over top-level Yarn credentials', async ()
   })
 })
 
-test('reads npmRegistries credentials configured for the yarnpkg alias of the npmjs registry', async () => {
+test('does not read npmRegistries credentials configured for the yarnpkg alias of the npmjs registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -81,11 +81,11 @@ test('reads npmRegistries credentials configured for the yarnpkg alias of the np
         'https://registry.npmjs.org/a',
         undefined
       )
-    ).toBe('Bearer mock-registry-token')
+    ).toBeUndefined()
   })
 })
 
-test('reads npmRegistries credentials configured for the npmjs alias of the yarnpkg registry', async () => {
+test('does not read npmRegistries credentials configured for the npmjs alias of the yarnpkg registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -102,7 +102,28 @@ test('reads npmRegistries credentials configured for the npmjs alias of the yarn
         'https://registry.yarnpkg.com/a',
         undefined
       )
-    ).toBe('Bearer mock-registry-token')
+    ).toBeUndefined()
+  })
+})
+
+test("does not read npm credentials configured only for the registry's alias host", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.yarnpkg.com/:_authToken=mock-alias-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        {} as PackageManagerInfo,
+        'https://registry.npmjs.org/a',
+        undefined
+      )
+    ).toBeUndefined()
   })
 })
 

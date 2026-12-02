@@ -76,6 +76,13 @@ before anything is published; inconclusive checks only warn. Releases
 publishing through OIDC trusted publishing carry no static registry
 credentials, so their access checks stay inconclusive and only warn.
 
+Yarn Classic's credential and publish-permission pre-flights run through the
+npm CLI, against the registry resolved from `publishConfig` and the `.npmrc`
+configuration; `.yarnrc`'s registry setting is not part of that resolution,
+while `yarn publish` reads it. A Yarn Classic workspace whose `.yarnrc`
+registry diverges from its `.npmrc` therefore has its credentials verified
+against a different registry than the publish targets.
+
 ## API
 
 The package exposes a thin surface: the `yarn` plugin (default export)

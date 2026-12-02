@@ -181,11 +181,10 @@ async function hasConfiguredAuthForRegistry(
       return true
     }
 
-    // Credentials configured under the registry's credential-sharing
-    // alias host do not count: Yarn's own exact registry lookup decides
-    // authentication, and alias awareness belongs to credential
-    // injection and ReelOut's HTTP resolution, where Yarn itself
-    // applies the alias.
+    // Credentials configured under the registry's alias host do not
+    // count: Yarn's own registry lookup — and npm's — reads credentials
+    // keyed by the configured registry host only, so the alias host's
+    // credentials never authenticate a publish to this registry.
     const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
       registry,
       { configuration }
