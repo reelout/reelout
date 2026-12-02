@@ -224,16 +224,10 @@ export async function prepareAuth(
       DEFAULT_YARN_REGISTRY
 
     if (!getRegistryCredentialAliases(defaultRegistry).includes(registry)) {
-      warnTokenInjectionFailureOnce(
+      reportTokenInjectionFailure(
         context,
         registry,
-        `NPM_TOKEN was not injected for "${registry}": Yarn Berry would apply it to every registry without its own credentials.`
-      )
-
-      markTokenInjectionFailure(
-        context,
-        registry,
-        `NPM_TOKEN could not be injected for "${registry}": Yarn Berry would apply it to every registry without its own credentials.`
+        'Yarn Berry would apply it to every registry without its own credentials.'
       )
 
       return
@@ -252,16 +246,10 @@ export async function prepareAuth(
       !(typeof registryToken === 'string' && registryToken) &&
       !(typeof registryIdent === 'string' && registryIdent)
     ) {
-      warnTokenInjectionFailureOnce(
+      reportTokenInjectionFailure(
         context,
         registry,
-        `NPM_TOKEN was not injected for "${registry}": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
-      )
-
-      markTokenInjectionFailure(
-        context,
-        registry,
-        `NPM_TOKEN could not be injected for "${registry}": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.`
+        "the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token."
       )
 
       return
@@ -357,6 +345,35 @@ function warnTokenInjectionFailureOnce(
   warnedRegistries.add(registry)
 
   context.logger.warn(colors.yellow(message))
+}
+
+/**
+ * Report why the `NPM_TOKEN` could not be injected for a registry.
+ *
+ * Warns once per registry per release and records the diagnostic for
+ * the registry, so a failing credential check reports the recorded
+ * reason instead of the generic invalid-credentials message.
+ *
+ * @param context Release context the failure is reported for
+ * @param registry Registry URL the token was not injected for
+ * @param reason Reason explaining why the token was not injected
+ */
+function reportTokenInjectionFailure(
+  context: ReleaseContext,
+  registry: string,
+  reason: string
+): void {
+  warnTokenInjectionFailureOnce(
+    context,
+    registry,
+    `NPM_TOKEN was not injected for "${registry}": ${reason}`
+  )
+
+  markTokenInjectionFailure(
+    context,
+    registry,
+    `NPM_TOKEN could not be injected for "${registry}": ${reason}`
+  )
 }
 
 /**

@@ -121,7 +121,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
   let registryToken: string | undefined
 
-  let selfAuthenticate = false
+  let usesCredentialProvider = false
 
   let active = false
 
@@ -151,7 +151,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       if (token) {
         registryToken = token
       } else if (await hasCargoCredentialProvider(context)) {
-        selfAuthenticate = true
+        usesCredentialProvider = true
 
         context.logger.info(
           'Cargo will authenticate with its configured credential provider: no registry token is injected.'
@@ -289,7 +289,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         // end is their purpose.
         if (
           !registryToken &&
-          !selfAuthenticate &&
+          !usesCredentialProvider &&
           (pending.length > 0 || context.dryRun)
         ) {
           await assertExistingCrates(publishable, index)

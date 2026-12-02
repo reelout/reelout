@@ -11,7 +11,7 @@ import {
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
-import { isWhoamiRejected } from './isCredentialsRejected'
+import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
 import { getTokenInjectionFailure, prepareAuth, type Env } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
@@ -193,7 +193,7 @@ async function assertRegistryAuth(
       signal: context.signal,
     })
   } catch (error) {
-    if (isWhoamiRejected(error)) {
+    if (isAuthenticatedRequestRejected(error)) {
       throw credentialsRejectedError(context, registry, error)
     }
 

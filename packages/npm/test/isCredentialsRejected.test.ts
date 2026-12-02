@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { isCredentialsRejected, isWhoamiRejected } from '@reelout/npm'
+import {
+  isCredentialsRejected,
+  isAuthenticatedRequestRejected,
+} from '@reelout/npm'
 import { expect, test } from 'vitest'
 
 test('matches the E401 registry error code', () => {
@@ -116,12 +119,12 @@ test('matches the GitHub Packages under-scoped token whoami rejection', () => {
   const forbidden = new Error('npm error code E403\nnpm error 403 Forbidden')
 
   expect(isCredentialsRejected(forbidden)).toBe(false)
-  expect(isWhoamiRejected(forbidden)).toBe(true)
+  expect(isAuthenticatedRequestRejected(forbidden)).toBe(true)
 })
 
 test('matches the pnpm whoami failure for a forbidden token', () => {
   expect(
-    isWhoamiRejected(
+    isAuthenticatedRequestRejected(
       new Error(
         'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 403 Forbidden'
       )
@@ -131,25 +134,29 @@ test('matches the pnpm whoami failure for a forbidden token', () => {
 
 test('matches the Yarn Berry expired credential whoami rejection', () => {
   expect(
-    isWhoamiRejected(
+    isAuthenticatedRequestRejected(
       new Error('Authentication failed - your credentials may have expired')
     )
   ).toBe(true)
 })
 
 test('matches every shared rejection through the whoami rejection check', () => {
-  expect(isWhoamiRejected(new Error('npm error code E401'))).toBe(true)
+  expect(isAuthenticatedRequestRejected(new Error('npm error code E401'))).toBe(
+    true
+  )
 })
 
 test('ignores unreachable registry errors through the whoami rejection check', () => {
   expect(
-    isWhoamiRejected(new Error('getaddrinfo ENOTFOUND registry.npmjs.org'))
+    isAuthenticatedRequestRejected(
+      new Error('getaddrinfo ENOTFOUND registry.npmjs.org')
+    )
   ).toBe(false)
 })
 
 test('ignores registry outages through the whoami rejection check', () => {
   expect(
-    isWhoamiRejected(
+    isAuthenticatedRequestRejected(
       new Error(
         'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 502 Bad Gateway'
       )
@@ -161,5 +168,5 @@ test('matches the Yarn Berry forbidden whoami rejection', () => {
   const forbidden = new Error('Response Code: 403 (Forbidden)')
 
   expect(isCredentialsRejected(forbidden)).toBe(false)
-  expect(isWhoamiRejected(forbidden)).toBe(true)
+  expect(isAuthenticatedRequestRejected(forbidden)).toBe(true)
 })

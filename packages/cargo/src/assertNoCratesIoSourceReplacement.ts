@@ -32,16 +32,16 @@ interface CratesIoSourceReplacement {
  * registry source.
  *
  * `cargo publish` without `--registry` or `--index` refuses to run
- * when the crates.io source is replaced — cargo resolves the registry
+ * when the crates.io source is replaced: cargo resolves the registry
  * through the `[source.crates-io]` table and fails with a replacement
- * error instead of publishing — so a replaced crates.io source fails
- * the release before anything is published, because removing the
+ * error instead of publishing. A replaced crates.io source therefore
+ * fails the release before anything is published, because removing the
  * replacement is the only way to publish to crates.io. The
  * replacement is detected the way cargo resolves it: the
  * `[source.crates-io]` tables of `$CARGO_HOME`'s configuration file
  * and of every `.cargo` directory between the filesystem root and the
  * working directory merge, deeper directories overriding shallower
- * ones, and a `replace-with`, `local-registry`, `directory`, or `git`
+ * ones. A `replace-with`, `local-registry`, `directory`, or `git`
  * entry replaces the registry, while a `registry` entry replaces it
  * unless it names the built-in crates.io index URL of the configured
  * protocol — `sparse+https://index.crates.io/` for the default sparse
@@ -124,16 +124,16 @@ async function findCratesIoSourceReplacement(
 
   const registry = entries.get('registry')
 
-  const registryUrl =
-    typeof registry?.value === 'string' && registry.value.trim()
-      ? registry.value.trim()
-      : undefined
-
   const builtinUrl =
     protocol === 'git' ? CRATES_IO_GIT_INDEX_URL : CRATES_IO_SPARSE_INDEX_URL
 
-  if (registryUrl !== undefined && registryUrl !== builtinUrl) {
-    return { key: 'registry', file: registry?.file ?? '' }
+  if (
+    registry &&
+    typeof registry.value === 'string' &&
+    registry.value.trim() &&
+    registry.value.trim() !== builtinUrl
+  ) {
+    return { key: 'registry', file: registry.file }
   }
 
   return undefined

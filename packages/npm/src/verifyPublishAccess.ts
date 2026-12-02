@@ -18,7 +18,7 @@ import {
 } from './isCompleteReleasePlan'
 import {
   isCredentialsRejected,
-  isWhoamiRejected,
+  isAuthenticatedRequestRejected,
 } from './isCredentialsRejected'
 import { packageDirectory } from './packageDirectory'
 import {
@@ -376,7 +376,7 @@ async function fetchPackument(
       return { status: 'missing' }
     }
 
-    if (isWhoamiRejected(error)) {
+    if (isAuthenticatedRequestRejected(error)) {
       if (!hasVerifiedRegistryCredentials(context, registry)) {
         await resolveIdentity(check, plan, registry, env)
       }
@@ -533,7 +533,7 @@ async function resolveIdentity(
     identity =
       candidate.length > 0 && !/\s/.test(candidate) ? candidate : undefined
   } catch (error) {
-    if (isWhoamiRejected(error)) {
+    if (isAuthenticatedRequestRejected(error)) {
       throw credentialsRejectedError(context, registry, error)
     }
 

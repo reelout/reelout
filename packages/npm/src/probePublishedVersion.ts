@@ -6,7 +6,7 @@ import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import type { PackageManagerInfo } from './inspectPackageManager'
-import { isWhoamiRejected } from './isCredentialsRejected'
+import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
@@ -150,7 +150,7 @@ export async function probePublishedVersion(
     }
 
     if (
-      isWhoamiRejected(error) &&
+      isAuthenticatedRequestRejected(error) &&
       warnValidatedRegistryAuthError(
         context,
         registry,
