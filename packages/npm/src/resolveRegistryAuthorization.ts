@@ -91,7 +91,7 @@ export async function resolveRegistryAuthorization(
  * counts as a directory prefix — a trailing slash is added when
  * missing — and a registry at the host root serves every path on it.
  *
- * @param registry Registry URL the request targets
+ * @param registry Registry URL that may serve the request
  * @param requestUrl Absolute URL of the registry request
  * @returns True when the request stays inside the registry's path on
  * its origin, false otherwise

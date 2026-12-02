@@ -264,7 +264,7 @@ test('never sends NPM_TOKEN to a path outside the publish registry on the same h
   })
 })
 
-test('never sends NPM_TOKEN to a sibling path that shares the publish registry path prefix', async () => {
+test('never sends NPM_TOKEN to a path that only shares a string prefix of the publish registry path', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_TOKEN: 'mock-npm-token' }
