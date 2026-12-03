@@ -14,9 +14,11 @@ import { resolveCargoHome } from './resolveCargoHome'
  *
  * Reads the registry token, trimmed of surrounding whitespace, from
  * the first source that carries one: the `CARGO_REGISTRY_TOKEN`
- * environment variable, the `[registry]` token — or the top-level
- * token of cargo's pre-1.39 credentials layout — of cargo's
- * credentials file (`$CARGO_HOME/credentials`, or
+ * environment variable, the `[registry]` token of cargo's credentials
+ * file — or the top-level token of cargo's pre-1.39 credentials
+ * layout, which cargo reads only while the file carries no
+ * `[registry]` table, a token-less `[registry]` table suppressing it
+ * (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
  * exist, cargo reading the extension-less file when both exist), or
  * the `[registry]` token of cargo's configuration files — the home
@@ -58,9 +60,15 @@ export async function resolveCargoToken(
   const credentials = await readCargoConfigurationFile(context, credentialsFile)
 
   // The credentials file may predate the `[registry]` table layout and
-  // carry its token at the top level, which cargo still reads.
+  // carry its token at the top level, which cargo still reads — but
+  // only while the file carries no `[registry]` table: cargo migrates
+  // the top-level token into `[registry]` only when that table is
+  // absent, so a `[registry]` table without a token suppresses the
+  // top-level token instead of leaving it as a fallback.
   const credentialsToken =
-    readRegistryToken(credentials) ?? readTopLevelToken(credentials)
+    credentials?.registry !== undefined
+      ? readRegistryToken(credentials)
+      : readTopLevelToken(credentials)
 
   if (credentialsToken) {
     return credentialsToken

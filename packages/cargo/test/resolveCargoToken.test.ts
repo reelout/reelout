@@ -179,6 +179,42 @@ test('reads the top-level token of the legacy credentials layout from credential
   })
 })
 
+test('prefers the registry table token over the top-level token', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      'token = "legacy-top-level"\n\n[registry]\ntoken = "registry-table"'
+    )
+
+    await expect(resolveCargoToken(context)).resolves.toBe('registry-table')
+  })
+})
+
+test('suppresses the top-level token when the credentials carry an empty registry table', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'token = "legacy-top-level"\n\n[registry]')
+
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
+  })
+})
+
+test('suppresses the top-level token when the registry table carries no token', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      'token = "legacy-top-level"\n\n[registry]\ncredential-provider = "cargo:libsecret"'
+    )
+
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
+  })
+})
+
 test('ignores a top-level token in config.toml', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

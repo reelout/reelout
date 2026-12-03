@@ -22,6 +22,8 @@ const resolveCargoToken = vi.hoisted(() => vi.fn())
 
 const hasCargoCredentialProvider = vi.hoisted(() => vi.fn())
 
+const usesCargoTokenProvider = vi.hoisted(() => vi.fn())
+
 const hasTrustedPublishingAuth = vi.hoisted(() => vi.fn())
 
 const hasPreIssuedIdentityToken = vi.hoisted(() => vi.fn())
@@ -100,6 +102,7 @@ vi.mock(import('@reelout/cargo/resolveCargoToken'), () => ({
 
 vi.mock(import('@reelout/cargo/hasCargoCredentialProvider'), () => ({
   hasCargoCredentialProvider,
+  usesCargoTokenProvider,
 }))
 
 vi.mock(import('@reelout/cargo/verifyTrustedPublishing'), () => ({
@@ -175,6 +178,7 @@ beforeEach(() => {
   loadCargoPackages.mockResolvedValue([])
   resolveCargoToken.mockResolvedValue('mock-registry-token')
   hasCargoCredentialProvider.mockResolvedValue(false)
+  usesCargoTokenProvider.mockResolvedValue(true)
   hasTrustedPublishingAuth.mockReturnValue(false)
   hasPreIssuedIdentityToken.mockReturnValue(false)
   createTrustedPublishingSession.mockReturnValue({
@@ -416,6 +420,58 @@ test('prefers the registry token over trusted publishing', async () => {
   expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
     registryToken: undefined,
   })
+})
+
+test('warns when the credential-provider configuration will ignore the resolved token', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue('mock-registry-token')
+
+  usesCargoTokenProvider.mockResolvedValue(false)
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    logger.mock.calls.some(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes(
+          'Cargo will ignore the resolved registry token: the credential-provider configuration does not include the cargo:token provider, and publishing will authenticate through the configured credential provider instead.'
+        )
+    )
+  ).toBe(true)
+
+  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+  expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
+    registryToken: undefined,
+  })
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('does not warn when the credential-provider configuration keeps the resolved token', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue('mock-registry-token')
+
+  usesCargoTokenProvider.mockResolvedValue(true)
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    logger.mock.calls.some(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('Cargo will ignore the resolved registry token')
+    )
+  ).toBe(false)
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
 })
 
 test('publishes without an injected token when cargo has a credential provider', async () => {
