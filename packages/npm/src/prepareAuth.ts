@@ -170,7 +170,9 @@ export function getTokenInjectionFailure(
  *
  * Verifies authentication state and applies environment overrides: Yarn
  * Berry receives `YARN_NPM_AUTH_TOKEN` when its publish registry matches
- * Yarn's default registry — Yarn Berry applies the token to every registry
+ * Yarn's configured default registry (`npmPublishRegistry` or
+ * `npmRegistryServer`, falling back to Yarn's built-in default) — Yarn
+ * Berry applies the token to every registry
  * without its own credentials, so other registries are skipped with a
  * warning, and a matching registry whose `npmRegistries` entry carries no
  * credentials is skipped too, because the entry would shadow the injected
@@ -182,7 +184,13 @@ export function getTokenInjectionFailure(
  * `verifyTrustedPublishing` marked as credential fallbacks skip the
  * authentication check that OIDC environment tokens satisfy and inject
  * the `NPM_TOKEN` — ambient registry credentials still take precedence —
- * because the OIDC tokens no longer authenticate their publish. A skipped
+ * because the OIDC tokens no longer authenticate their publish. The
+ * injected token is the release's `NPM_TOKEN`, the only token variable
+ * `prepareAuth` reads as a source, and `NODE_AUTH_TOKEN` — which
+ * GitHub Actions examples interpolate into a generated `.npmrc` — is
+ * deliberately not read: a detected `NODE_AUTH_TOKEN` without other
+ * credentials surfaces in the missing-credential remedy, which points
+ * at `NPM_TOKEN` instead. A skipped
  * Yarn Berry injection records why the token could not be injected for
  * the registry, so a failing credential check reports that reason. The
  * Yarn configuration is read from the package directory, so workspace

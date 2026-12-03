@@ -291,6 +291,15 @@ export async function verifyTrustedPublishing(
  * per release context, and fails the release when the version is unknown
  * or older than the first version with OIDC publishing support.
  *
+ * Failing the release here is deliberate. OIDC environment tokens
+ * classify the release as trusted publishing before any other
+ * credential is consulted, so an OIDC-incapable CLI stops the release
+ * during configuration — before a single package is published —
+ * instead of silently downgrading to an `NPM_TOKEN` or ambient
+ * registry credentials that the tokens' presence never asked for;
+ * publishing with static credentials remains an explicit escape,
+ * taken by removing the OIDC identity source.
+ *
  * @param context Release context containing environment and working directory
  * @param packageManager Information about the active package manager
  * @returns A promise that resolves when the CLI can publish with OIDC

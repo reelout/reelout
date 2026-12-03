@@ -150,7 +150,13 @@ export async function prefersConfiguredYarnAuth(
  * any registry without a registry-specific entry, mirroring how Yarn
  * itself resolves npmAuthToken and npmAuthIdent values — while every
  * other package manager resolves them from the npm configuration's
- * registry credentials. Both lookups anchor at the package directory,
+ * registry credentials. pnpm releases read that npm configuration
+ * more narrowly from pnpm 11 on — no npm global configuration file,
+ * and no `${ENV}` expansion in a project `.npmrc` since 11.6 — so a
+ * detection through npm's semantics can overestimate the credentials
+ * pnpm itself sees; the credential pre-flight catches the difference,
+ * though it reports invalid credentials rather than the narrower
+ * reads behind them. Both lookups anchor at the package directory,
  * so per-package credential files apply first and workspace-level
  * configuration still applies through the loaders' ancestor resolution.
  *
@@ -277,6 +283,15 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn added
  * later. Yarn Classic releases and other registries never count them
  * as credentials.
+ *
+ * npm and pnpm releases count the tokens without a platform gate, a
+ * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
+ * is an explicitly configured token that counts wherever it is set —
+ * only the `ACTIONS_*` pair requires GitHub Actions — and while the
+ * CLIs attempt the exchange only on GitHub Actions and GitLab CI, a
+ * token issued elsewhere still verifies in ReelOut's own exchange, so
+ * the release is classified and verified as trusted publishing even
+ * though the token never reaches the CLI's own publish.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect
