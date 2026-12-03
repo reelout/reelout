@@ -54,6 +54,26 @@ test('matches the 403 of a non-JSON registry response', () => {
   ).toBe(true)
 })
 
+test('matches the 401 of the unsuccessful response report', () => {
+  expect(
+    isCredentialRejection(
+      new Error(
+        'failed to get successful HTTP response from `https://crates.io/api/v1/crates/new`, got 401\nbody:\nunauthorized'
+      )
+    )
+  ).toBe(true)
+})
+
+test('matches the 403 of the unsuccessful response report with the remote address', () => {
+  expect(
+    isCredentialRejection(
+      new Error(
+        'failed to get successful HTTP response from `https://crates.io/api/v1/crates/new` (52.84.150.57), got 403\nbody:\nforbidden'
+      )
+    )
+  ).toBe(true)
+})
+
 test('rejects other registry statuses', () => {
   expect(
     isCredentialRejection(
@@ -86,12 +106,28 @@ test('rejects other registry statuses', () => {
       )
     )
   ).toBe(false)
+
+  expect(
+    isCredentialRejection(
+      new Error(
+        'failed to get successful HTTP response from `https://crates.io/api/v1/crates/new`, got 404\nbody:\nnot found'
+      )
+    )
+  ).toBe(false)
 })
 
 test('rejects statuses embedded in longer numbers', () => {
   expect(isCredentialRejection(new Error('(status 4013 more)'))).toBe(false)
 
   expect(isCredentialRejection(new Error('got 4013 tokens'))).toBe(false)
+
+  expect(
+    isCredentialRejection(
+      new Error(
+        'failed to get successful HTTP response from `https://crates.io`, got 4013\n'
+      )
+    )
+  ).toBe(false)
 })
 
 test('rejects publish-over conflicts', () => {

@@ -8,6 +8,7 @@
 const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
   /\(status 40[13]\b/i,
   /failed to get a 200 OK response, got 40[13]\b/i,
+  /failed to get successful HTTP response from [^\n]*got 40[13]\b/i,
 ]
 
 /**
@@ -15,13 +16,15 @@ const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
  * registry refused its credentials.
  *
  * Matches the HTTP 401 and 403 failures the `cargo publish` command
- * reports: the "the remote server responded with an error (status
- * 401)" and "(status 403)" details of registry rejections, which
- * older cargo versions spell with the status reason, and the "failed
- * to get a 200 OK response, got 401" phrasing of non-JSON error
- * responses. The crates.io client of the publish command emits these
- * error shapes verbatim from cargo 1.66 through at least 1.100. A
- * trusted-publishing publish token that expired mid-release surfaces
+ * reports, in every shape the cargo clients render them: the "the
+ * remote server responded with an error (status 401)" and "(status
+ * 403)" details of registry rejections, which older cargo versions
+ * spell with the status reason, and the "failed to get a 200 OK
+ * response, got 401" and "failed to get successful HTTP response
+ * from `url`, got 401" phrasings of unsuccessful responses without a
+ * JSON error body. The crates.io client of the publish command emits
+ * these error shapes verbatim from cargo 1.66 through at least 1.100.
+ * A trusted-publishing publish token that expired mid-release surfaces
  * exactly this way: the session renews the token once and retries the
  * publish. Other statuses keep their original meaning: 400 reports a
  * malformed publish, 404 a missing crate, and 500 a broken registry,
