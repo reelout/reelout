@@ -406,7 +406,7 @@ test('resolves path-scoped credentials through the URL-derived lookup when no pu
   })
 })
 
-test('prefers publish-registry credentials over the tarball host for Yarn Berry', async () => {
+test('withholds publish-registry credentials from a cross-origin tarball for Yarn Berry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
 
@@ -426,7 +426,7 @@ test('prefers publish-registry credentials over the tarball host for Yarn Berry'
     )
 
     expect(fetchMock.mock.calls[0]?.[1]).toEqual({
-      headers: { authorization: 'Bearer mock-registry-token' },
+      headers: {},
       signal: expect.any(AbortSignal),
     })
   })

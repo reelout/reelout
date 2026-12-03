@@ -22,12 +22,15 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * keys from it, then the request URL's path-scoped registry prefixes,
  * most specific first, down to its origin, because path-scoped
  * credentials such as a GitLab project's npm endpoint are keyed by the
- * full URL, not just its origin. Every lookup is keyed by the candidate
- * registry itself — an alias domain such as the public npm registry's
- * `registry.yarnpkg.com` host never contributes the other host's
- * credentials — mirroring how the package managers resolve registry
- * credentials. Falls back to an `NPM_TOKEN` bearer token when no
- * ambient credentials exist and the request stays inside the publish
+ * full URL, not just its origin. The publish registry only contributes
+ * while it serves the request URL — same origin, request path inside
+ * its own — so its credentials never travel to another host or to a
+ * path the registry does not serve. Every lookup is keyed by the
+ * candidate registry itself — an alias domain such as the public npm
+ * registry's `registry.yarnpkg.com` host never contributes the other
+ * host's credentials — mirroring how the package managers resolve
+ * registry credentials. Falls back to an `NPM_TOKEN` bearer token when
+ * no ambient credentials exist and the request stays inside the publish
  * registry's path on its origin, so the token is never sent to another
  * host or to a path the registry does not serve.
  *
@@ -49,7 +52,10 @@ export async function resolveRegistryAuthorization(
 
   const registries: string[] = []
 
-  if (normalizedPublishRegistry !== undefined) {
+  if (
+    normalizedPublishRegistry !== undefined &&
+    registryServesRequest(normalizedPublishRegistry, requestUrl)
+  ) {
     registries.push(normalizedPublishRegistry)
   }
 
