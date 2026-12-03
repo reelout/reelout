@@ -4,7 +4,7 @@
 import { isCredentialRejection } from '@reelout/cargo'
 import { expect, test } from 'vitest'
 
-test('matches the 401 rejection of the crates.io registry', () => {
+test('matches the 401 rejection without a status reason', () => {
   expect(
     isCredentialRejection(
       new Error(
@@ -14,7 +14,7 @@ test('matches the 401 rejection of the crates.io registry', () => {
   ).toBe(true)
 })
 
-test('matches the 401 rejection of older cargo versions', () => {
+test('matches the 401 rejection every cargo version spells with its status reason', () => {
   expect(
     isCredentialRejection(
       new Error(

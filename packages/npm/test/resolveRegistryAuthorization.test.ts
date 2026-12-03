@@ -336,6 +336,27 @@ test("never attaches the publish registry's ambient credentials to a request it 
   })
 })
 
+test("never attaches the publish registry's ambient .npmrc credentials to a request it does not serve", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//npm.example.com/:_authToken=publish-registry-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        {} as PackageManagerInfo,
+        'https://cdn.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBeUndefined()
+  })
+})
+
 test("never attaches the publish registry's ambient credentials to a sibling path it does not serve", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

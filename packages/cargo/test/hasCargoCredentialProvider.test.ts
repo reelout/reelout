@@ -382,7 +382,7 @@ test('merges the credentials file global list into the configuration', async () 
   })
 })
 
-test('does not detect the pre-1.74 credential-process key', async () => {
+test('does not detect the pre-1.73 credential-process key', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
