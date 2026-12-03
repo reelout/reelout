@@ -86,8 +86,11 @@ const MINIMUM_OIDC_CLI_VERSIONS: Readonly<
  * can fall back to an `NPM_TOKEN` or ambient registry credentials, which
  * are warned about and marked as credential fallbacks instead, so the
  * release's authentication preparation injects the `NPM_TOKEN` for them
- * and the publish access checks verify their static credentials. Fails
- * before a single package is published.
+ * and the publish access checks verify their static credentials. A fatal
+ * rejection names its remedy: registry credentials the release falls back
+ * to — for Yarn Berry, after dropping the OIDC identity source — or the
+ * registry's trusted-publishing configuration. Fails before a single
+ * package is published.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -225,6 +228,11 @@ export async function verifyTrustedPublishing(
 
     const fatal: string[] = []
 
+    // npm and pnpm fall back to static credentials because their CLIs
+    // apply the same fallback themselves when the exchange fails at
+    // publish time; Yarn Berry publishes with OIDC alone, so its
+    // rejected exchanges stay fatal and the error below names the
+    // configuration that would unblock the release.
     for (const { plan, reason } of failures) {
       const target = `"${plan.package.name}@${plan.release.version}" (${reason})`
 
@@ -256,7 +264,9 @@ export async function verifyTrustedPublishing(
 
     if (fatal.length > 0) {
       throw new Error(
-        `Trusted publishing could not be verified for ${fatal.join(', ')}.`
+        packageManager.isYarnBerry
+          ? `Trusted publishing could not be verified for ${fatal.join(', ')}. Yarn Berry publishes with OIDC trusted publishing alone and does not fall back to registry credentials when the exchange fails, as npm and pnpm do. Configure the registry's trusted publishing, or unset the OIDC identity source (NPM_ID_TOKEN or the workflow's id-token: write permission) to publish with NPM_TOKEN or ambient registry credentials instead.`
+          : `Trusted publishing could not be verified for ${fatal.join(', ')}. Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry's trusted publishing.`
       )
     }
   }
