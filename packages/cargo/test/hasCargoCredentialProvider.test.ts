@@ -241,6 +241,31 @@ test('ignores a blank credential provider in the configuration', async () => {
   })
 })
 
+test('ignores a blank credential provider in a higher-precedence configuration', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfig(
+      home,
+      '[registry]\ncredential-provider = "cargo:libsecret"'
+    )
+    await writeCargoFile(
+      project,
+      'config.toml',
+      '[registry]\ncredential-provider = ""'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+
+    await expect(usesCargoTokenProvider(context)).resolves.toBe(false)
+  })
+})
+
 test('ignores a credential provider naming cargo:token in the configuration', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
@@ -264,7 +289,7 @@ test('takes the first token of a string credential provider as the provider', as
   })
 })
 
-test('ignores a credential provider in the credentials file', async () => {
+test('detects a credential provider in the credentials file', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -273,11 +298,11 @@ test('ignores a credential provider in the credentials file', async () => {
       '[registry]\ncredential-provider = "cargo:macos-keychain"'
     )
 
-    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
   })
 })
 
-test('ignores a global credential provider in the credentials file', async () => {
+test('detects a global credential provider in the credentials file', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -286,11 +311,11 @@ test('ignores a global credential provider in the credentials file', async () =>
       '[registry]\nglobal-credential-providers = ["cargo:wincred"]'
     )
 
-    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
   })
 })
 
-test('ignores a credential provider in the legacy extension-less credentials file', async () => {
+test('detects a credential provider in the legacy extension-less credentials file', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -300,11 +325,29 @@ test('ignores a credential provider in the legacy extension-less credentials fil
       '[registry]\ncredential-provider = "cargo:macos-keychain"'
     )
 
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('ignores a credential provider in credentials.toml when the extension-less credentials file exists', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(
+      home,
+      'credentials',
+      '[registry]\ntoken = "crates-token"'
+    )
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
     await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
   })
 })
 
-test('ignores the credentials file credential provider when the configuration names the built-in one', async () => {
+test('prefers the credentials file credential provider over the configuration one', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -314,11 +357,13 @@ test('ignores the credentials file credential provider when the configuration na
     )
     await writeConfig(home, '[registry]\ncredential-provider = "cargo:token"')
 
-    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+
+    await expect(usesCargoTokenProvider(context)).resolves.toBe(false)
   })
 })
 
-test('does not merge the credentials file global list into the configuration', async () => {
+test('merges the credentials file global list into the configuration', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -331,7 +376,9 @@ test('does not merge the credentials file global list into the configuration', a
       '[registry]\nglobal-credential-providers = ["cargo:token"]'
     )
 
-    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+
+    await expect(usesCargoTokenProvider(context)).resolves.toBe(true)
   })
 })
 
@@ -369,10 +416,12 @@ test('detects the CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS environment variabl
 test('splits the global providers environment variable on whitespace', async () => {
   context.env = {
     CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS:
-      '  cargo:macos-keychain  cargo:libsecret  ',
+      '  cargo:token  cargo:macos-keychain  ',
   }
 
   await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+
+  await expect(usesCargoTokenProvider(context)).resolves.toBe(true)
 })
 
 test('ignores a global providers environment variable naming only cargo:token', async () => {

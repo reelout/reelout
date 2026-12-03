@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import {
+  readCargoConfigurationFile,
+  resolveCargoConfigurationFile,
+} from './readCargoConfigurationFile'
 import { readCargoConfigurations } from './readCargoConfigurations'
+import { resolveCargoHome } from './resolveCargoHome'
 
 /**
  * The built-in credential provider that reads the registry token from
@@ -24,29 +29,38 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * exclusively and ignores the global provider list. The
  * `CARGO_REGISTRY_CREDENTIAL_PROVIDER` environment variable comes
  * first, otherwise the `[registry]` `credential-provider` entry of
- * the cargo configuration files applies, the highest-precedence
- * definition replacing the lower ones the way cargo replaces
- * non-mergeable configuration lists. Its value is a string or an
- * array of strings; the first whitespace-separated token of a
- * string, or the first array element, names the provider, and the
- * rest are its arguments, so an array never lists more than one
- * provider, and whitespace-only values count as absent.
+ * cargo's credentials file applies — which cargo, through 1.100,
+ * merges over the configuration when it resolves registry
+ * credentials, its definitions replacing the configuration's — and
+ * otherwise the entry of the cargo configuration files, the
+ * highest-precedence definition replacing the lower ones the way
+ * cargo replaces a lower-priority configuration value. Its value
+ * is a string or an array of strings; the first
+ * whitespace-separated token of a string, or the first array
+ * element, names the provider, and the rest are its arguments, so an
+ * array never lists more than one provider, and whitespace-only
+ * values count as absent.
  *
  * Without a specific provider, the global provider lists apply: the
+ * `[registry]` `global-credential-providers` arrays of the
+ * configuration files and of the credentials file, and the
  * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,
- * whitespace-separated, and the `[registry]`
- * `global-credential-providers` arrays of the configuration files
- * concatenate the way cargo merges them, each entry's first
+ * whitespace-separated, concatenate the way cargo 1.85 and earlier
+ * merges lists — cargo 1.86 and later replaces a lower-precedence
+ * list with a higher-precedence one, so with those versions only the
+ * highest-precedence list applies, while the concatenation here
+ * keeps every provider of every list visible, so no provider beyond
+ * `cargo:token` escapes detection — each entry's first
  * whitespace-separated token naming its provider, and a selection
  * without any entry equals the built-in `cargo:token` default.
  *
- * Provider configuration is read from the environment and the cargo
- * configuration files only — the home configuration and the
- * configuration of every `.cargo` directory between the filesystem
- * root and the working directory — mirroring cargo, which reads
- * provider configuration from its main configuration store and never
- * from the credentials file: the credentials file only carries the
- * registry token, so a provider written into it does not detect.
+ * The credentials file (`$CARGO_HOME/credentials`, or
+ * `$CARGO_HOME/credentials.toml` when the extension-less file does
+ * not exist, cargo reading the extension-less file when both exist)
+ * contributes through cargo 1.100; cargo 1.101 stops reading
+ * registry configuration from it, so a provider configured there
+ * alone stops detecting with that version, while a provider in a
+ * cargo configuration file keeps working across every version.
  *
  * A selection whose providers are all `cargo:token` does not detect:
  * the built-in provider only reads the registry token of cargo's
@@ -57,10 +71,12 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * stabilized registry authentication in 1.74 without reading
  * `credential-process` again. A `[credential-alias]` table alone does
  * not detect either, because aliases only resolve provider entries
- * that reference them. The resolved providers are never written or
- * logged. Detection only decides whether cargo authenticates itself,
- * in which case no registry token is injected into any `cargo`
- * command.
+ * that reference them, and aliases are not resolved here: an entry
+ * naming one counts as a provider beyond `cargo:token` even when the
+ * alias would resolve to it. The resolved providers are never
+ * written or logged. Detection only decides whether cargo
+ * authenticates itself, in which case no registry token is injected
+ * into any `cargo` command.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
@@ -112,17 +128,22 @@ export async function usesCargoTokenProvider(
  * exclusively and ignores the global provider list: the
  * `CARGO_REGISTRY_CREDENTIAL_PROVIDER` environment variable when it
  * carries a provider, otherwise the `[registry]`
- * `credential-provider` entry of the highest-precedence cargo
- * configuration file that defines one, the way cargo replaces
- * non-mergeable configuration lists. A blank entry counts as unset,
- * so a blank `credential-provider` in a higher-precedence file
- * leaves a lower file's provider selected, where cargo would carry
- * the blank name into its provider invocation and fail. Otherwise
- * every global provider
+ * `credential-provider` entry of the credentials file, which cargo,
+ * through 1.100, merges over the configuration, and otherwise the
+ * entry of the highest-precedence cargo configuration file that
+ * defines one, the way cargo replaces a lower-priority configuration
+ * value. A blank entry counts as unset, so a blank
+ * `CARGO_REGISTRY_CREDENTIAL_PROVIDER`, or a blank
+ * `credential-provider` in a higher-precedence source, leaves a
+ * lower source's provider selected, where cargo would carry the
+ * blank name into its provider invocation and fail. Otherwise every
+ * global provider
  * list applies: the `[registry]` `global-credential-providers`
- * arrays of the cargo configuration files and the
- * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,
- * whitespace-separated, concatenate the way cargo merges lists. A
+ * arrays of the cargo configuration files and of the credentials
+ * file, and the `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS`
+ * environment variable, whitespace-separated, concatenate the way
+ * cargo 1.85 and earlier merges lists, cargo 1.86 and later
+ * replacing a lower-precedence list with a higher-precedence one. A
  * selection without any entry equals the built-in `cargo:token`
  * default cargo falls back to.
  *
@@ -140,6 +161,17 @@ async function resolveCredentialProviderSelection(
 
   if (envProvider !== undefined) {
     return [envProvider]
+  }
+
+  // Cargo, through 1.100, merges the credentials file over the
+  // configuration, so its specific provider replaces the
+  // configuration's.
+  const credentials = await readCargoCredentials(context)
+
+  const credentialsProvider = readCredentialProvider(credentials)
+
+  if (credentialsProvider !== undefined) {
+    return [credentialsProvider]
   }
 
   let specificProvider: string | undefined
@@ -163,6 +195,8 @@ async function resolveCredentialProviderSelection(
     return [specificProvider]
   }
 
+  globalProviders.push(...readGlobalCredentialProviders(credentials))
+
   const envGlobalProviders =
     context.env.CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS?.trim()
 
@@ -171,6 +205,34 @@ async function resolveCredentialProviderSelection(
   }
 
   return globalProviders.length > 0 ? globalProviders : [BUILTIN_TOKEN_PROVIDER]
+}
+
+/**
+ * Read cargo's credentials file.
+ *
+ * Resolves the credentials file of the cargo home directory the way
+ * cargo resolves it: `$CARGO_HOME/credentials`, or
+ * `$CARGO_HOME/credentials.toml` when the extension-less file does
+ * not exist, the extension-less file preferred when both exist.
+ *
+ * @param context Release context containing environment variables
+ * and logger
+ * @returns The parsed TOML data, or undefined when the file is
+ * missing, unreadable, or not valid TOML
+ */
+async function readCargoCredentials(
+  context: Pick<ReleaseContext, 'env' | 'logger'>
+): Promise<Record<string, unknown> | undefined> {
+  const cargoHome = resolveCargoHome(context.env)
+
+  // Cargo reads only the extension-less credentials file when both
+  // exist.
+  const credentialsFile = await resolveCargoConfigurationFile(
+    cargoHome,
+    'credentials'
+  )
+
+  return readCargoConfigurationFile(context, credentialsFile)
 }
 
 /**
@@ -183,7 +245,8 @@ async function resolveCredentialProviderSelection(
  * array never lists more than one provider. Whitespace-only entries
  * and non-string array heads count as absent.
  *
- * @param data The parsed TOML data of a cargo configuration file
+ * @param data The parsed TOML data of a cargo configuration or
+ * credentials file
  * @returns The provider name, or undefined when the entry is absent
  */
 function readCredentialProvider(
@@ -206,7 +269,8 @@ function readCredentialProvider(
  * Read the `[registry]` `global-credential-providers` entry of parsed
  * cargo configuration data.
  *
- * @param data The parsed TOML data of a cargo configuration file
+ * @param data The parsed TOML data of a cargo configuration or
+ * credentials file
  * @returns The provider names of the entry, the first
  * whitespace-separated token of each string entry, skipping
  * non-string and blank entries
@@ -254,7 +318,8 @@ function readProviderName(entry: string | undefined): string | undefined {
  * Read an entry of the `[registry]` table of parsed cargo configuration
  * data.
  *
- * @param data The parsed TOML data of a cargo configuration file
+ * @param data The parsed TOML data of a cargo configuration or
+ * credentials file
  * @param key The kebab-case key of the entry within the `[registry]`
  * table
  * @returns The entry value, or undefined when the data carries none
