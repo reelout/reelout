@@ -288,10 +288,14 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
  * is an explicitly configured token that counts wherever it is set —
  * only the `ACTIONS_*` pair requires GitHub Actions — and while the
- * CLIs attempt the exchange only on GitHub Actions and GitLab CI, a
- * token issued elsewhere still verifies in ReelOut's own exchange, so
- * the release is classified and verified as trusted publishing even
- * though the token never reaches the CLI's own publish.
+ * CLIs do not attempt the exchange everywhere ReelOut counts the
+ * tokens — npm attempts it on GitHub Actions and GitLab CI, and
+ * CircleCI since 11.11.0, while pnpm attempts it on GitHub Actions
+ * and, through a pre-issued `NPM_ID_TOKEN`, on GitLab CI at 11.0.0
+ * and on any platform since 11.1.0 — a token issued beyond a CLI's
+ * reach still verifies in ReelOut's own exchange, so the release is
+ * classified and verified as trusted publishing even though the CLI
+ * never exchanges the token.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect

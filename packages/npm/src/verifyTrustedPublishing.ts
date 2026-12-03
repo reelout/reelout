@@ -229,10 +229,12 @@ export async function verifyTrustedPublishing(
     const fatal: string[] = []
 
     // npm and pnpm fall back to static credentials because their CLIs
-    // apply the same fallback themselves when the exchange fails at
-    // publish time; Yarn Berry publishes with OIDC alone, so its
-    // rejected exchanges stay fatal and the error below names the
-    // configuration that would unblock the release.
+    // publish with static credentials themselves when the exchange
+    // fails: npm attempts the exchange and falls back, as pnpm has
+    // since 11.1.0, while pnpm 11.0.0 skips the exchange altogether
+    // when static credentials exist; Yarn Berry publishes with OIDC
+    // alone, so its rejected exchanges stay fatal and the error below
+    // names the configuration that would unblock the release.
     for (const { plan, reason } of failures) {
       const target = `"${plan.package.name}@${plan.release.version}" (${reason})`
 

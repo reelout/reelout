@@ -18,8 +18,8 @@ const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
  * Matches the HTTP 401 and 403 failures the `cargo publish` command
  * reports, in every shape the cargo clients render them: the "the
  * remote server responded with an error (status 401)" and "(status
- * 403)" details of registry rejections, which older cargo versions
- * spell with the status reason, and the "failed to get a 200 OK
+ * 403)" details of registry rejections, which every cargo version
+ * spells with the status reason, and the "failed to get a 200 OK
  * response, got 401" and "failed to get successful HTTP response
  * from `url`, got 401" phrasings of unsuccessful responses without a
  * JSON error body. The crates.io client of the publish command emits
