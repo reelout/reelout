@@ -49,7 +49,7 @@ import {
  * credential providers cargo can authenticate with on its own.
  */
 const CARGO_TOKEN_REMEDY =
-  "Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of the credentials or a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER environment variable — so cargo authenticates itself."
+  "Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER environment variable — so cargo authenticates itself."
 
 /**
  * Configuration options for the Cargo release plugin.
