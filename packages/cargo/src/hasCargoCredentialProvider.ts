@@ -83,10 +83,11 @@ export async function hasCargoCredentialProvider(
  * specific `credential-provider` decides alone, otherwise the merged
  * global provider lists apply, and a selection without any provider
  * configuration equals the built-in `cargo:token` default. The
- * built-in provider matters even alongside another provider: a mixed
- * global list such as `["cargo:libsecret", "cargo:token"]` has cargo
+ * built-in provider matters even alongside another provider: cargo
+ * tries the merged global provider list in reverse order, so a
+ * mixed list such as `["cargo:token", "cargo:libsecret"]` has cargo
  * try `cargo:libsecret` first and fall back to the registry token,
- * so the token still authenticates the publish when the other
+ * and the token still authenticates the publish when the other
  * provider declines. The resolved providers are never written or
  * logged.
  *
@@ -113,7 +114,11 @@ export async function usesCargoTokenProvider(
  * carries a provider, otherwise the `[registry]`
  * `credential-provider` entry of the highest-precedence cargo
  * configuration file that defines one, the way cargo replaces
- * non-mergeable configuration lists. Otherwise every global provider
+ * non-mergeable configuration lists. A blank entry counts as unset,
+ * so a blank `credential-provider` in a higher-precedence file
+ * leaves a lower file's provider selected, where cargo would carry
+ * the blank name into its provider invocation and fail. Otherwise
+ * every global provider
  * list applies: the `[registry]` `global-credential-providers`
  * arrays of the cargo configuration files and the
  * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,

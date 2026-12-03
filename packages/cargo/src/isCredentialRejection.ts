@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Fai
 
 /**
- * Match the 401 and 403 error shapes a `cargo publish` reports when
- * the registry refuses its credentials.
+ * Match the 401 and 403 error shapes cargo reports when a registry
+ * refuses its credentials.
  */
 const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
   /\(status 40[13]\b/i,
@@ -23,7 +23,9 @@ const CREDENTIAL_REJECTION_PATTERNS: RegExp[] = [
  * response, got 401" and "failed to get successful HTTP response
  * from `url`, got 401" phrasings of unsuccessful responses without a
  * JSON error body. The crates.io client of the publish command emits
- * these error shapes verbatim from cargo 1.66 through at least 1.100.
+ * the first two shapes verbatim from cargo 1.66 through at least
+ * 1.100, and cargo's sparse-index HTTP remote renders the third, so
+ * its pattern keeps the classifier's coverage complete.
  * A trusted-publishing publish token that expired mid-release surfaces
  * exactly this way: the session renews the token once and retries the
  * publish. Other statuses keep their original meaning: 400 reports a
