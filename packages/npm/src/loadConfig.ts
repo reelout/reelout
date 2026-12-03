@@ -43,6 +43,11 @@ export async function loadConfig(
     ...defaultOptions,
     npmPath,
     cwd,
+    // @npmcli/config defaults `argv` to `process.argv` and parses it
+    // with nopt into the "cli" configuration layer; pin it to an empty
+    // array so the host process's command-line flags (e.g. --dry-run)
+    // never leak into npm configuration lookups.
+    argv: [],
     env: {
       ...options.env,
       HOME: options.env?.HOME ?? process.env.HOME,

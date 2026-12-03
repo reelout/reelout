@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { isCI, isGitHubActions, isTruthyString } from '@reelout/core'
+import {
+  formatError,
+  isCI,
+  isGitHubActions,
+  isTruthyString,
+} from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -203,13 +208,36 @@ async function hasConfiguredAuthForRegistry(
     return false
   }
 
-  const config = await loadConfig(packageDirectory(context, pkg), {
-    env: context.env,
-  })
+  const config = await loadConfigOrFail(context, pkg)
 
   const credentials = config.getCredentialsByURI(registry)
 
   return Boolean(credentials.token || credentials.auth)
+}
+
+/**
+ * Load npm configuration settings for a package or fail with a
+ * contextual error.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @returns Loaded npm configuration instance
+ * @throws If the npm configuration could not be loaded
+ */
+async function loadConfigOrFail(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>
+) {
+  try {
+    return await loadConfig(packageDirectory(context, pkg), {
+      env: context.env,
+    })
+  } catch (error) {
+    throw new Error(
+      `The npm configuration of "${pkg.name}" could not be loaded while detecting ambient registry credentials: ${formatError(error)}`,
+      { cause: error }
+    )
+  }
 }
 
 /**
