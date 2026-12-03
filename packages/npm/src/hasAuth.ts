@@ -287,9 +287,10 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * npm and pnpm releases count the tokens without a platform gate, a
  * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
  * is an explicitly configured token that counts wherever it is set —
- * only the `ACTIONS_*` pair requires GitHub Actions — and while the
- * CLIs do not attempt the exchange everywhere ReelOut counts the
- * tokens — npm attempts it on GitHub Actions and GitLab CI, and
+ * only the `ACTIONS_*` pair is bound to GitHub Actions, the sole
+ * platform that issues it — and while the CLIs do not attempt the
+ * exchange everywhere ReelOut counts the tokens — npm attempts it on
+ * GitHub Actions and GitLab CI, and
  * CircleCI since 11.11.0, while pnpm attempts it on GitHub Actions
  * and, through a pre-issued `NPM_ID_TOKEN`, on GitLab CI at 11.0.0
  * and on any platform since 11.1.0 — a token issued beyond a CLI's

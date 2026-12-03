@@ -34,7 +34,11 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * credentials, its definitions replacing the configuration's — and
  * otherwise the entry of the cargo configuration files, the
  * highest-precedence definition replacing the lower ones the way
- * cargo replaces a lower-priority configuration value. Its value
+ * cargo replaces a lower-priority configuration value — a string in
+ * every version, an array since cargo 1.86 made the key
+ * non-mergeable, cargo 1.85 and earlier concatenating the key's
+ * array definitions instead, an obsolete corner this resolution
+ * does not mirror. Its value
  * is a string or an array of strings; the first
  * whitespace-separated token of a string, or the first array
  * element, names the provider, and the rest are its arguments, so an
@@ -45,14 +49,10 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * `[registry]` `global-credential-providers` arrays of the
  * configuration files and of the credentials file, and the
  * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,
- * whitespace-separated, concatenate the way cargo 1.85 and earlier
- * merges lists — cargo 1.86 and later replaces a lower-precedence
- * list with a higher-precedence one, so with those versions only the
- * highest-precedence list applies, while the concatenation here
- * keeps every provider of every list visible, so no provider beyond
- * `cargo:token` escapes detection — each entry's first
- * whitespace-separated token naming its provider, and a selection
- * without any entry equals the built-in `cargo:token` default.
+ * whitespace-separated, concatenate the way cargo does in every
+ * version — each entry's first whitespace-separated token naming its
+ * provider, and a selection without any entry equals the built-in
+ * `cargo:token` default.
  *
  * The credentials file (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does
@@ -132,8 +132,11 @@ export async function usesCargoTokenProvider(
  * through 1.100, merges over the configuration, and otherwise the
  * entry of the highest-precedence cargo configuration file that
  * defines one, the way cargo replaces a lower-priority configuration
- * value. A blank entry counts as unset, so a blank
- * `CARGO_REGISTRY_CREDENTIAL_PROVIDER`, or a blank
+ * value — a string in every version, an array since cargo 1.86 made
+ * the key non-mergeable, cargo 1.85 and earlier concatenating the
+ * key's array definitions instead, an obsolete corner this
+ * resolution does not mirror. A blank entry counts as unset, so a
+ * blank `CARGO_REGISTRY_CREDENTIAL_PROVIDER`, or a blank
  * `credential-provider` in a higher-precedence source, leaves a
  * lower source's provider selected, where cargo would carry the
  * blank name into its provider invocation and fail. Otherwise every
@@ -142,10 +145,8 @@ export async function usesCargoTokenProvider(
  * arrays of the cargo configuration files and of the credentials
  * file, and the `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS`
  * environment variable, whitespace-separated, concatenate the way
- * cargo 1.85 and earlier merges lists, cargo 1.86 and later
- * replacing a lower-precedence list with a higher-precedence one. A
- * selection without any entry equals the built-in `cargo:token`
- * default cargo falls back to.
+ * cargo does in every version. A selection without any entry equals
+ * the built-in `cargo:token` default cargo falls back to.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
