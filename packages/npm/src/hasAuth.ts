@@ -51,14 +51,13 @@ export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
  *
  * Checks OIDC environment tokens and configured registry credentials: npm
  * and pnpm releases count OIDC environment tokens on the public npm
- * registry — the only registry whose trusted-publishing OIDC exchange
- * those package managers support — while Yarn Berry releases count them
- * only when a supported CI platform issued them and the resolved Yarn
- * release is 4.11.0 or newer, or 4.15.0 or newer on CircleCI, whose
- * OIDC publish support Yarn added later. Yarn Classic releases never
- * count OIDC environment tokens. All releases then check scope-level
- * settings, registry configs, and standard auth credentials to verify
- * registry access.
+ * registry, the only registry known to offer the trusted-publishing
+ * exchange, while Yarn Berry releases count them only when a supported
+ * CI platform issued them and the resolved Yarn release is 4.11.0 or
+ * newer, or 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn
+ * added later. Yarn Classic releases never count OIDC environment tokens.
+ * All releases then check scope-level settings, registry configs, and
+ * standard auth credentials to verify registry access.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -276,13 +275,12 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * Determine whether a release authenticates through OIDC trusted publishing.
  *
  * OIDC environment tokens authenticate npm and pnpm releases to the public
- * npm registry — the only registry whose trusted-publishing OIDC exchange
- * those package managers support — and Yarn Berry releases to the public
- * npm registry or its alias domain when a supported CI platform issued
- * the tokens and the resolved Yarn release is 4.11.0 or newer, or
- * 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn added
- * later. Yarn Classic releases and other registries never count them
- * as credentials.
+ * npm registry, the only registry known to offer the trusted-publishing
+ * exchange, and Yarn Berry releases to the public npm registry or its
+ * alias domain when a supported CI platform issued the tokens and the
+ * resolved Yarn release is 4.11.0 or newer, or 4.15.0 or newer on
+ * CircleCI, whose OIDC publish support Yarn added later. Yarn Classic
+ * releases and other registries never count them as credentials.
  *
  * npm and pnpm releases count the tokens without a platform gate, a
  * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
@@ -329,7 +327,7 @@ export function usesOidcTrustedPublishing(
  * for every supported platform and registry shape — or 4.15.0 or newer
  * on CircleCI, the first release whose OIDC exchange publishes there,
  * and the publish registry is the public npm registry or its alias
- * domain, the only registries whose exchange Yarn Berry supports. Fails
+ * domain, the only registries known to offer the exchange. Fails
  * closed: a Yarn release with an unknown version never counts, because
  * older Yarn Berry releases cannot exchange the tokens they are handed.
  *

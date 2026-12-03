@@ -33,8 +33,8 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * merges over the configuration when it resolves registry
  * credentials, its definitions replacing the configuration's — and
  * otherwise the entry of the cargo configuration files, the
- * highest-precedence definition replacing the lower ones the way
- * cargo replaces a lower-priority configuration value — a string in
+ * highest-precedence definition replacing the lower ones — the way
+ * cargo replaces a lower-priority configuration value: a string in
  * every version, an array since cargo 1.86 made the key
  * non-mergeable, cargo 1.85 and earlier concatenating the key's
  * array definitions instead, an obsolete corner this resolution
@@ -59,7 +59,9 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * not exist, cargo reading the extension-less file when both exist)
  * contributes through cargo 1.100; cargo 1.101 stops reading
  * registry configuration from it, so a provider configured there
- * alone stops detecting with that version, while a provider in a
+ * alone is one cargo 1.101 and later would not use — the function
+ * reads the credentials file regardless of the cargo version, so
+ * it keeps detecting such a provider — while a provider in a
  * cargo configuration file keeps working across every version.
  *
  * A selection whose providers are all `cargo:token` does not detect:

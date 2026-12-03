@@ -28,6 +28,10 @@ import { resolveCargoHome } from './resolveCargoHome'
  * `~/.cargo`) and the configuration of every `.cargo` directory
  * between the filesystem root and the working directory, deeper
  * directories overriding shallower ones, the way cargo merges them.
+ * A blank value counts as unset, so a blank `CARGO_REGISTRY_TOKEN`,
+ * or a blank token in a higher-precedence source, leaves a lower
+ * source's token resolved, where cargo would keep the blank value —
+ * the same divergence the credential-provider resolution documents.
  * The resolved token is never written or logged; it only
  * decides whether registry credentials exist and gates the
  * trusted-publishing verification path. It is not injected into any

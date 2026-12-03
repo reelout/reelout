@@ -332,7 +332,9 @@ export async function assertOidcCapablePackageManager(
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
  * Returns a pre-issued `NPM_ID_TOKEN` when the package manager reads it —
- * npm and pnpm always do, Yarn Berry only on GitLab CI and CircleCI,
+ * pnpm on any platform since 11.1.0 and on GitHub Actions and GitLab CI
+ * at 11.0.0, npm on GitHub Actions and GitLab CI since 11.5.1 and on
+ * CircleCI since 11.11.0, Yarn Berry only on GitLab CI and CircleCI,
  * because Yarn Berry on GitHub Actions ignores pre-issued tokens and
  * mints its own — and otherwise requests a fresh identity token from the
  * GitHub Actions endpoint, scoped to the public npm registry's
