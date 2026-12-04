@@ -15,8 +15,12 @@ export interface PackageManagerInfo {
   isYarnClassic: boolean
   isYarnBerry: boolean
   /**
-   * Full semantic version of the active Yarn release, resolved while OIDC
-   * environment tokens could publish with it, or undefined otherwise.
+   * Full semantic version of the active CLI release, resolved while the
+   * release needs it for an OIDC decision: a Yarn Berry release on a
+   * supported CI platform with OIDC environment tokens, or an npm or
+   * pnpm release with OIDC environment tokens, resolves the full
+   * version so the release can decide whether the CLI publishes with
+   * the tokens; undefined otherwise.
    */
   version?: string | undefined
 }

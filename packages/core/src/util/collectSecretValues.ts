@@ -44,6 +44,11 @@ const registeredSecretValues = new Set<string>()
  * `execCommand`. Values too short or blank to redact safely are
  * ignored, and duplicate values are registered once.
  *
+ * Registration exists only for credentials sourced outside the
+ * environment: environment entries reach redaction through the
+ * environment given to `collectSecretValues`, never through a
+ * recorded copy.
+ *
  * @param values The credential values to register, undefined entries
  * skipped
  */
@@ -77,6 +82,9 @@ export function resetRegisteredSecretValues(): void {
  * Duplicate values are collected once, and longer values come first, so
  * a value containing another value is redacted before its substring.
  *
+ * Environment entries are read from the given environment rather than
+ * recorded when they are discovered: only registered file-resolved
+ * credentials live in recorded state, never the environment's values.
  * Environment tokens are the CI exposure and stay redacted.
  * Credentials resolved from configuration files (`.npmrc`,
  * `.yarnrc.yml`, Cargo `credentials.toml`) are redacted too once the
@@ -84,6 +92,12 @@ export function resetRegisteredSecretValues(): void {
  * injects a file-resolved credential into a child process
  * environment, and the residual exposure of a registry error echoing
  * one is closed at the single egress in `execCommand`.
+ *
+ * Redaction protects output that reaches an audience beyond the
+ * operator, chiefly the logs a CI run leaves behind. A local run
+ * prints to the operator's own terminal on a machine that already
+ * holds the credentials, so redaction there stays best-effort rather
+ * than a strict requirement.
  *
  * @param env Environment to collect credential values from
  * @returns Redactable credential values, longest first
