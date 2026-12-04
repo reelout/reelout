@@ -344,14 +344,17 @@ test('warns when the registry metadata omits maintainers', async () => {
   })
 })
 
-test('allows publishing a new unscoped package without querying the identity', async () => {
+test('allows publishing a new unscoped package after validating the credentials', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     const plan = createPlan({ name: 'a' })
 
-    mockRegistry({ packument: notFoundError('a') })
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: notFoundError('a'),
+    })
 
     const verdicts = await verifyPublishAccess(
       context,
@@ -360,7 +363,66 @@ test('allows publishing a new unscoped package without querying the identity', a
     )
 
     expect(verdicts.get(plan)).toBe('allowed')
-    expect(execCommand).toHaveBeenCalledTimes(1)
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
+      ['npm', ['whoami', '--registry', NPMJS]],
+    ])
+  })
+})
+
+test('rejects when a new unscoped package cannot validate its credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const requestError = unauthorizedError('whoami')
+
+    mockRegistry({
+      whoami: requestError,
+      packument: notFoundError('a'),
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('npm')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('warns when a new unscoped package cannot resolve its registry identity', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: new Error('mock network failure'),
+      packument: notFoundError('a'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('npm')
+    )
+
+    expect(verdicts.get(plan)).toBe('unknown')
+
+    expect(
+      permissionWarnings().filter((message) =>
+        message.includes(
+          'Could not verify publish permission for "a@1.2.3": the registry will reject the publish if access is missing.'
+        )
+      )
+    ).toHaveLength(1)
   })
 })
 
@@ -921,6 +983,7 @@ test('allows publishing despite a registry 401 when the credentials were already
     const plan = createPlan({ name: 'a' })
 
     mockRegistry({
+      whoami: 'mock-user',
       packument: new Error(
         "Command 'npm view a --json --registry https://registry.npmjs.org/' failed (exit code 1)\nnpm error code E401\nnpm error 401 Unauthorized"
       ),
@@ -958,6 +1021,7 @@ test('allows publishing despite a Yarn Berry 403 when the credentials were alrea
     const plan = createPlan({ name: 'a' })
 
     mockRegistry({
+      whoami: 'mock-user',
       packument: new Error(
         "Command 'yarn npm info a --json' failed (exit code 1)\nResponse Code: 403 (Forbidden)"
       ),
@@ -2235,6 +2299,7 @@ test('allows a new unscoped package when Yarn Berry reports it as missing', asyn
     const plan = createPlan({ name: 'a' })
 
     mockRegistry({
+      whoami: 'mock-user',
       packument: new Error(
         `Command 'yarn npm info a --json' failed (exit code 1)
 Response Code: 404`
@@ -2248,7 +2313,11 @@ Response Code: 404`
     )
 
     expect(verdicts.get(plan)).toBe('allowed')
-    expect(execCommand).toHaveBeenCalledTimes(1)
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['yarn', ['npm', 'info', 'a', '--json']],
+      ['yarn', ['npm', 'whoami', '--publish']],
+    ])
   })
 })
 
@@ -2260,6 +2329,7 @@ test('allows a new unscoped package when Yarn Classic reports it as missing', as
     const plan = createPlan({ name: 'a' })
 
     mockRegistry({
+      whoami: 'mock-user',
       packument: notFoundError('a'),
     })
 
@@ -2270,7 +2340,11 @@ test('allows a new unscoped package when Yarn Classic reports it as missing', as
     )
 
     expect(verdicts.get(plan)).toBe('allowed')
-    expect(execCommand).toHaveBeenCalledTimes(1)
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
+      ['npm', ['whoami', '--registry', NPMJS]],
+    ])
   })
 })
 

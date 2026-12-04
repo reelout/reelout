@@ -34,7 +34,7 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * wherever their CLI attempts the trusted-publishing exchange: npm
  * from 11.5.1 on GitHub Actions and GitLab CI and from 11.11.0 on
  * CircleCI, and pnpm from 11.0.0 on GitHub Actions and GitLab CI and
- * from 11.1.0 with a pre-issued `NPM_ID_TOKEN` anywhere — and Yarn
+ * from 11.0.7 with a pre-issued `NPM_ID_TOKEN` anywhere — and Yarn
  * Berry releases only when a supported CI platform issued them, the
  * resolved Yarn release is 4.11.0 or newer — 4.15.0 or newer on
  * CircleCI, whose OIDC publish support Yarn added later — and no
@@ -59,8 +59,9 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * The `whoami` pre-flight shares that ordering: it runs before packages
  * are discovered, so no real package exists to resolve a registry from,
  * and it verifies only the root pseudo-package's publish registry. A
- * release publishing to several registries has its remaining
- * registries verified later, once each package publishes.
+ * release publishing to several registries has its remaining registries
+ * validated by the publish access checks, which run before anything is
+ * published.
  *
  * @param context Release context containing environment and working directory
  * @param packageManager Information about the active package manager, inspected from the working directory when omitted
@@ -75,7 +76,7 @@ export async function verifyAuth(
   // resolve a registry from. The root pseudo-package stands in: its
   // registry resolves from the root manifest and the package manager's
   // configuration, and packages publishing to other registries are
-  // verified at publish time.
+  // validated by the publish access checks before anything is published.
   const rootPackage: Pick<Package, 'location' | 'name'> = {
     location: '.',
     name: '',

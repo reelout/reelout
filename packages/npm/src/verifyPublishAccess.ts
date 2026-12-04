@@ -115,13 +115,17 @@ type PackumentResult =
  *
  * Queries the registry identity and package metadata with the package
  * manager's read commands, then consults npm CLI access endpoints for scoped
- * packages the identity does not maintain. Returns `allowed` when the registry
- * grants the identity publish access, `denied` when the registry shows no
- * publish access, and `unknown` when permission cannot be determined (OIDC
- * trusted publishing on the public npm registry, network failures, or
- * unsupported registries). Plans whose trusted publishing fell back to
- * `NPM_TOKEN` or ambient registry credentials are checked against those
- * credentials, because that is what their publish authenticates with.
+ * packages the identity does not maintain. New unscoped packages validate
+ * their registry's credentials with the `whoami` identity lookup, so an
+ * invalid token fails the release before anything is published instead of
+ * surfacing mid-run, after earlier packages were already published. Returns
+ * `allowed` when the registry grants the identity publish access, `denied`
+ * when the registry shows no publish access, and `unknown` when permission
+ * cannot be determined (OIDC trusted publishing on the public npm registry,
+ * network failures, or unsupported registries). Plans whose trusted
+ * publishing fell back to `NPM_TOKEN` or ambient registry credentials are
+ * checked against those credentials, because that is what their publish
+ * authenticates with.
  * Denied plans are aggregated into one error that fails the release before
  * any publish, while `unknown` verdicts only warn because the registry
  * rejects unauthorized publishes on its own — except for plans whose trusted
@@ -213,7 +217,9 @@ export async function verifyPublishAccess(
  * Skips with an unknown verdict when no credentials exist for the plan's
  * registry, fetches the registry's package metadata, and applies the layered
  * permission checks: maintainer membership, scoped collaborator and team
- * access, and organization or personal-scope membership for new packages.
+ * access, organization or personal-scope membership for new packages, and
+ * a `whoami` credential validation for new unscoped packages, which
+ * fail-closes the release on rejected credentials before any publish.
  * Refreshes whether the spawned npm CLI shares the credentials the plan
  * publishes with, since ambient credentials can shadow an injected token.
  *
@@ -252,15 +258,15 @@ async function checkPlan(
 
   const scope = extractPackageScope(plan.package.name)
 
+  const identity = await resolveIdentity(check, plan, registry, env)
+
+  if (identity === undefined) {
+    return 'unknown'
+  }
+
   if (packument.status === 'missing') {
     if (scope === null) {
       return 'allowed'
-    }
-
-    const identity = await resolveIdentity(check, plan, registry, env)
-
-    if (identity === undefined) {
-      return 'unknown'
     }
 
     if (identity.toLowerCase() === scope.toLowerCase()) {
@@ -275,12 +281,6 @@ async function checkPlan(
       packageDir,
       env
     )
-  }
-
-  const identity = await resolveIdentity(check, plan, registry, env)
-
-  if (identity === undefined) {
-    return 'unknown'
   }
 
   const maintainers = packument.maintainers

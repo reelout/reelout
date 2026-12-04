@@ -10,14 +10,23 @@ import {
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { stringify } from 'yaml'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext } from '../../../test/mock/context'
 import { HOME_DIR } from '../../../test/mock/env'
+
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
+}))
 
 const pkg1 = { location: '.' } as Package
 const pkg2 = { location: '.', name: '@scope/name' } as Package
 const yarn2 = { isYarnBerry: true } as PackageManagerInfo
+const pnpm = { isPnpm: true } as PackageManagerInfo
+const pnpm10 = { isPnpm: true, version: '10.12.1' } as PackageManagerInfo
+const pnpm11 = { isPnpm: true, version: '11.0.0' } as PackageManagerInfo
 const NPMJS = 'https://registry.npmjs.org/'
 const YARNPKG = 'https://registry.yarnpkg.com/'
 const GITHUB = 'https://npm.pkg.github.com/'
@@ -76,6 +85,214 @@ test('returns registry defined in user home .npmrc when local .npmrc is absent',
     await writeFile(npmrc, `registry=${GITHUB}`)
 
     expect(await resolvePublishRegistry(context, pkg1, {})).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the package directory .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    expect(await resolvePublishRegistry(context, nested, {})).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the pnpm workspace directory .npmrc for pnpm 11.0.0 and newer', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${GITHUB}`)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm11)).toBe(GITHUB)
+  })
+})
+
+test('ignores the package directory .npmrc inside a pnpm workspace for pnpm 11.0.0 and newer', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm11)).toBe(
+      NPMMIRROR
+    )
+  })
+})
+
+test('resolves the registry from the package directory .npmrc inside a pnpm workspace for pnpm releases before 11.0.0', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm10)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the pnpm workspace directory .npmrc for pnpm releases before 11.0.0 when the package directory carries no .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${GITHUB}`)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm10)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the package directory .npmrc inside a pnpm workspace when the pnpm version cannot be resolved', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the pnpm workspace directory .npmrc when the pnpm version cannot be resolved and the package directory carries no .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${GITHUB}`)
+
+    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the package directory .npmrc outside a pnpm workspace for pnpm 11.0.0 and newer', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm11)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the nearest pnpm workspace directory .npmrc for pnpm 11.0.0 and newer', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = {
+      location: 'inner-workspace/packages/a',
+      name: 'a',
+    } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'inner-workspace'), {})
+
+    await writePackageJson(path.join(cwd, 'inner-workspace/packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - inner-workspace\n'
+    )
+
+    await writeFile(
+      path.join(cwd, 'inner-workspace/pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    await writeFile(
+      path.join(cwd, 'inner-workspace/.npmrc'),
+      `registry=${GITHUB}`
+    )
+
+    expect(await resolvePublishRegistry(context, nested, pnpm11)).toBe(GITHUB)
   })
 })
 
@@ -153,6 +370,28 @@ test('returns npmRegistryServer from .yarnrc.yml under Yarn Berry mode', async (
     await writeFile(yarnrc, stringify({ npmRegistryServer: GITHUB }))
 
     expect(await resolvePublishRegistry(context, pkg1, yarn2)).toBe(GITHUB)
+  })
+})
+
+test('resolves the npmRegistryServer from the package directory .yarnrc.yml under Yarn Berry mode', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'packages/a/.yarnrc.yml'),
+      stringify({ npmRegistryServer: GITHUB })
+    )
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      stringify({ npmRegistryServer: NPMMIRROR })
+    )
+
+    expect(await resolvePublishRegistry(context, nested, yarn2)).toBe(GITHUB)
   })
 })
 

@@ -3,6 +3,9 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { formatError } from '@reelout/core'
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+import semver from 'semver'
 import { extractPackageScope } from './extractPackageScope'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
@@ -10,10 +13,24 @@ import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
 import { readPackageJson } from './readPackageJson'
+import { resolvePnpmVersion } from './resolveActiveCliVersion'
 
 export const DEFAULT_REGISTRY = 'https://registry.npmjs.org/'
 
 export const DEFAULT_YARN_REGISTRY = 'https://registry.yarnpkg.com/'
+
+/**
+ * The first pnpm release that reads the project `.npmrc` from the pnpm
+ * workspace directory.
+ *
+ * pnpm 11.0.0 rewrote its configuration resolution: it stopped
+ * delegating `pnpm publish` to the npm CLI, stopped reading
+ * `npm_config_*` environment variables, and moved the project `.npmrc`
+ * to the pnpm workspace directory, the nearest ancestor carrying a
+ * `pnpm-workspace.yaml`, whose `.npmrc` applies to every workspace
+ * member.
+ */
+const PNPM_WORKSPACE_ROOT_NPMRC_VERSION = '11.0.0'
 
 /**
  * Resolve the publish registry URL for a package.
@@ -22,7 +39,12 @@ export const DEFAULT_YARN_REGISTRY = 'https://registry.yarnpkg.com/'
  * to determine the target endpoint. Falls back to default npm or Yarn registries
  * when no explicit configuration exists. Configuration files that fail to load
  * fail the resolution, because silently falling back to a default registry
- * could publish a package to a registry it was never configured for.
+ * could publish a package to a registry it was never configured for. All
+ * configuration is anchored where the publish itself resolves it — for
+ * pnpm, the directory whose project `.npmrc` `pnpm publish` itself
+ * reads, and for npm and Yarn the package's directory — so `.npmrc`
+ * and `.yarnrc.yml` files apply here the same way they apply at
+ * publish time.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -64,7 +86,7 @@ export async function resolvePublishRegistry(
   }
 
   if (packageManager.isYarnBerry) {
-    const config = await loadYarnConfigOrFail(context)
+    const config = await loadYarnConfigOrFail(packageDir)
 
     if (packageScope) {
       const scopeSettings = config.get('npmScopes').get(packageScope)
@@ -89,7 +111,10 @@ export async function resolvePublishRegistry(
     return DEFAULT_YARN_REGISTRY
   }
 
-  const config = await loadConfigOrFail(context)
+  const config = await loadConfigOrFail(
+    context,
+    await resolveProjectNpmrcDirectory(context, packageDir, packageManager)
+  )
 
   if (packageScope) {
     const registry = normalizeRegistry(
@@ -113,13 +138,14 @@ export async function resolvePublishRegistry(
 /**
  * Load Yarn configuration settings or fail with a contextual error.
  *
- * @param context Release context containing environment and working directory
+ * @param packageDir Directory whose Yarn configuration is loaded, the
+ * package's directory
  * @returns Resolved Yarn configuration instance
  * @throws If the Yarn configuration could not be loaded
  */
-async function loadYarnConfigOrFail(context: ReleaseContext) {
+async function loadYarnConfigOrFail(packageDir: string) {
   try {
-    return await loadYarnConfig(context.cwd)
+    return await loadYarnConfig(packageDir)
   } catch (error) {
     throw new Error(
       'The Yarn configuration could not be loaded while resolving the publish registry.',
@@ -129,15 +155,113 @@ async function loadYarnConfigOrFail(context: ReleaseContext) {
 }
 
 /**
- * Load npm configuration settings or fail with a contextual error.
+ * Resolve the directory whose `.npmrc` holds the project-level npm
+ * configuration for a package.
+ *
+ * pnpm 11.0.0 and newer read the project `.npmrc` from the pnpm
+ * workspace directory — the nearest ancestor carrying a
+ * `pnpm-workspace.yaml` — and no `.npmrc` inside the workspace, so
+ * those releases load the `.npmrc` from there, the directory
+ * `pnpm publish` reads it from. pnpm releases before 11.0.0 — and a
+ * pnpm version that cannot be resolved — delegate `pnpm publish` to
+ * npm from a temporary pack directory, copying in the package's own
+ * `.npmrc` or, when the package carries none, the pnpm workspace
+ * directory's, so those releases load the `.npmrc` from the package's
+ * directory when it carries one and from the pnpm workspace directory
+ * otherwise. npm itself reads the project `.npmrc` from the package
+ * directory, and keeps that anchor.
  *
  * @param context Release context containing environment and working directory
+ * @param packageDir The package's directory
+ * @param packageManager Information about the active package manager
+ * @returns The directory whose `.npmrc` the registry resolution loads
+ */
+async function resolveProjectNpmrcDirectory(
+  context: ReleaseContext,
+  packageDir: string,
+  packageManager: Partial<PackageManagerInfo>
+): Promise<string> {
+  if (!packageManager.isPnpm) {
+    return packageDir
+  }
+
+  const workspaceDir = await findPnpmWorkspaceDirectory(packageDir)
+
+  if (workspaceDir === undefined || workspaceDir === packageDir) {
+    return packageDir
+  }
+
+  const version = packageManager.version ?? (await resolvePnpmVersion(context))
+
+  if (
+    version !== undefined &&
+    semver.gte(version, PNPM_WORKSPACE_ROOT_NPMRC_VERSION)
+  ) {
+    return workspaceDir
+  }
+
+  return (await hasNpmrc(packageDir)) ? packageDir : workspaceDir
+}
+
+/**
+ * Find the pnpm workspace directory at or above a directory.
+ *
+ * Mirrors pnpm's own workspace discovery, which anchors at the nearest
+ * directory carrying a `pnpm-workspace.yaml`.
+ *
+ * @param startDir Directory at which the search starts
+ * @returns The pnpm workspace directory, or undefined when no
+ * `pnpm-workspace.yaml` sits at or above the start directory
+ */
+async function findPnpmWorkspaceDirectory(
+  startDir: string
+): Promise<string | undefined> {
+  let directory = startDir
+
+  for (;;) {
+    try {
+      const stats = await stat(path.join(directory, 'pnpm-workspace.yaml'))
+
+      if (stats.isFile()) {
+        return directory
+      }
+    } catch {}
+
+    const parent = path.dirname(directory)
+
+    if (parent === directory) {
+      return undefined
+    }
+
+    directory = parent
+  }
+}
+
+/**
+ * Determine whether a directory holds an `.npmrc` file.
+ *
+ * @param dir Directory that may contain an `.npmrc` file
+ * @returns True when an `.npmrc` file exists in the directory
+ */
+async function hasNpmrc(dir: string): Promise<boolean> {
+  try {
+    return (await stat(path.join(dir, '.npmrc'))).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Load npm configuration settings or fail with a contextual error.
+ *
+ * @param context Release context containing the environment
+ * @param configDir Directory whose npm configuration is loaded
  * @returns Resolved npm configuration instance
  * @throws If the npm configuration could not be loaded
  */
-async function loadConfigOrFail(context: ReleaseContext) {
+async function loadConfigOrFail(context: ReleaseContext, configDir: string) {
   try {
-    return await loadConfig(context.cwd, { env: context.env })
+    return await loadConfig(configDir, { env: context.env })
   } catch (error) {
     throw new Error(
       'The npm configuration could not be loaded while resolving the publish registry.',
