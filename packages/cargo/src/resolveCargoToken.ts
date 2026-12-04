@@ -52,7 +52,7 @@ export async function resolveCargoToken(
     return envToken
   }
 
-  const cargoHome = resolveCargoHome(context.env)
+  const cargoHome = resolveCargoHome(context.env, context.cwd)
 
   // Cargo reads only the extension-less credentials file when both
   // exist.

@@ -51,20 +51,31 @@ export type PublishAccessVerdict = 'allowed' | 'denied' | 'unknown'
  *
  * Reports the recorded reason the `NPM_TOKEN` could not be injected for
  * the registry instead of the generic invalid-credentials message, so a
- * skipped injection surfaces its own diagnosis.
+ * skipped injection surfaces its own diagnosis, appending the pnpm
+ * configuration-reading hint for pnpm 11 or newer releases whose
+ * lookup the pnpm CLI ran.
  *
  * @param context Release context carrying the injection state
  * @param registry Registry URL the lookup ran against
  * @param error The error from the failed lookup
+ * @param packageManager Information about the active package manager,
+ * whose pnpm releases receive the configuration-reading hint; omit it
+ * for lookups the pnpm CLI did not run
  * @throws If the error reports rejected registry credentials
  */
-function assertCredentialsAccepted(
+async function assertCredentialsAccepted(
   context: ReleaseContext,
   registry: string,
-  error: unknown
-): void {
+  error: unknown,
+  packageManager?: PackageManagerInfo
+): Promise<void> {
   if (isCredentialsRejected(error)) {
-    throw credentialsRejectedError(context, registry, error)
+    throw await credentialsRejectedError(
+      context,
+      registry,
+      error,
+      packageManager
+    )
   }
 }
 
@@ -392,7 +403,7 @@ async function fetchPackument(
       }
     }
 
-    assertCredentialsAccepted(context, registry, error)
+    await assertCredentialsAccepted(context, registry, error, packageManager)
 
     context.logger.debug(
       `Package metadata could not be fetched for "${name}": ${message}`
@@ -534,7 +545,12 @@ async function resolveIdentity(
       candidate.length > 0 && !/\s/.test(candidate) ? candidate : undefined
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
-      throw credentialsRejectedError(context, registry, error)
+      throw await credentialsRejectedError(
+        context,
+        registry,
+        error,
+        packageManager
+      )
     }
 
     context.logger.debug(
@@ -584,7 +600,7 @@ async function queryNpmCli(
     })
   } catch (error) {
     if (check.npmCliSharesCredentials) {
-      assertCredentialsAccepted(check.context, registry, error)
+      await assertCredentialsAccepted(check.context, registry, error)
     }
 
     check.context.logger.debug(

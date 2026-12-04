@@ -6,8 +6,8 @@ import { execCommand } from '@reelout/core'
 import { credentialsRejectedError } from './credentialsRejectedError'
 import {
   hasAuth,
-  hasOIDCAuth,
   prefersConfiguredYarnAuth,
+  usesCliOidcExchange,
   usesYarnOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -31,8 +31,11 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  *
  * Classifies the configured authentication as `oidc` when the release
  * publishes with OIDC environment tokens — npm and pnpm releases
- * whenever the tokens exist, mirroring their OIDC-first preference, and
- * Yarn Berry releases only when a supported CI platform issued them, the
+ * wherever their CLI attempts the trusted-publishing exchange: npm
+ * from 11.5.1 on GitHub Actions and GitLab CI and from 11.11.0 on
+ * CircleCI, and pnpm from 11.0.0 on GitHub Actions and GitLab CI and
+ * from 11.1.0 with a pre-issued `NPM_ID_TOKEN` anywhere — and Yarn
+ * Berry releases only when a supported CI platform issued them, the
  * resolved Yarn release is 4.11.0 or newer — 4.15.0 or newer on
  * CircleCI, whose OIDC publish support Yarn added later — and no
  * ambient registry credentials take precedence — `token` when
@@ -88,7 +91,7 @@ export async function verifyAuth(
     ) {
       return 'oidc'
     }
-  } else if (!manager.isYarn && hasOIDCAuth(context.env)) {
+  } else if (usesCliOidcExchange(manager, context.env)) {
     return 'oidc'
   }
 
@@ -176,7 +179,12 @@ async function assertRegistryAuth(
     })
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
-      throw credentialsRejectedError(context, registry, error)
+      throw await credentialsRejectedError(
+        context,
+        registry,
+        error,
+        packageManager
+      )
     }
 
     if (isCommandNotFound(error)) {

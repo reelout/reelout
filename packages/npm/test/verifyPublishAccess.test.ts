@@ -1318,6 +1318,7 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     const plan = createPlan({ name: 'a' })
@@ -1325,7 +1326,7 @@ test('warns without running commands when NPM_TOKEN and OIDC tokens are both ava
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('npm')
+      createPackageManager('npm', false, '11.5.1')
     )
 
     expect(verdicts.get(plan)).toBe('unknown')

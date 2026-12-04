@@ -5,7 +5,6 @@ import '../../../test/mock/env'
 
 import type { ReleasePlan } from '@reelout/core'
 import {
-  assertOidcCapablePackageManager,
   isCredentialFallback,
   PLUGIN_NAME,
   verifyTrustedPublishing,
@@ -19,12 +18,6 @@ import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const fetchMock = vi.hoisted(() => vi.fn())
 
-const getPackageManagerFullVersionMock = vi.hoisted(() => vi.fn())
-
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion: getPackageManagerFullVersionMock,
-}))
-
 const NPMJS = 'https://registry.npmjs.org/'
 
 const createPackageManager = (
@@ -37,6 +30,7 @@ const createPackageManager = (
   isYarn: name === 'yarn',
   isYarnClassic: name === 'yarn' && !isYarnBerry,
   isYarnBerry: name === 'yarn' && isYarnBerry,
+  version: name === 'npm' ? '11.5.1' : name === 'pnpm' ? '11.0.0' : undefined,
 })
 
 interface PlanOptions {
@@ -93,7 +87,6 @@ const infoMessages = (): string[] =>
 
 beforeEach(() => {
   vi.resetAllMocks()
-  getPackageManagerFullVersionMock.mockResolvedValue('11.5.1')
   vi.stubGlobal('fetch', (...args: unknown[]) => fetchMock(...args))
 })
 
@@ -107,6 +100,7 @@ test('verifies trusted publishing when NPM_TOKEN is also configured', async () =
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     mockExchange()
@@ -137,7 +131,10 @@ test('verifies trusted publishing when NPM_TOKEN is also configured', async () =
 test('returns the verified plans', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     const first = createPlan({ name: 'a' })
     const second = createPlan({ name: 'b', version: '2.0.0' })
@@ -197,7 +194,10 @@ test('skips verification for yarn releases', async () => {
 test('verifies each package through the trusted-publishing token exchange', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange()
     mockExchange()
@@ -242,6 +242,7 @@ test('requests the identity token from GitHub Actions with the npm audience', as
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     mockIdentityToken('mock-id-token')
@@ -276,7 +277,10 @@ test('requests the identity token from GitHub Actions with the npm audience', as
 test('fails the release when the token exchange is rejected', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange(404, {
       message: 'package is not configured for trusted publishing',
@@ -297,7 +301,10 @@ test('fails the release when the token exchange is rejected', async () => {
 test('fails the release when the exchange rejection carries no message', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange(500, {})
 
@@ -316,7 +323,10 @@ test('fails the release when the exchange rejection carries no message', async (
 test('aggregates rejected exchanges across packages', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange(404, { message: 'not configured' })
     mockExchange(403, { message: 'workflow not allowed' })
@@ -336,77 +346,69 @@ test('aggregates rejected exchanges across packages', async () => {
   })
 })
 
-test('fails the release when the package manager is too old for OIDC trusted publishing', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
+test('skips verification when the npm release predates OIDC publishing support', async () => {
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITHUB_ACTIONS: 'true',
+  }
 
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  const verified = await verifyTrustedPublishing(
+    context,
+    [createPlan({ name: 'a' })],
+    { ...createPackageManager('npm'), version: '11.5.0' }
+  )
 
-    getPackageManagerFullVersionMock.mockResolvedValue('11.5.0')
-
-    await expect(
-      verifyTrustedPublishing(
-        context,
-        [createPlan({ name: 'a' })],
-        createPackageManager('npm')
-      )
-    ).rejects.toThrow(
-      'Trusted publishing requires npm >= 11.5.1, but "11.5.0" was found.'
-    )
-
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(getPackageManagerFullVersionMock).toHaveBeenCalledWith(cwd, 'npm', {
-      env: { NPM_ID_TOKEN: 'mock-id-token' },
-      signal: undefined,
-    })
-  })
+  expect(verified.size).toBe(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(logger.mock.calls).toEqual([])
 })
 
-test('fails the release when the package manager version is unknown', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
+test('skips verification when the npm version is unknown', async () => {
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITHUB_ACTIONS: 'true',
+  }
 
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  const verified = await verifyTrustedPublishing(
+    context,
+    [createPlan({ name: 'a' })],
+    { ...createPackageManager('npm'), version: undefined }
+  )
 
-    getPackageManagerFullVersionMock.mockResolvedValue(undefined)
-
-    await expect(
-      verifyTrustedPublishing(
-        context,
-        [createPlan({ name: 'a' })],
-        createPackageManager('npm')
-      )
-    ).rejects.toThrow(
-      'Trusted publishing requires npm >= 11.5.1, but "an unknown version" was found.'
-    )
-
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+  expect(verified.size).toBe(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(logger.mock.calls).toEqual([])
 })
 
-test('fails the release when pnpm predates OIDC publishing support', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
+test('skips verification when the pnpm release predates OIDC publishing support', async () => {
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITHUB_ACTIONS: 'true',
+  }
 
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  const verified = await verifyTrustedPublishing(
+    context,
+    [createPlan({ name: 'a' })],
+    { ...createPackageManager('pnpm'), version: '10.15.1' }
+  )
 
-    getPackageManagerFullVersionMock.mockResolvedValue('10.15.1')
+  expect(verified.size).toBe(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(logger.mock.calls).toEqual([])
+})
 
-    await expect(
-      verifyTrustedPublishing(
-        context,
-        [createPlan({ name: 'a' })],
-        createPackageManager('pnpm')
-      )
-    ).rejects.toThrow(
-      'Trusted publishing requires pnpm >= 11.0.0, but "10.15.1" was found.'
-    )
+test('skips verification on a platform the npm exchange does not cover', async () => {
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+  const verified = await verifyTrustedPublishing(
+    context,
+    [createPlan({ name: 'a' })],
+    createPackageManager('npm')
+  )
+
+  expect(verified.size).toBe(0)
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(logger.mock.calls).toEqual([])
 })
 
 test('skips verification when the NPM_ID_TOKEN contains only whitespace', async () => {
@@ -451,6 +453,7 @@ test('falls back to the GitHub Actions identity token when NPM_ID_TOKEN contains
       NPM_ID_TOKEN: '   ',
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     mockIdentityToken('mock-id-token')
@@ -483,6 +486,7 @@ test('fails the release when the identity token request address is not HTTPS', a
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'http://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     await expect(
@@ -505,6 +509,7 @@ test('fails the release when the identity token request fails', async () => {
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     fetchMock.mockRejectedValueOnce(new Error('network down'))
@@ -527,6 +532,7 @@ test('fails the release when GitHub Actions rejects the identity token request',
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     fetchMock.mockResolvedValueOnce({
@@ -553,6 +559,7 @@ test('fails the release when the identity token response carries no token', asyn
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     fetchMock.mockResolvedValueOnce({
@@ -579,6 +586,7 @@ test('skips packages that target another registry', async () => {
     context.env = {
       NPM_ID_TOKEN: 'mock-id-token',
       NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     await writeFile(
@@ -604,7 +612,10 @@ test('skips packages that target another registry', async () => {
 test('fails the release when a package targets another registry without credentials', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     await writeFile(
       path.join(cwd, 'package.json'),
@@ -632,7 +643,10 @@ test('fails the release when a package targets another registry without credenti
 test('allows packages that target another registry through ambient credentials', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     await writeFile(
       path.join(cwd, 'package.json'),
@@ -665,6 +679,7 @@ test('verifies npm registry targets alongside packages that target another regis
     context.env = {
       NPM_ID_TOKEN: 'mock-id-token',
       NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     await writeFile(
@@ -710,7 +725,10 @@ test('verifies npm registry targets alongside packages that target another regis
 test('skips private, incomplete, and non-npm plans', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange()
 
@@ -745,6 +763,7 @@ test('forwards the abort signal to the identity token request and the exchange',
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github-actions-token/',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     const controller = new AbortController()
@@ -997,6 +1016,7 @@ test('warns and falls back to NPM_TOKEN when the npm exchange is rejected', asyn
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     mockExchange(404, { message: 'not configured' })
@@ -1026,7 +1046,10 @@ test('warns and falls back to ambient registry credentials when the npm exchange
     const context = createMockContext()
 
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     await writeFile(
       path.join(cwd, '.npmrc'),
@@ -1060,7 +1083,10 @@ test('does not mark credential fallbacks when the exchange fails without credent
     const context = createMockContext()
 
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange(404, { message: 'not configured' })
 
@@ -1083,7 +1109,10 @@ test('does not mark credential fallbacks when the exchange succeeds', async () =
     const context = createMockContext()
 
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange()
 
@@ -1097,11 +1126,49 @@ test('does not mark credential fallbacks when the exchange succeeds', async () =
   })
 })
 
-test('fails the release when the Yarn Berry exchange is rejected despite NPM_TOKEN', async () => {
+test('warns and falls back to NPM_TOKEN when the Yarn Berry exchange is rejected', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-id-token',
+      CI: 'true',
+      GITLAB_CI: 'true',
+    }
+
+    mockExchange(404, { message: 'not configured' })
+
+    const verified = await verifyTrustedPublishing(
+      context,
+      [createPlan({ name: 'a' })],
+      {
+        ...createPackageManager('yarn', true),
+        version: '4.11.0',
+      }
+    )
+
+    expect(verified.size).toBe(0)
+
+    expect(
+      infoMessages().filter((message) =>
+        message.includes(
+          'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured): the release will publish with NPM_TOKEN or ambient registry credentials instead.'
+        )
+      )
+    ).toHaveLength(1)
+
+    expect(isCredentialFallback(context, 'a')).toBe(true)
+  })
+})
+
+test('fails the release when the Yarn Berry exchange is rejected without credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {
       NPM_ID_TOKEN: 'mock-id-token',
       CI: 'true',
       GITLAB_CI: 'true',
@@ -1115,15 +1182,20 @@ test('fails the release when the Yarn Berry exchange is rejected despite NPM_TOK
         version: '4.11.0',
       })
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured). Yarn Berry publishes with OIDC trusted publishing alone and does not fall back to registry credentials when the exchange fails, as npm and pnpm do. Configure the registry\'s trusted publishing, or unset the OIDC identity source (NPM_ID_TOKEN or the workflow\'s id-token: write permission) to publish with NPM_TOKEN or ambient registry credentials instead.'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured). Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry\'s trusted publishing.'
     )
+
+    expect(isCredentialFallback(context, 'a')).toBe(false)
   })
 })
 
 test('verifies only the plans of the calling plugin', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     mockExchange()
 
@@ -1151,62 +1223,4 @@ test('verifies only the plans of the calling plugin', async () => {
       ],
     ])
   })
-})
-
-test('asserts the package manager can publish with OIDC trusted publishing', async () => {
-  await assertOidcCapablePackageManager(context, {
-    ...createPackageManager('npm'),
-    version: '11.5.1',
-  })
-
-  await assertOidcCapablePackageManager(context, {
-    ...createPackageManager('pnpm'),
-    version: '11.0.0',
-  })
-
-  await assertOidcCapablePackageManager(context, {
-    ...createPackageManager('yarn', true),
-    version: '4.11.0',
-  })
-
-  expect(logger.mock.calls).toEqual([])
-})
-
-test('queries the full version when the asserted package manager carries none', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
-
-    context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
-
-    await assertOidcCapablePackageManager(context, createPackageManager('npm'))
-
-    expect(getPackageManagerFullVersionMock).toHaveBeenCalledWith(cwd, 'npm', {
-      env: { NPM_ID_TOKEN: 'mock-id-token' },
-      signal: undefined,
-    })
-  })
-})
-
-test('rejects the assertion when the Yarn Berry release predates OIDC support', async () => {
-  await expect(
-    assertOidcCapablePackageManager(context, {
-      ...createPackageManager('yarn', true),
-      version: '4.2.0',
-    })
-  ).rejects.toThrow(
-    'Trusted publishing requires yarn >= 4.11.0, but "4.2.0" was found.'
-  )
-})
-
-test('rejects the assertion when the package manager version is unknown', async () => {
-  const context = createMockContext()
-
-  getPackageManagerFullVersionMock.mockResolvedValue(undefined)
-
-  await expect(
-    assertOidcCapablePackageManager(context, createPackageManager('npm'))
-  ).rejects.toThrow(
-    'Trusted publishing requires npm >= 11.5.1, but "an unknown version" was found.'
-  )
 })

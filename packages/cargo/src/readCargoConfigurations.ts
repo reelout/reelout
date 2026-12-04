@@ -45,7 +45,7 @@ export async function readCargoConfigurations(
   const discoveredDirectories = new Set<string>()
 
   for (const directory of [
-    resolveCargoHome(context.env),
+    resolveCargoHome(context.env, context.cwd),
     ...candidateCargoDirectories(context.cwd),
   ]) {
     const resolvedDirectory = path.resolve(directory)

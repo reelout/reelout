@@ -13,6 +13,7 @@ import {
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
+import { describeCliOidcExchangeBlocker } from './hasAuth'
 import { describeMissingAuthRemedySuffix } from './describeMissingAuthRemedySuffix'
 import { hasPackageManifest } from './hasPackageManifest'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
@@ -28,10 +29,7 @@ import { resolveWorkspaceMembers } from './resolveWorkspaceMembers'
 import type { PublishAccess } from './types'
 import { verifyPublishAccess } from './verifyPublishAccess'
 import { verifyAuth } from './verifyAuth'
-import {
-  assertOidcCapablePackageManager,
-  verifyTrustedPublishing,
-} from './verifyTrustedPublishing'
+import { verifyTrustedPublishing } from './verifyTrustedPublishing'
 
 export interface PluginOptions {
   workspace?: Partial<Workspace>
@@ -51,8 +49,9 @@ export interface PluginOptions {
  *   configuration, then verifies registry authentication, failing in strict
  *   mode or skipping the publish phase when no credentials exist, appending
  *   the missing-authentication remedies for the detected configuration, and
- *   failing when OIDC authentication is detected but the package manager
- *   CLI predates its first OIDC-publishing release.
+ *   reporting the platform or version diagnosis in strict mode or as a
+ *   warning otherwise when OIDC environment tokens exist but the npm or
+ *   pnpm CLI leaves them unused in this environment.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
  *   workspace member packages, filters them against the `filter` patterns,
  *   and loads package metadata into context.
@@ -114,11 +113,20 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
 
       const authKind = await verifyAuth(context, packageManager)
 
-      if (authKind === 'oidc') {
-        await assertOidcCapablePackageManager(context, packageManager)
-      }
-
       if (authKind === 'none') {
+        const oidcBlocker = describeCliOidcExchangeBlocker(
+          packageManager,
+          context.env
+        )
+
+        if (oidcBlocker) {
+          if (context.strict) {
+            throw new Error(oidcBlocker)
+          }
+
+          context.logger.warn(colors.yellow(oidcBlocker))
+        }
+
         const remedySuffix = describeMissingAuthRemedySuffix(
           context,
           packageManager

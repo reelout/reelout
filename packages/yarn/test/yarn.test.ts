@@ -4,7 +4,11 @@
 import '../../../test/mock/env'
 import '../../../test/mock/fs'
 
-import { executeReleaseWorkflow, type ReleasePlan } from '@reelout/core'
+import {
+  executeReleaseWorkflow,
+  type ReleaseContext,
+  type ReleasePlan,
+} from '@reelout/core'
 import plugin, { PLUGIN_NAME } from '@reelout/yarn'
 import { createHash } from 'node:crypto'
 import { vol } from 'memfs'
@@ -12,6 +16,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { beforeEach, expect, test, vi } from 'vitest'
 import {
   context,
+  createMockContext,
   createMockRepository,
   logger,
 } from '../../../test/mock/context'
@@ -169,8 +174,8 @@ const provideNpmTokenAuth = () => {
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 }
 
-const provideYarnOidcAuth = () => {
-  context.env = {
+const provideYarnOidcAuth = (target: ReleaseContext = context) => {
+  target.env = {
     CI: 'true',
     GITLAB_CI: 'true',
     NPM_ID_TOKEN: 'mock-id-token',
@@ -414,7 +419,9 @@ test('skips the publish phase with a version warning when Yarn predates OIDC tru
 })
 
 test('does not warn or skip when Yarn meets the OIDC version gate', async () => {
-  provideYarnOidcAuth()
+  const context = createMockContext()
+
+  provideYarnOidcAuth(context)
 
   mountPackageFixture()
 
@@ -440,7 +447,9 @@ test('does not warn or skip when Yarn meets the OIDC version gate', async () => 
 })
 
 test('fails with a version diagnosis when the Yarn version cannot be resolved', async () => {
-  provideYarnOidcAuth()
+  const context = createMockContext()
+
+  provideYarnOidcAuth(context)
 
   mountPackageFixture()
 

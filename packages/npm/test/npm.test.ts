@@ -61,7 +61,7 @@ const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 const verifyTrustedPublishing = vi.hoisted(() => vi.fn())
 
-const assertOidcCapablePackageManager = vi.hoisted(() => vi.fn())
+const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -89,6 +89,10 @@ vi.mock(
   }
 )
 
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion,
+}))
+
 vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
   getPackageManagerVersion,
 }))
@@ -114,7 +118,6 @@ vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
 }))
 
 vi.mock(import('@reelout/npm/verifyTrustedPublishing'), () => ({
-  assertOidcCapablePackageManager,
   verifyTrustedPublishing,
 }))
 
@@ -236,7 +239,10 @@ npm error 403 Forbidden - direct publishing is disabled for this package: use st
   )
 
 const provideOIDCAuth = () => {
-  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITLAB_CI: 'true',
+  }
 }
 
 function mountPackageFixture(): void {
@@ -304,6 +310,8 @@ const fixtureFiles: FixtureFile[] = [
 
 beforeEach(() => {
   vi.resetAllMocks()
+
+  getPackageManagerFullVersion.mockResolvedValue('11.5.1')
 
   resolvePackageManager.mockResolvedValue('npm')
 
@@ -1893,7 +1901,10 @@ test('rejects workflow execution when ambient registry credentials fail verifica
 })
 
 test('publishes without a whoami pre-flight when NPM_ID_TOKEN is available', async () => {
-  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITLAB_CI: 'true',
+  }
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -1958,6 +1969,7 @@ test('verifies publish access and probes with the injected NPM_TOKEN when truste
   context.env = {
     NPM_ID_TOKEN: 'mock-id-token',
     NPM_TOKEN: 'mock-npm-token',
+    GITHUB_ACTIONS: 'true',
   }
 
   verifyTrustedPublishing.mockImplementation(async () => {
@@ -1975,6 +1987,7 @@ test('verifies publish access and probes with the injected NPM_TOKEN when truste
   const injectedEnv = {
     NPM_ID_TOKEN: 'mock-id-token',
     NPM_TOKEN: 'mock-npm-token',
+    GITHUB_ACTIONS: 'true',
     'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
   }
 
@@ -1995,34 +2008,30 @@ test('verifies publish access and probes with the injected NPM_TOKEN when truste
 })
 
 test('fails configuration when the package manager cannot publish with OIDC trusted publishing', async () => {
-  provideOIDCAuth()
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITLAB_CI: 'true',
+  }
+
+  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
 
   mountPackageFixture()
 
   context.plans = [createCompleteReleasePlan()]
 
-  assertOidcCapablePackageManager.mockRejectedValueOnce(
-    new Error(
-      'Trusted publishing requires npm >= 11.5.1, but "11.0.0" was found.'
-    )
-  )
-
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
     'Trusted publishing requires npm >= 11.5.1, but "11.0.0" was found.'
-  )
-
-  expect(assertOidcCapablePackageManager).toHaveBeenCalledTimes(1)
-
-  expect(assertOidcCapablePackageManager).toHaveBeenCalledWith(
-    context,
-    expect.objectContaining({ name: 'npm', isNpm: true })
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
 })
 
-test('skips the OIDC capability assertion when publishing with tokens', async () => {
-  context.env = { NPM_TOKEN: 'mock-npm-token' }
+test('warns and skips publishing when OIDC environment tokens cannot publish with the npm CLI', async () => {
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
   mountPackageFixture()
 
@@ -2030,9 +2039,45 @@ test('skips the OIDC capability assertion when publishing with tokens', async ()
 
   await executeReleaseWorkflow(context, [plugin()])
 
-  expect(assertOidcCapablePackageManager).not.toHaveBeenCalled()
+  expect(publishPackage).not.toHaveBeenCalled()
 
-  expect(publishPackage).toHaveBeenCalledTimes(1)
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'OIDC environment tokens cannot publish with npm here: npm attempts its trusted-publishing exchange only on GitHub Actions and GitLab CI, and on CircleCI since 11.11.0.'
+      )
+    )
+  ).toHaveLength(1)
+
+  expect(
+    warnCalls().filter((message) =>
+      message.includes(
+        'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
+      )
+    )
+  ).toHaveLength(1)
+})
+
+test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchange', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+
+  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires pnpm >= 11.1.0, but "11.0.0" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
 })
 
 test('previews the authentication skip identically in dry-run mode', async () => {
@@ -2070,6 +2115,7 @@ test('publishes without a whoami pre-flight when GitHub Actions OIDC tokens are 
   context.env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.url',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    GITHUB_ACTIONS: 'true',
   }
 
   vol.fromJSON({
@@ -2109,7 +2155,7 @@ test('probes each complete release plan before publishing when the version is ab
       ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
       {
         cwd: '/repo/a',
-        env: { NPM_ID_TOKEN: 'mock-id-token' },
+        env: { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' },
         signal: undefined,
       },
     ],
@@ -2118,7 +2164,7 @@ test('probes each complete release plan before publishing when the version is ab
       ['view', 'b@2.0.0', '--json', '--registry', NPMJS],
       {
         cwd: '/repo/b',
-        env: { NPM_ID_TOKEN: 'mock-id-token' },
+        env: { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' },
         signal: undefined,
       },
     ],
@@ -2150,7 +2196,7 @@ test('skips the publish and syncs the dist-tag when the registry already has an 
       ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
       {
         cwd: '/repo/a',
-        env: { NPM_ID_TOKEN: 'mock-id-token' },
+        env: { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' },
         signal: undefined,
       },
     ],
@@ -2159,7 +2205,7 @@ test('skips the publish and syncs the dist-tag when the registry already has an 
       ['pack', '--pack-destination', expect.any(String)],
       {
         cwd: '/repo/a',
-        env: { NPM_ID_TOKEN: 'mock-id-token' },
+        env: { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' },
         signal: undefined,
       },
     ],
@@ -2168,7 +2214,7 @@ test('skips the publish and syncs the dist-tag when the registry already has an 
       ['dist-tag', 'add', 'a@1.2.3', 'next', '--registry', NPMJS],
       {
         cwd: '/repo/a',
-        env: { NPM_ID_TOKEN: 'mock-id-token' },
+        env: { NPM_ID_TOKEN: 'mock-id-token', GITLAB_CI: 'true' },
         signal: undefined,
       },
     ],
@@ -2414,7 +2460,10 @@ test('rejects before any publish when the local tarball cannot be packed', async
 test('rejects when the probe fails with an authentication error', async () => {
   const context = createMockContext()
 
-  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITLAB_CI: 'true',
+  }
 
   mountPackageFixture()
 

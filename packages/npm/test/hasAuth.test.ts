@@ -20,30 +20,125 @@ const pkg1 = { location: '.' } as Package
 const pkg2 = { location: '.', name: '@scope/name' } as Package
 const yarn1 = { isYarn: true, isYarnClassic: true } as PackageManagerInfo
 const yarn2 = { isYarn: true, isYarnBerry: true } as PackageManagerInfo
+const npm1 = { isNpm: true, name: 'npm' } as PackageManagerInfo
+const pnpm1 = { isPnpm: true, name: 'pnpm' } as PackageManagerInfo
 const NPMJS = 'https://registry.npmjs.org/'
 const YARNPKG = 'https://registry.yarnpkg.com/'
 const GITHUB = 'https://npm.pkg.github.com/'
 
-test('returns true when NPM_ID_TOKEN environment variable is defined', async () => {
+test('returns true when npm exchanges the NPM_ID_TOKEN on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      true
+    )
+  })
+})
+
+test('returns true when npm exchanges the NPM_ID_TOKEN on CircleCI', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      CIRCLECI: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.11.0' })).toBe(
+      true
+    )
+  })
+})
+
+test('returns true when pnpm exchanges the NPM_ID_TOKEN on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...pnpm1, version: '11.0.0' })).toBe(
+      true
+    )
+  })
+})
+
+test('returns true when GitHub Actions issues the OIDC request tokens for npm', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.url',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      true
+    )
+  })
+})
+
+test('returns false when npm OIDC environment tokens lack a supported CI platform', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.env = { NPM_ID_TOKEN: 'mock-token-value' }
 
     context.cwd = cwd
 
-    expect(await hasAuth(context, pkg1, {})).toBe(true)
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      false
+    )
   })
 })
 
-test('returns true when GitHub Actions ID token request URL and token environment variables are provided', async () => {
+test('returns false when npm predates the OIDC version gate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.env = {
-      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.url',
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      NPM_ID_TOKEN: 'mock-token-value',
+      GITHUB_ACTIONS: 'true',
     }
 
     context.cwd = cwd
 
-    expect(await hasAuth(context, pkg1, {})).toBe(true)
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.0.0' })).toBe(
+      false
+    )
+  })
+})
+
+test('returns false when npm predates the CircleCI OIDC gate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      CIRCLECI: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      false
+    )
+  })
+})
+
+test('returns false when the npm version is unknown', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, npm1)).toBe(false)
   })
 })
 
@@ -83,7 +178,10 @@ test('returns false when OIDC environment variables are the only credentials and
 test('returns false when OIDC environment variables target a custom publish registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
     await writeFile(
       path.join(cwd, 'package.json'),
@@ -94,7 +192,9 @@ test('returns false when OIDC environment variables target a custom publish regi
       })
     )
 
-    expect(await hasAuth(context, pkg1, {})).toBe(false)
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      false
+    )
   })
 })
 
@@ -814,10 +914,17 @@ test('returns false when Yarn Berry OIDC tokens target a custom publish registry
 test('does not count OIDC environment tokens as configured authentication', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
-    expect(await hasConfiguredAuth(context, pkg1, {})).toBe(false)
-    expect(await hasAuth(context, pkg1, {})).toBe(true)
+    expect(
+      await hasConfiguredAuth(context, pkg1, { ...npm1, version: '11.5.1' })
+    ).toBe(false)
+    expect(await hasAuth(context, pkg1, { ...npm1, version: '11.5.1' })).toBe(
+      true
+    )
   })
 })
 

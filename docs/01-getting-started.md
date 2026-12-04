@@ -96,7 +96,8 @@ warning, and still exits `0`:
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC)? Packages are not published.
 - No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
-  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`, preferably absolute), a `[registry]`
+  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`, a relative value
+  resolved against the release's working directory), a `[registry]`
   token in a cargo configuration file such as `~/.cargo/config.toml` or
   the project's `.cargo/config.toml`, a cargo credential provider, or
   trusted publishing? Crates are not published.
