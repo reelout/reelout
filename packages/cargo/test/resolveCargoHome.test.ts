@@ -16,32 +16,38 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
-test('prefers a non-blank CARGO_HOME', () => {
-  expect(resolveCargoHome({ CARGO_HOME: '/custom-cargo' })).toBe(
+test('prefers an absolute CARGO_HOME', () => {
+  expect(resolveCargoHome({ CARGO_HOME: '/custom-cargo' }, '/repo')).toBe(
     '/custom-cargo'
   )
 })
 
-test('trims a padded CARGO_HOME', () => {
-  expect(resolveCargoHome({ CARGO_HOME: '  /custom-cargo  ' })).toBe(
-    '/custom-cargo'
+test('joins a relative CARGO_HOME to the working directory', () => {
+  expect(resolveCargoHome({ CARGO_HOME: 'cargo-home' }, '/repo')).toBe(
+    path.join('/repo', 'cargo-home')
+  )
+})
+
+test('uses a padded CARGO_HOME verbatim', () => {
+  expect(resolveCargoHome({ CARGO_HOME: '  /custom-cargo  ' }, '/repo')).toBe(
+    '/repo/  /custom-cargo  '
   )
 })
 
 test('treats an empty CARGO_HOME as unset', () => {
-  expect(resolveCargoHome({ CARGO_HOME: '', HOME: '/home/user' })).toBe(
-    path.join('/home/user', '.cargo')
-  )
+  expect(
+    resolveCargoHome({ CARGO_HOME: '', HOME: '/home/user' }, '/repo')
+  ).toBe(path.join('/home/user', '.cargo'))
 })
 
-test('treats a whitespace-only CARGO_HOME as unset', () => {
-  expect(resolveCargoHome({ CARGO_HOME: '   ', HOME: '/home/user' })).toBe(
-    path.join('/home/user', '.cargo')
-  )
+test('uses a whitespace-only CARGO_HOME the way cargo does', () => {
+  expect(
+    resolveCargoHome({ CARGO_HOME: '   ', HOME: '/home/user' }, '/repo')
+  ).toBe(path.join('/repo', '   '))
 })
 
 test('falls back to HOME without CARGO_HOME', () => {
-  expect(resolveCargoHome({ HOME: '/home/user' })).toBe(
+  expect(resolveCargoHome({ HOME: '/home/user' }, '/repo')).toBe(
     path.join('/home/user', '.cargo')
   )
 })
@@ -49,5 +55,7 @@ test('falls back to HOME without CARGO_HOME', () => {
 test('falls back to the system home directory', () => {
   osHome.dir = '/system-home'
 
-  expect(resolveCargoHome({})).toBe(path.join('/system-home', '.cargo'))
+  expect(resolveCargoHome({}, '/repo')).toBe(
+    path.join('/system-home', '.cargo')
+  )
 })

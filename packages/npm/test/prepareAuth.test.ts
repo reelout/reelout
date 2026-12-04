@@ -634,10 +634,18 @@ test('keeps skipping authentication for unmarked packages whose OIDC environment
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-oidc-token',
+      GITHUB_ACTIONS: 'true',
     }
 
     expect(
-      await prepareAuth(context, { location: '.', name: 'a' }, { isNpm: true })
+      await prepareAuth(
+        context,
+        { location: '.', name: 'a' },
+        {
+          isNpm: true,
+          version: '11.5.1',
+        }
+      )
     ).toBeUndefined()
   })
 })

@@ -18,11 +18,17 @@ vi.mock(import('@reelout/npm/verifyPublishAccess'), () => ({
   verifyPublishAccess: vi.fn(async () => new Map()),
 }))
 
+// The integration environment models a provisioned npm CLI that exchanges
+// the mock OIDC tokens, so the version query is mocked out to keep the
+// CLI unreached.
+vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
+  getPackageManagerFullVersion: vi.fn(async () => '11.5.1'),
+}))
+
 // The integration environment stubs mock OIDC tokens, so trusted
 // publishing is mocked out to keep the registry's token exchange
 // unreached.
 vi.mock(import('@reelout/npm/verifyTrustedPublishing'), () => ({
-  assertOidcCapablePackageManager: vi.fn(async (): Promise<void> => {}),
   verifyTrustedPublishing: vi.fn(
     async (): Promise<Set<CompleteReleasePlan>> => new Set()
   ),
@@ -50,5 +56,6 @@ beforeEach(() => {
   vi.stubEnv('GITHUB_ACTIONS', undefined)
   vi.stubEnv('GITHUB_STEP_SUMMARY', undefined)
   vi.stubEnv('GITHUB_TOKEN', 'mock-github-token')
+  vi.stubEnv('GITLAB_CI', 'true')
   vi.stubEnv('NPM_ID_TOKEN', 'mock-id-token')
 })

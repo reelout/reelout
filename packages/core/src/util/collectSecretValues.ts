@@ -27,21 +27,63 @@ const SECRET_ENV_KEYS = new Set([
 const MIN_SECRET_LENGTH = 8
 
 /**
- * Collect the values of known credential environment entries, skipping
- * values too short or blank to redact safely.
+ * Credential values registered from outside the environment, kept for
+ * the life of the process.
+ */
+const registeredSecretValues = new Set<string>()
+
+/**
+ * Register credential values resolved outside the environment for
+ * redaction wherever they surface in command output or failure
+ * errors.
+ *
+ * Credentials resolved from configuration files (`.npmrc`,
+ * `.yarnrc.yml`, Cargo `credentials.toml`) reach process output only
+ * when a registry echoes them back in an error, and registering them
+ * closes that residual exposure at the single egress in
+ * `execCommand`. Values too short or blank to redact safely are
+ * ignored, and duplicate values are registered once.
+ *
+ * @param values The credential values to register, undefined entries
+ * skipped
+ */
+export function registerSecretValues(
+  ...values: Array<string | undefined>
+): void {
+  for (const value of values) {
+    const trimmed = value?.trim()
+
+    if (!trimmed || trimmed.length < MIN_SECRET_LENGTH) continue
+
+    registeredSecretValues.add(trimmed)
+  }
+}
+
+/**
+ * Forget every registered secret value.
+ *
+ * Test helper: the registry survives for the life of the process, so
+ * tests reset it to keep registrations from leaking between cases.
+ */
+export function resetRegisteredSecretValues(): void {
+  registeredSecretValues.clear()
+}
+
+/**
+ * Collect the values of known credential environment entries and
+ * registered file-resolved credentials, skipping values too short or
+ * blank to redact safely.
  *
  * Duplicate values are collected once, and longer values come first, so
  * a value containing another value is redacted before its substring.
  *
- * Only environment values are collected, by design. Credentials resolved
- * from configuration files (`.npmrc`, `.yarnrc.yml`, Cargo
- * `credentials.toml`) are deliberately not registered for redaction:
- * the package managers that read them mask the values in their own
- * diagnostics, ReelOut never injects a file-resolved credential into
- * a child process environment, and the residual exposure through a
- * registry error echoing one is accepted as-is. Environment tokens
- * remain the CI exposure and stay redacted at the single egress in
- * `execCommand`.
+ * Environment tokens are the CI exposure and stay redacted.
+ * Credentials resolved from configuration files (`.npmrc`,
+ * `.yarnrc.yml`, Cargo `credentials.toml`) are redacted too once the
+ * reader registers them through `registerSecretValues`: ReelOut never
+ * injects a file-resolved credential into a child process
+ * environment, and the residual exposure of a registry error echoing
+ * one is closed at the single egress in `execCommand`.
  *
  * @param env Environment to collect credential values from
  * @returns Redactable credential values, longest first
@@ -49,7 +91,7 @@ const MIN_SECRET_LENGTH = 8
 export function collectSecretValues(
   env: Readonly<NodeJS.ProcessEnv>
 ): string[] {
-  const values = new Set<string>()
+  const values = new Set<string>(registeredSecretValues)
 
   for (const key of Object.keys(env)) {
     if (!SECRET_ENV_KEYS.has(key.toUpperCase())) continue

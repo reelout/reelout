@@ -7,6 +7,7 @@ import {
   isCI,
   isGitHubActions,
   isTruthyString,
+  registerSecretValues,
 } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
@@ -47,17 +48,62 @@ export const MINIMUM_YARN_OIDC_VERSION = '4.11.0'
 export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
 
 /**
+ * The first npm release that publishes with OIDC trusted publishing.
+ *
+ * npm 11.5.0 added the OIDC publish support of
+ * https://github.com/npm/cli/pull/8336, which detects the supported CI
+ * environments — GitHub Actions and GitLab CI — and 11.5.1 followed
+ * the same day with https://github.com/npm/cli/pull/8457, which keeps
+ * provenance defaulting scoped to OIDC publishes.
+ */
+export const MINIMUM_NPM_OIDC_VERSION = '11.5.1'
+
+/**
+ * The first npm release that publishes with OIDC trusted publishing on
+ * CircleCI.
+ *
+ * npm reads a pre-issued `NPM_ID_TOKEN` on CircleCI from 11.11.0,
+ * the release that extended its OIDC exchange to the platform.
+ */
+export const MINIMUM_NPM_CIRCLECI_OIDC_VERSION = '11.11.0'
+
+/**
+ * The first pnpm release that publishes with OIDC trusted publishing.
+ *
+ * pnpm 11.0.0's native publish exchanges the OIDC identity token with
+ * the registry itself
+ * (https://github.com/pnpm/pnpm/releases/tag/v11.0.0) on GitHub
+ * Actions and GitLab CI, where pnpm releases before it delegated the
+ * publish to the npm CLI.
+ */
+export const MINIMUM_PNPM_OIDC_VERSION = '11.0.0'
+
+/**
+ * The first pnpm release that reads a pre-issued `NPM_ID_TOKEN` on any
+ * platform.
+ *
+ * pnpm 11.1.0 extended its OIDC publish beyond GitHub Actions and
+ * GitLab CI to any platform that hands it a pre-issued
+ * `NPM_ID_TOKEN` (https://github.com/pnpm/pnpm/releases/tag/v11.1.0).
+ */
+export const MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION = '11.1.0'
+
+/**
  * Determine whether authentication credentials exist for a package registry.
  *
  * Checks OIDC environment tokens and configured registry credentials: npm
  * and pnpm releases count OIDC environment tokens on the public npm
  * registry, the only registry known to offer the trusted-publishing
- * exchange, while Yarn Berry releases count them only when a supported
- * CI platform issued them and the resolved Yarn release is 4.11.0 or
- * newer, or 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn
- * added later. Yarn Classic releases never count OIDC environment tokens.
- * All releases then check scope-level settings, registry configs, and
- * standard auth credentials to verify registry access.
+ * exchange, where their CLI attempts the exchange — npm from 11.5.1 on
+ * GitHub Actions and GitLab CI and from 11.11.0 on CircleCI, and pnpm
+ * from 11.0.0 on GitHub Actions and GitLab CI and from 11.1.0 with a
+ * pre-issued `NPM_ID_TOKEN` anywhere — while Yarn Berry releases count
+ * them only when a supported CI platform issued them and the resolved
+ * Yarn release is 4.11.0 or newer, or 4.15.0 or newer on CircleCI,
+ * whose OIDC publish support Yarn added later. Yarn Classic releases
+ * never count OIDC environment tokens. All releases then check
+ * scope-level settings, registry configs, and standard auth
+ * credentials to verify registry access.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -175,7 +221,16 @@ async function hasConfiguredAuthForRegistry(
     const hasTokenOrIdent = (
       config: YarnConfigurationSection | null | undefined
     ) => {
-      return Boolean(config?.get('npmAuthToken') || config?.get('npmAuthIdent'))
+      const token = config?.get('npmAuthToken')
+
+      const ident = config?.get('npmAuthIdent')
+
+      registerSecretValues(
+        typeof token === 'string' ? token : undefined,
+        typeof ident === 'string' ? ident : undefined
+      )
+
+      return Boolean(token || ident)
     }
 
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))
@@ -216,6 +271,8 @@ async function hasConfiguredAuthForRegistry(
   const config = await loadConfigOrFail(context, pkg)
 
   const credentials = config.getCredentialsByURI(registry)
+
+  registerSecretValues(credentials.token, credentials.auth)
 
   return Boolean(credentials.token || credentials.auth)
 }
@@ -282,19 +339,11 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * CircleCI, whose OIDC publish support Yarn added later. Yarn Classic
  * releases and other registries never count them as credentials.
  *
- * npm and pnpm releases count the tokens without a platform gate, a
- * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
- * is an explicitly configured token that counts wherever it is set —
- * only the `ACTIONS_*` pair is bound to GitHub Actions, the sole
- * platform that issues it — and while the CLIs do not attempt the
- * exchange everywhere ReelOut counts the tokens — npm attempts it on
- * GitHub Actions and GitLab CI, and
- * CircleCI since 11.11.0, while pnpm attempts it on GitHub Actions
- * and, through a pre-issued `NPM_ID_TOKEN`, on GitLab CI at 11.0.0
- * and on any platform since 11.1.0 — a token issued beyond a CLI's
- * reach still verifies in ReelOut's own exchange, so the release is
- * classified and verified as trusted publishing even though the CLI
- * never exchanges the token.
+ * npm and pnpm releases count the tokens only where their CLI attempts
+ * the exchange, the detection `usesCliOidcExchange` mirrors: npm from
+ * 11.5.1 on GitHub Actions and GitLab CI and from 11.11.0 on CircleCI,
+ * and pnpm from 11.0.0 on GitHub Actions and GitLab CI and from 11.1.0
+ * with a pre-issued `NPM_ID_TOKEN` anywhere.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect
@@ -314,7 +363,143 @@ export function usesOidcTrustedPublishing(
     return false
   }
 
-  return hasOIDCAuth(env) && normalizeRegistry(registry) === DEFAULT_REGISTRY
+  return (
+    usesCliOidcExchange(packageManager, env) &&
+    normalizeRegistry(registry) === DEFAULT_REGISTRY
+  )
+}
+
+/**
+ * Determine whether the active npm or pnpm CLI publishes with OIDC
+ * trusted publishing in this environment.
+ *
+ * Mirrors the CLIs' own detection, so a release classifies as trusted
+ * publishing only where its package manager attempts the exchange:
+ * npm publishes with OIDC from 11.5.1 on GitHub Actions and GitLab CI
+ * and from 11.11.0 on CircleCI, whose support arrived later, and pnpm
+ * publishes with OIDC from 11.0.0 on GitHub Actions and GitLab CI and
+ * reads a pre-issued `NPM_ID_TOKEN` on any platform from 11.1.0. A
+ * version that cannot be resolved fails closed, because an older
+ * release cannot exchange the tokens it is handed, and Yarn releases
+ * never pass this gate: Yarn Berry applies its own platform and
+ * version gates, and Yarn Classic offers no exchange.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns True if the npm or pnpm CLI exchanges the OIDC tokens in
+ * this environment
+ */
+export function usesCliOidcExchange(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
+  if (
+    (!packageManager.isNpm && !packageManager.isPnpm) ||
+    !hasOIDCAuth(env) ||
+    packageManager.version === undefined
+  ) {
+    return false
+  }
+
+  if (packageManager.isPnpm) {
+    if (isGitHubActions(env) || isTruthyString(env.GITLAB_CI)) {
+      return semver.gte(packageManager.version, MINIMUM_PNPM_OIDC_VERSION)
+    }
+
+    return (
+      Boolean(env.NPM_ID_TOKEN?.trim()) &&
+      semver.gte(
+        packageManager.version,
+        MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION
+      )
+    )
+  }
+
+  if (isGitHubActions(env) || isTruthyString(env.GITLAB_CI)) {
+    return semver.gte(packageManager.version, MINIMUM_NPM_OIDC_VERSION)
+  }
+
+  return (
+    isTruthyString(env.CIRCLECI) &&
+    Boolean(env.NPM_ID_TOKEN?.trim()) &&
+    semver.gte(packageManager.version, MINIMUM_NPM_CIRCLECI_OIDC_VERSION)
+  )
+}
+
+/**
+ * Describe why the active npm or pnpm CLI cannot publish with its OIDC
+ * environment tokens, when they exist and the CLI leaves them unused.
+ *
+ * Returns the platform diagnosis when the environment is one the CLI's
+ * trusted-publishing exchange does not cover and the version diagnosis
+ * — the first release with OIDC publishing support — when the resolved
+ * CLI predates it or cannot be resolved at all, and undefined when the
+ * OIDC environment tokens are absent, the CLI is not npm or pnpm, or
+ * the exchange covers the environment, leaving the caller free to
+ * apply its normal no-credentials handling. The diagnosis names the
+ * real blocker — the platform or the CLI version — instead of a
+ * missing `NPM_TOKEN`.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns The diagnosis when the environment blocks the CLI's OIDC
+ * exchange, otherwise undefined
+ */
+export function describeCliOidcExchangeBlocker(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): string | undefined {
+  if (
+    (!packageManager.isNpm && !packageManager.isPnpm) ||
+    !hasOIDCAuth(env) ||
+    usesCliOidcExchange(packageManager, env)
+  ) {
+    return undefined
+  }
+
+  const exchangeCoversPlatform = packageManager.isPnpm
+    ? isGitHubActions(env) ||
+      isTruthyString(env.GITLAB_CI) ||
+      Boolean(env.NPM_ID_TOKEN?.trim())
+    : isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
+
+  if (!exchangeCoversPlatform) {
+    return packageManager.isPnpm
+      ? 'OIDC environment tokens cannot publish with pnpm here: pnpm attempts its trusted-publishing exchange only on GitHub Actions and GitLab CI, or with a pre-issued NPM_ID_TOKEN on any platform.'
+      : 'OIDC environment tokens cannot publish with npm here: npm attempts its trusted-publishing exchange only on GitHub Actions and GitLab CI, and on CircleCI since 11.11.0.'
+  }
+
+  const minimumVersion = minimumCliOidcVersion(packageManager, env)
+
+  const version = packageManager.version
+
+  return `Trusted publishing requires ${packageManager.name} >= ${minimumVersion}, but "${version ?? 'an unknown version'}" was found.`
+}
+
+/**
+ * Resolve the minimum npm or pnpm release whose OIDC exchange covers
+ * the active environment.
+ *
+ * @param packageManager Information about the active package manager
+ * @param env Environment variables to inspect
+ * @returns The minimum CLI version that exchanges the environment's
+ * OIDC tokens
+ */
+function minimumCliOidcVersion(
+  packageManager: Partial<PackageManagerInfo>,
+  env: Readonly<NodeJS.ProcessEnv>
+): string {
+  if (packageManager.isPnpm) {
+    return isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
+      ? MINIMUM_PNPM_OIDC_VERSION
+      : MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION
+  }
+
+  return isTruthyString(env.CIRCLECI) &&
+    !isGitHubActions(env) &&
+    !isTruthyString(env.GITLAB_CI)
+    ? MINIMUM_NPM_CIRCLECI_OIDC_VERSION
+    : MINIMUM_NPM_OIDC_VERSION
 }
 
 /**
@@ -373,8 +558,8 @@ export function usesYarnOidcTrustedPublishing(
  * Yarn added later — or cannot be resolved at all, and undefined when
  * the tokens are absent, an unsupported CI platform issued them, or the
  * Yarn release meets the gate, leaving the caller free to apply its
- * normal no-credentials handling. The diagnosis mirrors
- * `assertOidcCapablePackageManager` so the real blocker — the Yarn
+ * normal no-credentials handling. The diagnosis mirrors the OIDC
+ * exchange gates' version floors so the real blocker — the Yarn
  * version — is reported instead of a missing `NPM_TOKEN`.
  *
  * @param packageManager Information about the active package manager

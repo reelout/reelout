@@ -4,7 +4,7 @@
 import { inspectVersionedPackageManager } from '@reelout/npm'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext } from '../../../test/mock/context'
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
@@ -145,7 +145,7 @@ test('skips the version query for yarn classic', async () => {
   })
 })
 
-test('skips the version query for npm and pnpm', async () => {
+test('resolves the full version for npm and pnpm when OIDC environment tokens are available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
@@ -156,16 +156,39 @@ test('skips the version query for npm and pnpm', async () => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       expect(packageManager.name).toBe(name)
-      expect(packageManager.version).toBeUndefined()
+      expect(packageManager.version).toBe('4.9.0')
+      expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, name, {
+        env: context.env,
+        signal: undefined,
+      })
     }
 
     expect(getPackageManagerVersion).not.toHaveBeenCalled()
+  })
+})
+
+test('skips the version query for npm and pnpm without OIDC environment tokens', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    for (const name of ['npm', 'pnpm'] as const) {
+      resolvePackageManager.mockResolvedValue(name)
+
+      const packageManager = await inspectVersionedPackageManager(context)
+
+      expect(packageManager.name).toBe(name)
+      expect(packageManager.version).toBeUndefined()
+    }
+
     expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
   })
 })
 
 test('keeps the metadata without a version when the full version query fails', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
     context.env = {
       CI: 'true',

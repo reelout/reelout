@@ -402,12 +402,12 @@ test('treats an empty CARGO_HOME as unset', async () => {
   })
 })
 
-test('treats a whitespace-only CARGO_HOME as unset', async () => {
+test('uses a whitespace-only CARGO_HOME the way cargo does', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { CARGO_HOME: '   ', HOME: home }
 
     await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
 
-    await expect(resolveCargoToken(context)).resolves.toBe('credentials-token')
+    await expect(resolveCargoToken(context)).resolves.toBe(undefined)
   })
 })

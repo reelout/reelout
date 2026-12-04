@@ -218,15 +218,15 @@ async function resolveCredentialProviderSelection(
  * `$CARGO_HOME/credentials.toml` when the extension-less file does
  * not exist, the extension-less file preferred when both exist.
  *
- * @param context Release context containing environment variables
- * and logger
+ * @param context Release context containing working directory,
+ * environment variables, and logger
  * @returns The parsed TOML data, or undefined when the file is
  * missing, unreadable, or not valid TOML
  */
 async function readCargoCredentials(
-  context: Pick<ReleaseContext, 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
 ): Promise<Record<string, unknown> | undefined> {
-  const cargoHome = resolveCargoHome(context.env)
+  const cargoHome = resolveCargoHome(context.env, context.cwd)
 
   // Cargo reads only the extension-less credentials file when both
   // exist.

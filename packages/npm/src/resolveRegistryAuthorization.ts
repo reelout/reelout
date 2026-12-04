@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { formatError } from '@reelout/core'
+import { formatError, registerSecretValues } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -284,6 +284,8 @@ async function resolveNpmRegistryAuthorization(
   for (const registry of registries) {
     const credentials = config.getCredentialsByURI(registry)
 
+    registerSecretValues(credentials.token, credentials.auth)
+
     if (credentials.token) {
       return `Bearer ${credentials.token}`
     }
@@ -311,11 +313,16 @@ function authorizationFromYarnConfig(
 ): string | undefined {
   const token = config?.get('npmAuthToken')
 
+  const ident = config?.get('npmAuthIdent')
+
+  registerSecretValues(
+    typeof token === 'string' ? token : undefined,
+    typeof ident === 'string' ? ident : undefined
+  )
+
   if (typeof token === 'string' && token) {
     return `Bearer ${token}`
   }
-
-  const ident = config?.get('npmAuthIdent')
 
   if (typeof ident === 'string' && ident) {
     return ident.includes(':')

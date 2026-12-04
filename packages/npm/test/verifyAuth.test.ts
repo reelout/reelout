@@ -51,6 +51,16 @@ const yarnBerry = (version?: string): PackageManagerInfo => ({
   ...(version === undefined ? {} : { version }),
 })
 
+const npmPackageManager = (version?: string): PackageManagerInfo => ({
+  name: 'npm',
+  isNpm: true,
+  isPnpm: false,
+  isYarn: false,
+  isYarnClassic: false,
+  isYarnBerry: false,
+  ...(version === undefined ? {} : { version }),
+})
+
 beforeEach(() => {
   vi.resetAllMocks()
 })
@@ -245,26 +255,44 @@ test('returns token and verifies ambient Yarn Berry credentials without token in
   })
 })
 
-test('returns oidc without registry verification when NPM_ID_TOKEN is available', async () => {
+test('returns oidc when npm publishes with OIDC trusted publishing on GitHub Actions', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
 
-    expect(await verifyAuth(context)).toBe('oidc')
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('oidc')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
 })
 
-test('returns oidc without registry verification when GitHub Actions OIDC tokens are available', async () => {
+test('returns oidc when npm publishes with OIDC trusted publishing on CircleCI', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
+
+    expect(await verifyAuth(context, npmPackageManager('11.11.0'))).toBe('oidc')
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns oidc when GitHub Actions issues the OIDC request tokens', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://mock.url',
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+      GITHUB_ACTIONS: 'true',
     }
 
-    expect(await verifyAuth(context)).toBe('oidc')
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('oidc')
 
     expect(execCommand).not.toHaveBeenCalled()
   })
@@ -276,11 +304,92 @@ test('returns oidc without registry verification when NPM_TOKEN and OIDC environ
     context.env = {
       NPM_TOKEN: 'mock-npm-token',
       NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
     }
 
-    expect(await verifyAuth(context)).toBe('oidc')
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('oidc')
 
     expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns none when npm predates the CircleCI OIDC gate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      CIRCLECI: 'true',
+    }
+
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('none')
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns none when npm OIDC tokens lack a supported CI platform', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('none')
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns none when npm predates the OIDC version gate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    expect(await verifyAuth(context, npmPackageManager('11.0.0'))).toBe('none')
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns none when the npm version is unknown', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    expect(await verifyAuth(context, npmPackageManager())).toBe('none')
+
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+})
+
+test('returns token when NPM_TOKEN is available and npm cannot exchange the OIDC tokens', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-id-token',
+    }
+
+    expect(await verifyAuth(context, npmPackageManager('11.5.1'))).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'npm',
+        ['whoami', '--registry', NPMJS],
+        {
+          cwd,
+          env: {
+            NPM_TOKEN: 'mock-npm-token',
+            NPM_ID_TOKEN: 'mock-id-token',
+            'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+          },
+        },
+      ],
+    ])
   })
 })
 
