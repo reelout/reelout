@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import {
-  collectSecretValues,
-  resetRegisteredSecretValues,
-  type Package,
-} from '@reelout/core'
+import type { Package } from '@reelout/core'
 import {
   describeYarnOidcVersionBlocker,
   hasAuth,
@@ -245,25 +241,6 @@ test('resolves npm credentials from the workspace member directory', async () =>
   })
 })
 
-test('registers the npm registry token resolved from .npmrc for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-
-    const npmrc = path.join(cwd, '.npmrc')
-
-    await writeFile(
-      npmrc,
-      '//registry.npmjs.org/:_authToken=ambient-registry-token-value'
-    )
-
-    resetRegisteredSecretValues()
-
-    expect(await hasConfiguredAuth(context, pkg1, npm1)).toBe(true)
-
-    expect(collectSecretValues({})).toContain('ambient-registry-token-value')
-  })
-})
-
 test('returns true when global user .npmrc defines an authentication token for the registry', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -497,29 +474,6 @@ test('returns true when Yarn Berry configuration provides a registry-specific au
     )
 
     expect(await hasAuth(context, pkg1, yarn2)).toBe(true)
-  })
-})
-
-test('registers the Yarn Berry registry token resolved from .yarnrc.yml for redaction', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    context.cwd = cwd
-
-    const yarnrc = path.join(cwd, '.yarnrc.yml')
-
-    await writeFile(
-      yarnrc,
-      stringify({
-        npmRegistries: {
-          [YARNPKG]: { npmAuthToken: 'yarn-registry-token-value' },
-        },
-      })
-    )
-
-    resetRegisteredSecretValues()
-
-    expect(await hasConfiguredAuth(context, pkg1, yarn2)).toBe(true)
-
-    expect(collectSecretValues({})).toContain('yarn-registry-token-value')
   })
 })
 

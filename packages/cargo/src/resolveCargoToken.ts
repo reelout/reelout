@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { registerSecretValues } from '@reelout/core'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -76,8 +75,6 @@ export async function resolveCargoToken(
       : readTopLevelToken(credentials)
 
   if (credentialsToken) {
-    registerSecretValues(credentialsToken)
-
     return credentialsToken
   }
 
@@ -88,10 +85,6 @@ export async function resolveCargoToken(
 
   for (const { data } of await readCargoConfigurations(context)) {
     token = readRegistryToken(data) ?? token
-  }
-
-  if (token) {
-    registerSecretValues(token)
   }
 
   return token

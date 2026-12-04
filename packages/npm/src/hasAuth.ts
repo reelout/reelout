@@ -7,7 +7,6 @@ import {
   isCI,
   isGitHubActions,
   isTruthyString,
-  registerSecretValues,
 } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
@@ -221,16 +220,7 @@ async function hasConfiguredAuthForRegistry(
     const hasTokenOrIdent = (
       config: YarnConfigurationSection | null | undefined
     ) => {
-      const token = config?.get('npmAuthToken')
-
-      const ident = config?.get('npmAuthIdent')
-
-      registerSecretValues(
-        typeof token === 'string' ? token : undefined,
-        typeof ident === 'string' ? ident : undefined
-      )
-
-      return Boolean(token || ident)
+      return Boolean(config?.get('npmAuthToken') || config?.get('npmAuthIdent'))
     }
 
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))
@@ -271,8 +261,6 @@ async function hasConfiguredAuthForRegistry(
   const config = await loadConfigOrFail(context, pkg)
 
   const credentials = config.getCredentialsByURI(registry)
-
-  registerSecretValues(credentials.token, credentials.auth)
 
   return Boolean(credentials.token || credentials.auth)
 }
