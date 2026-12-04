@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.11](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.10...%40reelout%2Fcontext%400.9.11) (2026-12-04)
+
+### Bug Fixes
+
+- validate registry credentials per package and anchor registry resolution ([#50](https://github.com/reelout/reelout/issues/50)) ([0adaf75](https://github.com/reelout/reelout/commit/0adaf750161729e8e249e47adda4c3e41406695f))
+
 ## [0.9.10](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.9...%40reelout%2Fcontext%400.9.10) (2026-12-04)
 
 ### Bug Fixes
