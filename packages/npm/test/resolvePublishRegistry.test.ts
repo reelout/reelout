@@ -12,7 +12,7 @@ import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
 import { stringify } from 'yaml'
-import { context } from '../../../test/mock/context'
+import { context, createMockContext } from '../../../test/mock/context'
 import { HOME_DIR } from '../../../test/mock/env'
 
 const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
@@ -196,6 +196,8 @@ test('resolves the registry from the pnpm workspace directory .npmrc for pnpm re
 
 test('resolves the registry from the package directory .npmrc inside a pnpm workspace when the pnpm version cannot be resolved', async () => {
   await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
     context.cwd = cwd
 
     const nested = { location: 'packages/a', name: 'a' } as Package
@@ -213,7 +215,32 @@ test('resolves the registry from the package directory .npmrc inside a pnpm work
 
     await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
 
-    getPackageManagerFullVersion.mockResolvedValue(undefined)
+    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+
+    expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
+  })
+})
+
+test('resolves the registry from the pnpm workspace directory .npmrc when the pnpm version cannot be resolved and the package directory carries no .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(cwd, {})
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${GITHUB}`)
+
+    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
 
     expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
   })
