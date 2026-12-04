@@ -258,15 +258,15 @@ async function checkPlan(
 
   const scope = extractPackageScope(plan.package.name)
 
+  const identity = await resolveIdentity(check, plan, registry, env)
+
+  if (identity === undefined) {
+    return 'unknown'
+  }
+
   if (packument.status === 'missing') {
-    const identity = await resolveIdentity(check, plan, registry, env)
-
     if (scope === null) {
-      return identity === undefined ? 'unknown' : 'allowed'
-    }
-
-    if (identity === undefined) {
-      return 'unknown'
+      return 'allowed'
     }
 
     if (identity.toLowerCase() === scope.toLowerCase()) {
@@ -281,12 +281,6 @@ async function checkPlan(
       packageDir,
       env
     )
-  }
-
-  const identity = await resolveIdentity(check, plan, registry, env)
-
-  if (identity === undefined) {
-    return 'unknown'
   }
 
   const maintainers = packument.maintainers
