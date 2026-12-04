@@ -1,6 +1,6 @@
 {
   "name": "@reelout/npm",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "description": "npm plugin for discovering workspaces, updating manifests and dependency ranges, and publishing packages.",
   "keywords": [
     "release",

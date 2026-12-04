@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.6](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.5...%40reelout%2Fnpm%400.16.6) (2026-12-04)
+
+### Bug Fixes
+
+- address the remaining npm and cargo authentication review findings ([0e133a8](https://github.com/reelout/reelout/commit/0e133a8afde52e24da5c526c76f722e351081b7b))
+
 ## [0.16.5](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.16.4...%40reelout%2Fnpm%400.16.5) (2026-12-04)
 
 ### Bug Fixes
