@@ -209,13 +209,6 @@ npx skills add reelout/reelout --skill create-reelout-plugin
 
 The skill source lives at [`.agents/skills/create-reelout-plugin/SKILL.md`](https://github.com/reelout/reelout/blob/main/.agents/skills/create-reelout-plugin/SKILL.md).
 
-The repository tracks only the four locally maintained skills under
-`.agents/skills/`; they are intentionally not part of the lock. The other four
-(`commit-and-review`, `commit-review-and-merge`, `merge-pull-request`, and
-`test-naming`) are synced from the
-[`reelout/skills`](https://github.com/reelout/skills) repository, pinned in
-`skills-lock.json`, and gitignored.
-
 ## Built-in plugins
 
 | Plugin    | Package                   | What it does                                                                                                                                                                          |
