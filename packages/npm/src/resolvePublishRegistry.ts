@@ -21,15 +21,14 @@ export const DEFAULT_YARN_REGISTRY = 'https://registry.yarnpkg.com/'
 
 /**
  * The first pnpm release that reads the project `.npmrc` from the pnpm
- * workspace directory instead of the package directory.
+ * workspace directory.
  *
  * pnpm 11.0.0 rewrote its configuration resolution: it stopped
  * delegating `pnpm publish` to the npm CLI, stopped reading
  * `npm_config_*` environment variables, and moved the project `.npmrc`
- * from the package directory — where earlier pnpm releases read it, the
- * way npm still does — to the pnpm workspace directory, the nearest
- * ancestor carrying a `pnpm-workspace.yaml`, whose `.npmrc` applies to
- * every workspace member.
+ * to the pnpm workspace directory, the nearest ancestor carrying a
+ * `pnpm-workspace.yaml`, whose `.npmrc` applies to every workspace
+ * member.
  */
 const PNPM_WORKSPACE_ROOT_NPMRC_VERSION = '11.0.0'
 
@@ -41,11 +40,11 @@ const PNPM_WORKSPACE_ROOT_NPMRC_VERSION = '11.0.0'
  * when no explicit configuration exists. Configuration files that fail to load
  * fail the resolution, because silently falling back to a default registry
  * could publish a package to a registry it was never configured for. All
- * configuration is anchored where the publish itself resolves it — the
- * package's directory, except for pnpm 11.0.0 and newer inside a pnpm
- * workspace, whose project `.npmrc` pnpm reads from the pnpm workspace
- * directory — so `.npmrc` and `.yarnrc.yml` files apply here the same
- * way they apply at publish time.
+ * configuration is anchored where the publish itself resolves it — for
+ * pnpm, the directory whose project `.npmrc` `pnpm publish` itself
+ * reads, and for npm and Yarn the package's directory — so `.npmrc`
+ * and `.yarnrc.yml` files apply here the same way they apply at
+ * publish time.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -161,13 +160,16 @@ async function loadYarnConfigOrFail(packageDir: string) {
  *
  * pnpm 11.0.0 and newer read the project `.npmrc` from the pnpm
  * workspace directory — the nearest ancestor carrying a
- * `pnpm-workspace.yaml` — and no `.npmrc` inside the workspace, so for
- * those releases the `.npmrc` loads from there, the directory
- * `pnpm publish` reads it from. pnpm releases before 11.0.0 — and npm
- * itself — read the project `.npmrc` from the package directory, so
- * those releases keep that anchor. A pnpm version that cannot be
- * resolved keeps the package directory, the anchor of the pnpm
- * releases before 11.0.0.
+ * `pnpm-workspace.yaml` — and no `.npmrc` inside the workspace, so
+ * those releases load the `.npmrc` from there, the directory
+ * `pnpm publish` reads it from. pnpm releases before 11.0.0 — and a
+ * pnpm version that cannot be resolved — delegate `pnpm publish` to
+ * npm from a temporary pack directory, copying in the package's own
+ * `.npmrc` or, when the package carries none, the pnpm workspace
+ * directory's, so those releases load the `.npmrc` from the package's
+ * directory when it carries one and from the pnpm workspace directory
+ * otherwise. npm itself reads the project `.npmrc` from the package
+ * directory, and keeps that anchor.
  *
  * @param context Release context containing environment and working directory
  * @param packageDir The package's directory
@@ -192,13 +194,13 @@ async function resolveProjectNpmrcDirectory(
   const version = packageManager.version ?? (await resolvePnpmVersion(context))
 
   if (
-    version === undefined ||
-    semver.lt(version, PNPM_WORKSPACE_ROOT_NPMRC_VERSION)
+    version !== undefined &&
+    semver.gte(version, PNPM_WORKSPACE_ROOT_NPMRC_VERSION)
   ) {
-    return packageDir
+    return workspaceDir
   }
 
-  return workspaceDir
+  return (await hasNpmrc(packageDir)) ? packageDir : workspaceDir
 }
 
 /**
@@ -232,6 +234,20 @@ async function findPnpmWorkspaceDirectory(
     }
 
     directory = parent
+  }
+}
+
+/**
+ * Determine whether a directory holds an `.npmrc` file.
+ *
+ * @param dir Directory that may contain an `.npmrc` file
+ * @returns True when an `.npmrc` file exists in the directory
+ */
+async function hasNpmrc(dir: string): Promise<boolean> {
+  try {
+    return (await stat(path.join(dir, '.npmrc'))).isFile()
+  } catch {
+    return false
   }
 }
 
