@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import { resolveCargoToken } from '@reelout/cargo'
+import { collectSecretValues, resetRegisteredSecretValues } from '@reelout/core'
 import { createConsola } from 'consola/core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -42,6 +43,47 @@ test('falls back to the cargo credentials file', async () => {
     await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
 
     await expect(resolveCargoToken(context)).resolves.toBe('credentials-token')
+  })
+})
+
+test('registers the credentials file token for redaction', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[registry]\ntoken = "credentials-registry-token-value"'
+    )
+
+    resetRegisteredSecretValues()
+
+    await expect(resolveCargoToken(context)).resolves.toBe(
+      'credentials-registry-token-value'
+    )
+
+    expect(collectSecretValues({})).toContain(
+      'credentials-registry-token-value'
+    )
+  })
+})
+
+test('registers the config.toml token for redaction', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(
+      home,
+      'config.toml',
+      '[registry]\ntoken = "config-registry-token-value"'
+    )
+
+    resetRegisteredSecretValues()
+
+    await expect(resolveCargoToken(context)).resolves.toBe(
+      'config-registry-token-value'
+    )
+
+    expect(collectSecretValues({})).toContain('config-registry-token-value')
   })
 })
 

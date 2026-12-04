@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { collectSecretValues } from '@reelout/core'
-import { expect, test } from 'vitest'
+import {
+  collectSecretValues,
+  registerSecretValues,
+  resetRegisteredSecretValues,
+} from '@reelout/core'
+import { beforeEach, expect, test } from 'vitest'
+
+beforeEach(() => {
+  resetRegisteredSecretValues()
+})
 
 test('collects redactable secret environment values longest first', () => {
   const values = collectSecretValues({
@@ -31,4 +39,42 @@ test('collects npm and yarn registry token environment values', () => {
     'mock-identity-token-value',
     'mock-auth-token-value',
   ])
+})
+
+test('collects registered credential values alongside the environment values', () => {
+  registerSecretValues('file-resolved-registry-token-value')
+
+  const values = collectSecretValues({
+    NPM_TOKEN: 'env-registry-token-value',
+  })
+
+  expect(values).toEqual([
+    'file-resolved-registry-token-value',
+    'env-registry-token-value',
+  ])
+})
+
+test('skips short, blank, and undefined registered values', () => {
+  registerSecretValues(
+    'short',
+    '   ',
+    undefined,
+    'valid-registered-token-value'
+  )
+
+  expect(collectSecretValues({})).toEqual(['valid-registered-token-value'])
+})
+
+test('trims registered values before collecting them', () => {
+  registerSecretValues('  padded-registry-token-value  ')
+
+  expect(collectSecretValues({})).toEqual(['padded-registry-token-value'])
+})
+
+test('forgets registered values on reset', () => {
+  registerSecretValues('file-resolved-registry-token-value')
+
+  resetRegisteredSecretValues()
+
+  expect(collectSecretValues({})).toEqual([])
 })
