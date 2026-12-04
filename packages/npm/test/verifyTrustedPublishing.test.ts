@@ -18,8 +18,6 @@ import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const fetchMock = vi.hoisted(() => vi.fn())
 
-vi.stubGlobal('fetch', (...args: unknown[]) => fetchMock(...args))
-
 const NPMJS = 'https://registry.npmjs.org/'
 
 const createPackageManager = (

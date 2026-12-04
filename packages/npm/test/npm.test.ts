@@ -2058,6 +2058,28 @@ test('warns and skips publishing when OIDC environment tokens cannot publish wit
   ).toHaveLength(1)
 })
 
+test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchange', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+
+  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires pnpm >= 11.1.0, but "11.0.0" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
 test('previews the authentication skip identically in dry-run mode', async () => {
   using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 

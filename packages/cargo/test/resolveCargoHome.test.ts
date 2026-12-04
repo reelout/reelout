@@ -40,7 +40,7 @@ test('treats an empty CARGO_HOME as unset', () => {
   ).toBe(path.join('/home/user', '.cargo'))
 })
 
-test('uses a whitespace-only CARGO_HOME the way cargo does', () => {
+test('resolves a whitespace-only CARGO_HOME against the working directory', () => {
   expect(
     resolveCargoHome({ CARGO_HOME: '   ', HOME: '/home/user' }, '/repo')
   ).toBe(path.join('/repo', '   '))
