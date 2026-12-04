@@ -41,3 +41,27 @@ test('resolves configuration values from the project-level .npmrc file', async (
     )
   })
 })
+
+test('ignores the command-line arguments of the host process', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const originalArgv = process.argv
+
+    process.argv = [
+      ...originalArgv.slice(0, 2),
+      '--dry-run',
+      '--registry=https://registry.example.com/',
+    ]
+
+    try {
+      const config = await loadConfig(cwd, { env: {} })
+
+      expect(config.get('dry-run', undefined)).toBe(false)
+
+      expect(config.get('registry', undefined)).toBe(
+        'https://registry.npmjs.org/'
+      )
+    } finally {
+      process.argv = originalArgv
+    }
+  })
+})

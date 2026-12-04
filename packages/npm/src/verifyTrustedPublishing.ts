@@ -86,8 +86,11 @@ const MINIMUM_OIDC_CLI_VERSIONS: Readonly<
  * can fall back to an `NPM_TOKEN` or ambient registry credentials, which
  * are warned about and marked as credential fallbacks instead, so the
  * release's authentication preparation injects the `NPM_TOKEN` for them
- * and the publish access checks verify their static credentials. Fails
- * before a single package is published.
+ * and the publish access checks verify their static credentials. A fatal
+ * rejection names its remedy: registry credentials the release falls back
+ * to — for Yarn Berry, after dropping the OIDC identity source — or the
+ * registry's trusted-publishing configuration. Fails before a single
+ * package is published.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -225,6 +228,13 @@ export async function verifyTrustedPublishing(
 
     const fatal: string[] = []
 
+    // npm and pnpm fall back to static credentials because their CLIs
+    // publish with static credentials themselves when the exchange
+    // fails: npm attempts the exchange and falls back, as pnpm has
+    // since 11.1.0, while pnpm 11.0.0 skips the exchange altogether
+    // when static credentials exist; Yarn Berry publishes with OIDC
+    // alone, so its rejected exchanges stay fatal and the error below
+    // names the configuration that would unblock the release.
     for (const { plan, reason } of failures) {
       const target = `"${plan.package.name}@${plan.release.version}" (${reason})`
 
@@ -256,7 +266,9 @@ export async function verifyTrustedPublishing(
 
     if (fatal.length > 0) {
       throw new Error(
-        `Trusted publishing could not be verified for ${fatal.join(', ')}.`
+        packageManager.isYarnBerry
+          ? `Trusted publishing could not be verified for ${fatal.join(', ')}. Yarn Berry publishes with OIDC trusted publishing alone and does not fall back to registry credentials when the exchange fails, as npm and pnpm do. Configure the registry's trusted publishing, or unset the OIDC identity source (NPM_ID_TOKEN or the workflow's id-token: write permission) to publish with NPM_TOKEN or ambient registry credentials instead.`
+          : `Trusted publishing could not be verified for ${fatal.join(', ')}. Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry's trusted publishing.`
       )
     }
   }
@@ -280,6 +292,15 @@ export async function verifyTrustedPublishing(
  * lookup, which prefers the inspected version and queries the CLI once
  * per release context, and fails the release when the version is unknown
  * or older than the first version with OIDC publishing support.
+ *
+ * Failing the release here is deliberate. OIDC environment tokens
+ * classify the release as trusted publishing before any other
+ * credential is consulted, so an OIDC-incapable CLI stops the release
+ * during configuration — before a single package is published —
+ * instead of silently downgrading to an `NPM_TOKEN` or ambient
+ * registry credentials that the tokens' presence never asked for;
+ * publishing with static credentials remains an explicit escape,
+ * taken by removing the OIDC identity source.
  *
  * @param context Release context containing environment and working directory
  * @param packageManager Information about the active package manager
@@ -311,7 +332,9 @@ export async function assertOidcCapablePackageManager(
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
  * Returns a pre-issued `NPM_ID_TOKEN` when the package manager reads it —
- * npm and pnpm always do, Yarn Berry only on GitLab CI and CircleCI,
+ * pnpm on any platform since 11.1.0 and on GitHub Actions and GitLab CI
+ * at 11.0.0, npm on GitHub Actions and GitLab CI since 11.5.1 and on
+ * CircleCI since 11.11.0, Yarn Berry only on GitLab CI and CircleCI,
  * because Yarn Berry on GitHub Actions ignores pre-issued tokens and
  * mints its own — and otherwise requests a fresh identity token from the
  * GitHub Actions endpoint, scoped to the public npm registry's

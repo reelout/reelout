@@ -289,7 +289,7 @@ test('fails the release when the token exchange is rejected', async () => {
         createPackageManager('npm')
       )
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: package is not configured for trusted publishing).'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: package is not configured for trusted publishing). Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry\'s trusted publishing.'
     )
   })
 })
@@ -308,7 +308,7 @@ test('fails the release when the exchange rejection carries no message', async (
         createPackageManager('npm')
       )
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 500).'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 500). Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry\'s trusted publishing.'
     )
   })
 })
@@ -331,7 +331,7 @@ test('aggregates rejected exchanges across packages', async () => {
         createPackageManager('npm')
       )
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured), "b@2.0.0" (HTTP 403: workflow not allowed).'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured), "b@2.0.0" (HTTP 403: workflow not allowed). Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry\'s trusted publishing.'
     )
   })
 })
@@ -1071,7 +1071,7 @@ test('does not mark credential fallbacks when the exchange fails without credent
         createPackageManager('npm')
       )
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured).'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured). Configure NPM_TOKEN or ambient registry credentials for the publish registry, which the release falls back to when the exchange fails, or configure the registry\'s trusted publishing.'
     )
 
     expect(isCredentialFallback(context, 'a')).toBe(false)
@@ -1115,7 +1115,7 @@ test('fails the release when the Yarn Berry exchange is rejected despite NPM_TOK
         version: '4.11.0',
       })
     ).rejects.toThrow(
-      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured).'
+      'Trusted publishing could not be verified for "a@1.2.3" (HTTP 404: not configured). Yarn Berry publishes with OIDC trusted publishing alone and does not fall back to registry credentials when the exchange fails, as npm and pnpm do. Configure the registry\'s trusted publishing, or unset the OIDC identity source (NPM_ID_TOKEN or the workflow\'s id-token: write permission) to publish with NPM_TOKEN or ambient registry credentials instead.'
     )
   })
 })

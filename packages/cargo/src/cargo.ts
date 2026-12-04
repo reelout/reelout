@@ -14,7 +14,10 @@ import { assertCratesIoDefaultRegistry } from './assertCratesIoDefaultRegistry'
 import { assertExistingCrates } from './assertExistingCrates'
 import { assertNoCratesIoSourceReplacement } from './assertNoCratesIoSourceReplacement'
 import { bumpCargoManifests } from './bumpCargoManifests'
-import { hasCargoCredentialProvider } from './hasCargoCredentialProvider'
+import {
+  hasCargoCredentialProvider,
+  usesCargoTokenProvider,
+} from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
 import { hasCargoManifest } from './hasCargoManifest'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
@@ -46,7 +49,7 @@ import {
  * credential providers cargo can authenticate with on its own.
  */
 const CARGO_TOKEN_REMEDY =
-  "Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of the credentials or a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER environment variable — so cargo authenticates itself."
+  "Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER or CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS environment variables — so cargo authenticates itself."
 
 /**
  * Configuration options for the Cargo release plugin.
@@ -74,9 +77,10 @@ export interface PluginOptions {
  * - `configure`: Resolves and attaches Git repository metadata from the
  *   root Cargo manifest, checks the `cargo` command, failing in strict
  *   mode or skipping the publish phase when credentials or the command
- *   are missing. A resolved registry token wins; without one, a detected
- *   cargo credential provider lets cargo authenticate itself with no
- *   token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
+ *   are missing. A resolved registry token wins, warning when cargo's
+ *   credential-provider configuration will ignore it; without one, a
+ *   detected cargo credential provider lets cargo authenticate itself
+ *   with no token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
  *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
  *   to OIDC trusted publishing. Repositories without a root `Cargo.toml`
  *   leave the plugin inactive.
@@ -150,6 +154,19 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       if (token) {
         registryToken = token
+
+        // Cargo ignores a token that its credential-provider selection
+        // does not use — a specific provider other than `cargo:token`,
+        // or a global provider list without `cargo:token` — warning
+        // about the ignored token and authenticating through the
+        // configured provider, so warn the same way.
+        if (!(await usesCargoTokenProvider(context))) {
+          context.logger.warn(
+            colors.yellow(
+              'Cargo will ignore the resolved registry token: the credential-provider configuration does not include the cargo:token provider, and publishing will authenticate through the configured credential provider instead.'
+            )
+          )
+        }
       } else if (await hasCargoCredentialProvider(context)) {
         usesCredentialProvider = true
 

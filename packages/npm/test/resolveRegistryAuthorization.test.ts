@@ -315,6 +315,90 @@ test('never sends NPM_TOKEN to a sibling path of a slash-less publish registry',
   })
 })
 
+test("never attaches the publish registry's ambient credentials to a request it does not serve", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmRegistries:\n  "https://npm.example.com":\n    npmAuthToken: publish-registry-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://cdn.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBeUndefined()
+  })
+})
+
+test("never attaches the publish registry's ambient .npmrc credentials to a request it does not serve", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//npm.example.com/:_authToken=publish-registry-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        {} as PackageManagerInfo,
+        'https://cdn.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBeUndefined()
+  })
+})
+
+test("never attaches the publish registry's ambient credentials to a sibling path it does not serve", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmRegistries:\n  "https://gitlab.example.com/api/v4/projects/1/packages/npm/":\n    npmAuthToken: project-1-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://gitlab.example.com/api/v4/projects/2/packages/npm/@scope%2Fpkg',
+        'https://gitlab.example.com/api/v4/projects/1/packages/npm/'
+      )
+    ).toBeUndefined()
+  })
+})
+
+test("attaches the publish registry's ambient credentials to a request it serves", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      'npmRegistries:\n  "https://npm.example.com":\n    npmAuthToken: publish-registry-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://npm.example.com/a',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer publish-registry-token')
+  })
+})
+
 test('resolves Yarn credentials from the workspace member directory', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

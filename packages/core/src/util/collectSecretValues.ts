@@ -36,9 +36,10 @@ const MIN_SECRET_LENGTH = 8
  * Only environment values are collected, by design. Credentials resolved
  * from configuration files (`.npmrc`, `.yarnrc.yml`, Cargo
  * `credentials.toml`) are deliberately not registered for redaction:
- * when a local package manager echoes one, it surfaces only in the
- * user's own terminal, where the user already owns and can read that
- * file, so redacting it guards no trust boundary. Environment tokens
+ * the package managers that read them mask the values in their own
+ * diagnostics, ReelOut never injects a file-resolved credential into
+ * a child process environment, and the residual exposure through a
+ * registry error echoing one is accepted as-is. Environment tokens
  * remain the CI exposure and stay redacted at the single egress in
  * `execCommand`.
  *

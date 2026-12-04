@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { isCI, isGitHubActions, isTruthyString } from '@reelout/core'
+import {
+  formatError,
+  isCI,
+  isGitHubActions,
+  isTruthyString,
+} from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
@@ -46,14 +51,13 @@ export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
  *
  * Checks OIDC environment tokens and configured registry credentials: npm
  * and pnpm releases count OIDC environment tokens on the public npm
- * registry — the only registry whose trusted-publishing OIDC exchange
- * those package managers support — while Yarn Berry releases count them
- * only when a supported CI platform issued them and the resolved Yarn
- * release is 4.11.0 or newer, or 4.15.0 or newer on CircleCI, whose
- * OIDC publish support Yarn added later. Yarn Classic releases never
- * count OIDC environment tokens. All releases then check scope-level
- * settings, registry configs, and standard auth credentials to verify
- * registry access.
+ * registry, the only registry known to offer the trusted-publishing
+ * exchange, while Yarn Berry releases count them only when a supported
+ * CI platform issued them and the resolved Yarn release is 4.11.0 or
+ * newer, or 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn
+ * added later. Yarn Classic releases never count OIDC environment tokens.
+ * All releases then check scope-level settings, registry configs, and
+ * standard auth credentials to verify registry access.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -145,7 +149,13 @@ export async function prefersConfiguredYarnAuth(
  * any registry without a registry-specific entry, mirroring how Yarn
  * itself resolves npmAuthToken and npmAuthIdent values — while every
  * other package manager resolves them from the npm configuration's
- * registry credentials. Both lookups anchor at the package directory,
+ * registry credentials. pnpm releases read that npm configuration
+ * more narrowly from pnpm 11 on — no npm global configuration file,
+ * and no `${ENV}` expansion in a project `.npmrc` since 11.6 — so a
+ * detection through npm's semantics can overestimate the credentials
+ * pnpm itself sees; the credential pre-flight catches the difference,
+ * though it reports invalid credentials rather than the narrower
+ * reads behind them. Both lookups anchor at the package directory,
  * so per-package credential files apply first and workspace-level
  * configuration still applies through the loaders' ancestor resolution.
  *
@@ -203,13 +213,36 @@ async function hasConfiguredAuthForRegistry(
     return false
   }
 
-  const config = await loadConfig(packageDirectory(context, pkg), {
-    env: context.env,
-  })
+  const config = await loadConfigOrFail(context, pkg)
 
   const credentials = config.getCredentialsByURI(registry)
 
   return Boolean(credentials.token || credentials.auth)
+}
+
+/**
+ * Load npm configuration settings for a package or fail with a
+ * contextual error.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @returns Loaded npm configuration instance
+ * @throws If the npm configuration could not be loaded
+ */
+async function loadConfigOrFail(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>
+) {
+  try {
+    return await loadConfig(packageDirectory(context, pkg), {
+      env: context.env,
+    })
+  } catch (error) {
+    throw new Error(
+      `The npm configuration of "${pkg.name}" could not be loaded while detecting ambient registry credentials: ${formatError(error)}`,
+      { cause: error }
+    )
+  }
 }
 
 /**
@@ -242,13 +275,26 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * Determine whether a release authenticates through OIDC trusted publishing.
  *
  * OIDC environment tokens authenticate npm and pnpm releases to the public
- * npm registry — the only registry whose trusted-publishing OIDC exchange
- * those package managers support — and Yarn Berry releases to the public
- * npm registry or its alias domain when a supported CI platform issued
- * the tokens and the resolved Yarn release is 4.11.0 or newer, or
- * 4.15.0 or newer on CircleCI, whose OIDC publish support Yarn added
- * later. Yarn Classic releases and other registries never count them
- * as credentials.
+ * npm registry, the only registry known to offer the trusted-publishing
+ * exchange, and Yarn Berry releases to the public npm registry or its
+ * alias domain when a supported CI platform issued the tokens and the
+ * resolved Yarn release is 4.11.0 or newer, or 4.15.0 or newer on
+ * CircleCI, whose OIDC publish support Yarn added later. Yarn Classic
+ * releases and other registries never count them as credentials.
+ *
+ * npm and pnpm releases count the tokens without a platform gate, a
+ * deliberate difference from the Yarn Berry gate above: `NPM_ID_TOKEN`
+ * is an explicitly configured token that counts wherever it is set —
+ * only the `ACTIONS_*` pair is bound to GitHub Actions, the sole
+ * platform that issues it — and while the CLIs do not attempt the
+ * exchange everywhere ReelOut counts the tokens — npm attempts it on
+ * GitHub Actions and GitLab CI, and
+ * CircleCI since 11.11.0, while pnpm attempts it on GitHub Actions
+ * and, through a pre-issued `NPM_ID_TOKEN`, on GitLab CI at 11.0.0
+ * and on any platform since 11.1.0 — a token issued beyond a CLI's
+ * reach still verifies in ReelOut's own exchange, so the release is
+ * classified and verified as trusted publishing even though the CLI
+ * never exchanges the token.
  *
  * @param packageManager Information about the active package manager
  * @param env Environment variables to inspect
@@ -281,7 +327,7 @@ export function usesOidcTrustedPublishing(
  * for every supported platform and registry shape — or 4.15.0 or newer
  * on CircleCI, the first release whose OIDC exchange publishes there,
  * and the publish registry is the public npm registry or its alias
- * domain, the only registries whose exchange Yarn Berry supports. Fails
+ * domain, the only registries known to offer the exchange. Fails
  * closed: a Yarn release with an unknown version never counts, because
  * older Yarn Berry releases cannot exchange the tokens they are handed.
  *
