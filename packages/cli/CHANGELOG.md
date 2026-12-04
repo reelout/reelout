@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.9](https://github.com/reelout/reelout/compare/%40reelout%2Fcli%400.8.8...%40reelout%2Fcli%400.8.9) (2026-12-04)
+
+### Bug Fixes
+
+- resolve the npm and cargo authentication review findings ([0ddae8b](https://github.com/reelout/reelout/commit/0ddae8b5fd111e44ca9373b17d2ac7828b6a2eb4))
+
 ## [0.8.8](https://github.com/reelout/reelout/compare/%40reelout%2Fcli%400.8.7...%40reelout%2Fcli%400.8.8) (2026-12-02)
 
 ### Bug Fixes

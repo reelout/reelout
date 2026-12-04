@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.3](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.11.2...%40reelout%2Fgit%400.11.3) (2026-12-04)
+
+### Bug Fixes
+
+- resolve the npm and cargo authentication review findings ([0ddae8b](https://github.com/reelout/reelout/commit/0ddae8b5fd111e44ca9373b17d2ac7828b6a2eb4))
+
 ## [0.11.2](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.11.1...%40reelout%2Fgit%400.11.2) (2026-12-02)
 
 ### Bug Fixes

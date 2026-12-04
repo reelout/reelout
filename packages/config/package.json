@@ -1,6 +1,6 @@
 {
   "name": "@reelout/config",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "Discovers, merges, and normalizes ReelOut configuration, including plugin registrations.",
   "keywords": [
     "release",

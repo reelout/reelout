@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.5](https://github.com/reelout/reelout/compare/%40reelout%2Fyarn%400.3.4...%40reelout%2Fyarn%400.3.5) (2026-12-04)
+
+### Bug Fixes
+
+- resolve the npm and cargo authentication review findings ([0ddae8b](https://github.com/reelout/reelout/commit/0ddae8b5fd111e44ca9373b17d2ac7828b6a2eb4))
+
 ## [0.3.4](https://github.com/reelout/reelout/compare/%40reelout%2Fyarn%400.3.3...%40reelout%2Fyarn%400.3.4) (2026-12-02)
 
 ### Bug Fixes
