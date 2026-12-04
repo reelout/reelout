@@ -1,29 +1,33 @@
 {
-  "version": 2,
   "skills": {
     "commit-and-review": {
-      "source": "reelout/skills",
-      "sourceType": "github",
+      "commit": "da476b25af081582e6f4fcc922103a3d9613ae75",
+      "computedHash": "df7b778c28dfd8c3d70a23ed65db7564304398924f494dbeaadb29cff3434384",
       "skillPath": "skills/commit-and-review/SKILL.md",
-      "computedHash": "df7b778c28dfd8c3d70a23ed65db7564304398924f494dbeaadb29cff3434384"
+      "source": "reelout/skills",
+      "sourceType": "github"
     },
     "commit-review-and-merge": {
-      "source": "reelout/skills",
-      "sourceType": "github",
+      "commit": "da476b25af081582e6f4fcc922103a3d9613ae75",
+      "computedHash": "c7ecd0c89765371c81d35a9ccb84a916df6f15a52e31adfe4b3d664880288a0b",
       "skillPath": "skills/commit-review-and-merge/SKILL.md",
-      "computedHash": "c7ecd0c89765371c81d35a9ccb84a916df6f15a52e31adfe4b3d664880288a0b"
+      "source": "reelout/skills",
+      "sourceType": "github"
     },
     "merge-pull-request": {
-      "source": "reelout/skills",
-      "sourceType": "github",
+      "commit": "da476b25af081582e6f4fcc922103a3d9613ae75",
+      "computedHash": "53d6c60f8ad878697c08bef31d77e5ef18554809b1e826510e4268f3133fb779",
       "skillPath": "skills/merge-pull-request/SKILL.md",
-      "computedHash": "53d6c60f8ad878697c08bef31d77e5ef18554809b1e826510e4268f3133fb779"
+      "source": "reelout/skills",
+      "sourceType": "github"
     },
     "test-naming": {
-      "source": "reelout/skills",
-      "sourceType": "github",
+      "commit": "da476b25af081582e6f4fcc922103a3d9613ae75",
+      "computedHash": "015166379f14596e94096c62b374bef0921a6f86dc6024c2486bdf2654993f7c",
       "skillPath": "skills/test-naming/SKILL.md",
-      "computedHash": "015166379f14596e94096c62b374bef0921a6f86dc6024c2486bdf2654993f7c"
+      "source": "reelout/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
