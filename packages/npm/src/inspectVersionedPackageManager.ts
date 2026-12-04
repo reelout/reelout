@@ -34,28 +34,17 @@ export async function inspectVersionedPackageManager(
     env: context.env,
   })
 
-  if (packageManager.isYarnBerry) {
-    if (!hasOIDCAuth(context.env) || !hasOidcPlatform(context.env)) {
-      return packageManager
-    }
+  const needsFullVersion =
+    hasOIDCAuth(context.env) &&
+    ((packageManager.isYarnBerry && hasOidcPlatform(context.env)) ||
+      packageManager.isNpm ||
+      packageManager.isPnpm)
 
-    const version = await resolveActiveCliVersion(context, packageManager)
-
-    return version === undefined
-      ? packageManager
-      : { ...packageManager, version }
+  if (!needsFullVersion) {
+    return packageManager
   }
 
-  if (
-    (packageManager.isNpm || packageManager.isPnpm) &&
-    hasOIDCAuth(context.env)
-  ) {
-    const version = await resolveActiveCliVersion(context, packageManager)
+  const version = await resolveActiveCliVersion(context, packageManager)
 
-    return version === undefined
-      ? packageManager
-      : { ...packageManager, version }
-  }
-
-  return packageManager
+  return version === undefined ? packageManager : { ...packageManager, version }
 }

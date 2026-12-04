@@ -317,6 +317,16 @@ export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
 }
 
 /**
+ * Determine whether GitHub Actions or GitLab CI is running.
+ *
+ * @param env Environment variables to inspect
+ * @returns True if either platform's CI environment is active
+ */
+function isGitHubActionsOrGitLabCI(env: Readonly<NodeJS.ProcessEnv>): boolean {
+  return isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
+}
+
+/**
  * Determine whether a release authenticates through OIDC trusted publishing.
  *
  * OIDC environment tokens authenticate npm and pnpm releases to the public
@@ -390,7 +400,7 @@ export function usesCliOidcExchange(
   }
 
   if (packageManager.isPnpm) {
-    if (isGitHubActions(env) || isTruthyString(env.GITLAB_CI)) {
+    if (isGitHubActionsOrGitLabCI(env)) {
       return semver.gte(packageManager.version, MINIMUM_PNPM_OIDC_VERSION)
     }
 
@@ -403,7 +413,7 @@ export function usesCliOidcExchange(
     )
   }
 
-  if (isGitHubActions(env) || isTruthyString(env.GITLAB_CI)) {
+  if (isGitHubActionsOrGitLabCI(env)) {
     return semver.gte(packageManager.version, MINIMUM_NPM_OIDC_VERSION)
   }
 
@@ -446,10 +456,8 @@ export function describeCliOidcExchangeBlocker(
   }
 
   const exchangeCoversPlatform = packageManager.isPnpm
-    ? isGitHubActions(env) ||
-      isTruthyString(env.GITLAB_CI) ||
-      Boolean(env.NPM_ID_TOKEN?.trim())
-    : isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
+    ? isGitHubActionsOrGitLabCI(env) || Boolean(env.NPM_ID_TOKEN?.trim())
+    : isGitHubActionsOrGitLabCI(env)
 
   if (!exchangeCoversPlatform) {
     return packageManager.isPnpm
@@ -478,16 +486,12 @@ function minimumCliOidcVersion(
   env: Readonly<NodeJS.ProcessEnv>
 ): string {
   if (packageManager.isPnpm) {
-    return isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
+    return isGitHubActionsOrGitLabCI(env)
       ? MINIMUM_PNPM_OIDC_VERSION
       : MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION
   }
 
-  return isTruthyString(env.CIRCLECI) &&
-    !isGitHubActions(env) &&
-    !isTruthyString(env.GITLAB_CI)
-    ? MINIMUM_NPM_CIRCLECI_OIDC_VERSION
-    : MINIMUM_NPM_OIDC_VERSION
+  return MINIMUM_NPM_OIDC_VERSION
 }
 
 /**
