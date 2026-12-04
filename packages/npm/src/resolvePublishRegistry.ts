@@ -22,7 +22,11 @@ export const DEFAULT_YARN_REGISTRY = 'https://registry.yarnpkg.com/'
  * to determine the target endpoint. Falls back to default npm or Yarn registries
  * when no explicit configuration exists. Configuration files that fail to load
  * fail the resolution, because silently falling back to a default registry
- * could publish a package to a registry it was never configured for.
+ * could publish a package to a registry it was never configured for. All
+ * configuration is anchored at the package's directory — the working
+ * directory the publish itself resolves configuration from — so
+ * per-package `.npmrc` and `.yarnrc.yml` files apply here the same way
+ * they apply at publish time.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -64,7 +68,7 @@ export async function resolvePublishRegistry(
   }
 
   if (packageManager.isYarnBerry) {
-    const config = await loadYarnConfigOrFail(context)
+    const config = await loadYarnConfigOrFail(packageDir)
 
     if (packageScope) {
       const scopeSettings = config.get('npmScopes').get(packageScope)
@@ -89,7 +93,7 @@ export async function resolvePublishRegistry(
     return DEFAULT_YARN_REGISTRY
   }
 
-  const config = await loadConfigOrFail(context)
+  const config = await loadConfigOrFail(context, packageDir)
 
   if (packageScope) {
     const registry = normalizeRegistry(
@@ -113,13 +117,14 @@ export async function resolvePublishRegistry(
 /**
  * Load Yarn configuration settings or fail with a contextual error.
  *
- * @param context Release context containing environment and working directory
+ * @param packageDir Directory whose Yarn configuration is loaded, the
+ * package's directory
  * @returns Resolved Yarn configuration instance
  * @throws If the Yarn configuration could not be loaded
  */
-async function loadYarnConfigOrFail(context: ReleaseContext) {
+async function loadYarnConfigOrFail(packageDir: string) {
   try {
-    return await loadYarnConfig(context.cwd)
+    return await loadYarnConfig(packageDir)
   } catch (error) {
     throw new Error(
       'The Yarn configuration could not be loaded while resolving the publish registry.',
@@ -132,12 +137,14 @@ async function loadYarnConfigOrFail(context: ReleaseContext) {
  * Load npm configuration settings or fail with a contextual error.
  *
  * @param context Release context containing environment and working directory
+ * @param packageDir Directory whose npm configuration is loaded, the
+ * package's directory
  * @returns Resolved npm configuration instance
  * @throws If the npm configuration could not be loaded
  */
-async function loadConfigOrFail(context: ReleaseContext) {
+async function loadConfigOrFail(context: ReleaseContext, packageDir: string) {
   try {
-    return await loadConfig(context.cwd, { env: context.env })
+    return await loadConfig(packageDir, { env: context.env })
   } catch (error) {
     throw new Error(
       'The npm configuration could not be loaded while resolving the publish registry.',

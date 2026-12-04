@@ -672,7 +672,7 @@ test('probes with yarn npm info and syncs with yarn npm tag when the workspace u
 
   execCommand.mockImplementation(
     async (command: string, args: readonly string[]) => {
-      if (args.includes('whoami')) return ''
+      if (args.includes('whoami')) return 'mock-user'
 
       if (args.includes('view') || args.includes('info')) {
         if (args.includes('a@1.2.3')) {
@@ -700,6 +700,7 @@ test('probes with yarn npm info and syncs with yarn npm tag when the workspace u
   expect(execCommand.mock.calls).toEqual([
     ['yarn', ['npm', 'whoami', '--publish'], expect.anything()],
     ['yarn', ['npm', 'info', 'a', '--json'], expect.anything()],
+    ['yarn', ['npm', 'whoami', '--publish'], expect.anything()],
     ['yarn', ['npm', 'info', 'a@1.2.3', '--json'], expect.anything()],
     ['yarn', ['pack', '--out', expect.any(String)], expect.anything()],
     ['yarn', ['npm', 'tag', 'add', 'a@1.2.3', 'next'], expect.anything()],
@@ -795,7 +796,7 @@ test('probes with npm view and packs with yarn pack when the workspace uses yarn
 
   execCommand.mockImplementation(
     async (command: string, args: readonly string[]) => {
-      if (args.includes('whoami')) return ''
+      if (args.includes('whoami')) return 'mock-user'
 
       if (args.includes('view') || args.includes('info')) {
         if (args.includes('a@1.2.3')) {
@@ -823,6 +824,7 @@ test('probes with npm view and packs with yarn pack when the workspace uses yarn
   expect(execCommand.mock.calls).toEqual([
     ['npm', ['whoami', '--registry', NPMJS], expect.anything()],
     ['npm', ['view', 'a', '--json', '--registry', NPMJS], expect.anything()],
+    ['npm', ['whoami', '--registry', NPMJS], expect.anything()],
     [
       'npm',
       ['view', 'a@1.2.3', '--json', '--registry', NPMJS],

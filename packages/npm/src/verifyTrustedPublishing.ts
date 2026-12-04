@@ -44,7 +44,7 @@ const REQUEST_TIMEOUT_MS = 30_000
  * package manager's own OIDC support. Runs when the package manager
  * publishes with OIDC in this environment — npm from 11.5.1 on GitHub
  * Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from 11.0.0
- * on GitHub Actions and GitLab CI and from 11.1.0 with a pre-issued
+ * on GitHub Actions and GitLab CI and from 11.0.7 with a pre-issued
  * `NPM_ID_TOKEN` anywhere, or Yarn Berry 4.11.0 or newer on a supported
  * CI platform, 4.15.0 or newer on CircleCI — even alongside an
  * `NPM_TOKEN`, which the OIDC authentication takes precedence over.
@@ -207,9 +207,9 @@ export async function verifyTrustedPublishing(
     // Every package manager falls back to static credentials when they
     // exist: npm and pnpm publish with static credentials themselves —
     // npm attempts the exchange and falls back, as pnpm has since
-    // 11.1.0, while pnpm 11.0.0 skips the exchange altogether when
-    // static credentials exist — and Yarn Berry applies its
-    // npmAuthToken setting, the injected YARN_NPM_AUTH_TOKEN, in
+    // 11.0.7, while pnpm 11.0.0 through 11.0.6 skips the exchange
+    // altogether when static credentials exist — and Yarn Berry applies
+    // its npmAuthToken setting, the injected YARN_NPM_AUTH_TOKEN, in
     // preference to the exchange, so the fallback injects the
     // NPM_TOKEN and the publish access checks verify the static
     // credentials.
@@ -263,7 +263,7 @@ export async function verifyTrustedPublishing(
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
  * Returns a pre-issued `NPM_ID_TOKEN` when the package manager reads it —
- * pnpm on any platform since 11.1.0 and on GitHub Actions and GitLab CI
+ * pnpm on any platform since 11.0.7 and on GitHub Actions and GitLab CI
  * at 11.0.0, npm on GitHub Actions and GitLab CI since 11.5.1 and on
  * CircleCI since 11.11.0, Yarn Berry only on GitLab CI and CircleCI,
  * because Yarn Berry on GitHub Actions ignores pre-issued tokens and

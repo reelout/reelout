@@ -219,11 +219,14 @@ async function resolveIdentityToken(context: ReleaseContext): Promise<string> {
  * Read the pre-issued trusted-publishing identity token.
  *
  * Prefers `CARGO_ID_TOKEN` and falls back to `CRATES_IO_ID_TOKEN`,
- * both trimmed of surrounding whitespace. Both names are ReelOut's
- * own: neither cargo nor crates.io reads an identity token from the
- * environment, and the crates.io exchange accepts any JWT, so these
- * variables only ever feed ReelOut's own exchange, while the GitHub
- * Actions token pair beside them is the platform's own convention.
+ * both trimmed of surrounding whitespace. `CARGO_ID_TOKEN` is
+ * ReelOut's own name and `CRATES_IO_ID_TOKEN` the claim name of
+ * crates.io's own GitLab trusted-publishing example; neither cargo
+ * nor crates.io reads an identity token from the environment, and
+ * the crates.io exchange accepts any valid, audience-matching,
+ * platform-issued JWT, so these variables only ever feed ReelOut's
+ * own exchange, while the GitHub Actions token pair beside them is
+ * the platform's own convention.
  *
  * @param env Environment variables to inspect
  * @returns The pre-issued identity token, or undefined when neither

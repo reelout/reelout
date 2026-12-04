@@ -28,7 +28,13 @@ export interface CargoConfiguration {
  * root and the working directory, shallower directories before deeper
  * ones. A directory that appears both as the cargo home and on the
  * ancestor chain — the default `~/.cargo` of a working directory
- * under the home — is discovered once, in its home place. Each
+ * under the home — is discovered once, in its home place; cargo
+ * itself probes such a directory at its ancestor-chain position
+ * instead, its directory de-duplication skipping the final home
+ * walk, so the home configuration outranks shallower ancestor
+ * configurations in cargo while it ranks lowest here. The two orders
+ * differ only when a shallower ancestor `.cargo` directory defines
+ * the same key. Each
  * directory contributes one configuration file, and a file that is
  * missing, unreadable, or unparseable yields undefined data while
  * keeping its place in the discovery order.

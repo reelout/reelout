@@ -1999,6 +1999,11 @@ test('verifies publish access and probes with the injected NPM_TOKEN when truste
     ],
     [
       'npm',
+      ['whoami', '--registry', NPMJS],
+      { cwd: '/repo/a', env: injectedEnv, signal: undefined },
+    ],
+    [
+      'npm',
       ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
       { cwd: '/repo/a', env: injectedEnv, signal: undefined },
     ],
@@ -2074,7 +2079,7 @@ test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchang
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'Trusted publishing requires pnpm >= 11.1.0, but "11.0.0" was found.'
+    'Trusted publishing requires pnpm >= 11.0.7, but "11.0.0" was found.'
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
@@ -2933,6 +2938,18 @@ test('probes with injected NPM_TOKEN credentials and publishes when the version 
     [
       'npm',
       ['view', 'a', '--json', '--registry', NPMJS],
+      {
+        cwd: '/repo/a',
+        env: {
+          NPM_TOKEN: 'mock-npm-token',
+          'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+        },
+        signal: undefined,
+      },
+    ],
+    [
+      'npm',
+      ['whoami', '--registry', NPMJS],
       {
         cwd: '/repo/a',
         env: {

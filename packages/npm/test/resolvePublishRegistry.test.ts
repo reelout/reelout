@@ -79,6 +79,22 @@ test('returns registry defined in user home .npmrc when local .npmrc is absent',
   })
 })
 
+test('resolves the registry from the package directory .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
+
+    await writeFile(path.join(cwd, '.npmrc'), `registry=${NPMMIRROR}`)
+
+    expect(await resolvePublishRegistry(context, nested, {})).toBe(GITHUB)
+  })
+})
+
 test('falls back to default npmjs registry when .npmrc registry value is empty or invalid', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -153,6 +169,28 @@ test('returns npmRegistryServer from .yarnrc.yml under Yarn Berry mode', async (
     await writeFile(yarnrc, stringify({ npmRegistryServer: GITHUB }))
 
     expect(await resolvePublishRegistry(context, pkg1, yarn2)).toBe(GITHUB)
+  })
+})
+
+test('resolves the npmRegistryServer from the package directory .yarnrc.yml under Yarn Berry mode', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const nested = { location: 'packages/a', name: 'a' } as Package
+
+    await writePackageJson(path.join(cwd, 'packages/a'), {})
+
+    await writeFile(
+      path.join(cwd, 'packages/a/.yarnrc.yml'),
+      stringify({ npmRegistryServer: GITHUB })
+    )
+
+    await writeFile(
+      path.join(cwd, '.yarnrc.yml'),
+      stringify({ npmRegistryServer: NPMMIRROR })
+    )
+
+    expect(await resolvePublishRegistry(context, nested, yarn2)).toBe(GITHUB)
   })
 })
 

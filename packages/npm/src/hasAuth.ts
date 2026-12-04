@@ -81,11 +81,11 @@ export const MINIMUM_PNPM_OIDC_VERSION = '11.0.0'
  * The first pnpm release that reads a pre-issued `NPM_ID_TOKEN` on any
  * platform.
  *
- * pnpm 11.1.0 extended its OIDC publish beyond GitHub Actions and
+ * pnpm 11.0.7 extended its OIDC publish beyond GitHub Actions and
  * GitLab CI to any platform that hands it a pre-issued
- * `NPM_ID_TOKEN` (https://github.com/pnpm/pnpm/releases/tag/v11.1.0).
+ * `NPM_ID_TOKEN` (https://github.com/pnpm/pnpm/releases/tag/v11.0.7).
  */
-export const MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION = '11.1.0'
+export const MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION = '11.0.7'
 
 /**
  * Determine whether authentication credentials exist for a package registry.
@@ -95,7 +95,7 @@ export const MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION = '11.1.0'
  * registry, the only registry known to offer the trusted-publishing
  * exchange, where their CLI attempts the exchange — npm from 11.5.1 on
  * GitHub Actions and GitLab CI and from 11.11.0 on CircleCI, and pnpm
- * from 11.0.0 on GitHub Actions and GitLab CI and from 11.1.0 with a
+ * from 11.0.0 on GitHub Actions and GitLab CI and from 11.0.7 with a
  * pre-issued `NPM_ID_TOKEN` anywhere — while Yarn Berry releases count
  * them only when a supported CI platform issued them and the resolved
  * Yarn release is 4.11.0 or newer, or 4.15.0 or newer on CircleCI,
@@ -340,7 +340,7 @@ function isGitHubActionsOrGitLabCI(env: Readonly<NodeJS.ProcessEnv>): boolean {
  * npm and pnpm releases count the tokens only where their CLI attempts
  * the exchange, the detection `usesCliOidcExchange` mirrors: npm from
  * 11.5.1 on GitHub Actions and GitLab CI and from 11.11.0 on CircleCI,
- * and pnpm from 11.0.0 on GitHub Actions and GitLab CI and from 11.1.0
+ * and pnpm from 11.0.0 on GitHub Actions and GitLab CI and from 11.0.7
  * with a pre-issued `NPM_ID_TOKEN` anywhere.
  *
  * @param packageManager Information about the active package manager
@@ -376,7 +376,7 @@ export function usesOidcTrustedPublishing(
  * npm publishes with OIDC from 11.5.1 on GitHub Actions and GitLab CI
  * and from 11.11.0 on CircleCI, whose support arrived later, and pnpm
  * publishes with OIDC from 11.0.0 on GitHub Actions and GitLab CI and
- * reads a pre-issued `NPM_ID_TOKEN` on any platform from 11.1.0. A
+ * reads a pre-issued `NPM_ID_TOKEN` on any platform from 11.0.7. A
  * version that cannot be resolved fails closed, because an older
  * release cannot exchange the tokens it is handed, and Yarn releases
  * never pass this gate: Yarn Berry applies its own platform and
