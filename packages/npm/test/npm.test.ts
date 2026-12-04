@@ -838,6 +838,9 @@ test('does not modify package manifests when dry-run mode is enabled', async () 
   expect(logger.mock.calls).toMatchInlineSnapshot(`
     [
       [
+        "[33mCould not verify publish permission for "a@1.2.3": the registry will reject the publish if access is missing.[39m",
+      ],
+      [
         "Status: [32mSUCCESS[39m [33m(dry run)[39m",
       ],
       [
@@ -2083,6 +2086,46 @@ test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchang
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('fails configuration when pnpm 11.0.6 predates the pre-issued NPM_ID_TOKEN exchange', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+
+  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.6')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires pnpm >= 11.0.7, but "11.0.6" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('publishes with the pre-issued NPM_ID_TOKEN when pnpm reaches 11.0.7', async () => {
+  const context = createMockContext()
+
+  context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+
+  getPackageManagerFullVersion.mockResolvedValue('11.0.7')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(publishPackage).toHaveBeenCalledTimes(1)
 })
 
 test('previews the authentication skip identically in dry-run mode', async () => {

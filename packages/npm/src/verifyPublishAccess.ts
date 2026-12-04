@@ -123,9 +123,9 @@ type PackumentResult =
  * when the registry shows no publish access, and `unknown` when permission
  * cannot be determined (OIDC trusted publishing on the public npm registry,
  * network failures, or unsupported registries). Plans whose trusted
- * publishing fell back to
- * `NPM_TOKEN` or ambient registry credentials are checked against those
- * credentials, because that is what their publish authenticates with.
+ * publishing fell back to `NPM_TOKEN` or ambient registry credentials are
+ * checked against those credentials, because that is what their publish
+ * authenticates with.
  * Denied plans are aggregated into one error that fails the release before
  * any publish, while `unknown` verdicts only warn because the registry
  * rejects unauthorized publishes on its own — except for plans whose trusted
@@ -259,13 +259,11 @@ async function checkPlan(
   const scope = extractPackageScope(plan.package.name)
 
   if (packument.status === 'missing') {
-    if (scope === null) {
-      const identity = await resolveIdentity(check, plan, registry, env)
+    const identity = await resolveIdentity(check, plan, registry, env)
 
+    if (scope === null) {
       return identity === undefined ? 'unknown' : 'allowed'
     }
-
-    const identity = await resolveIdentity(check, plan, registry, env)
 
     if (identity === undefined) {
       return 'unknown'

@@ -32,12 +32,12 @@ export interface CargoConfiguration {
  * itself probes such a directory at its ancestor-chain position
  * instead, its directory de-duplication skipping the final home
  * walk, so the home configuration outranks shallower ancestor
- * configurations in cargo while it ranks lowest here. The two orders
- * differ only when a shallower ancestor `.cargo` directory defines
- * the same key. Each
- * directory contributes one configuration file, and a file that is
- * missing, unreadable, or unparseable yields undefined data while
- * keeping its place in the discovery order.
+ * configurations in cargo while it ranks lowest here. The two
+ * orders differ only when a shallower ancestor `.cargo` directory
+ * defines the same key. Each directory contributes one
+ * configuration file, and a file that is missing, unreadable, or
+ * unparseable yields undefined data while keeping its place in the
+ * discovery order.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
