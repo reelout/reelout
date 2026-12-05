@@ -1,8 +1,8 @@
 # @reelout/context
 
-Release execution context for
+The release execution context for
 [ReelOut](https://github.com/reelout/reelout). This package creates the
-`ReleaseContext` used by the workflow and its plugins, including repository and
+`ReleaseContext` shared by the workflow and its plugins: repository and
 commit details, branch rules, a logger, and release plans.
 
 ## Installation

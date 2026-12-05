@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { colors } from 'consola/utils'
 import semver from 'semver'
 
 /**
@@ -22,9 +21,7 @@ export function isStableVersion(version: string): boolean {
   const parsed = semver.parse(version)
 
   if (!parsed) {
-    throw new Error(
-      `The version "${colors.bold(version)}" is not a valid SemVer.`
-    )
+    throw new Error(`The version "${version}" is not a valid SemVer.`)
   }
 
   return parsed.major > 0 && parsed.prerelease.length === 0

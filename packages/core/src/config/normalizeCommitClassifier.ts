@@ -13,7 +13,7 @@ import type { CommitClassifier, ReleaseConfig, ReleaseType } from '#types'
  * @param classifier Commit classifier config, function, or falsy value
  * @returns Normalized classifier function
  */
-export function normalizeCommitFilter(
+export function normalizeCommitClassifier(
   classifier: ReleaseConfig['classifier'] | null | undefined
 ): CommitClassifier {
   if (classifier == null) {

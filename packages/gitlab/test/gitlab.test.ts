@@ -369,7 +369,7 @@ test('restores overwritten GitLab releases instead of deleting them during rollb
     'v-root',
   ])
   expect(logger.mock.calls).toContainEqual([
-    'GitLab release for tag "v-b" already exists: its name and description were overwritten with the freshly generated content.',
+    '[33mGitLab release for tag "v-b" already exists: its name and description were overwritten with the freshly generated content.[39m',
   ])
 })
 
@@ -418,7 +418,7 @@ test('updates an existing GitLab release with the generated content', async () =
   expect(createReleaseMock).not.toHaveBeenCalled()
   expect(removeReleaseMock).not.toHaveBeenCalled()
   expect(logger.mock.calls).toContainEqual([
-    'GitLab release for tag "v1.0.0" already exists: its name and description were overwritten with the freshly generated content.',
+    '[33mGitLab release for tag "v1.0.0" already exists: its name and description were overwritten with the freshly generated content.[39m',
   ])
 })
 

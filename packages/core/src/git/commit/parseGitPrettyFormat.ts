@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { colors } from 'consola/utils'
 import type { GitLogEntry } from './parseGitCommit'
 
 /**
@@ -11,9 +10,11 @@ import type { GitLogEntry } from './parseGitCommit'
 export const GIT_PRETTY_FIELD_SEPARATOR = '\x1f'
 
 /**
- * Pretty format string passed to `git log --pretty=format:`. Produces seven
- * fields separated by `GIT_PRETTY_FIELD_SEPARATOR`:
- * hash, parents, author date, committer date, subject, body, files.
+ * Pretty format string passed to `git log --pretty=format:`. Produces six
+ * fields separated by `GIT_PRETTY_FIELD_SEPARATOR` — hash, parents, author
+ * date, committer date, subject, body — and ends with a trailing separator,
+ * so the file list appended by `--name-only` lands in a seventh `files`
+ * field.
  */
 export const GIT_PRETTY_FORMAT = [
   '%H',
@@ -60,7 +61,7 @@ export function parseGitPrettyFormat(raw: string): GitLogEntry {
 
   if (!hash || !authorDate || !committerDate || typeof subject !== 'string') {
     throw new Error(
-      `The input "${colors.bold(raw.slice(0, 200))}" is not in the expected pretty format.`,
+      `The input "${raw.slice(0, 200)}" is not in the expected pretty format.`,
       {
         cause: new Error(`Pretty-format payload length: ${raw.length}`),
       }

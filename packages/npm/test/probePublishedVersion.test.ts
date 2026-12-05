@@ -490,7 +490,7 @@ test('fails the probe when the direct registry request errors', async () => {
     await expect(
       probePublishedVersion(context, scopedPlan, yarnBerryPackageManager)
     ).rejects.toThrow(
-      'Registry metadata for "@babel/a@1.2.3" could not be fetched: HTTP 500'
+      'Registry metadata for "@babel/a@1.2.3" could not be fetched: HTTP 500.'
     )
   })
 })

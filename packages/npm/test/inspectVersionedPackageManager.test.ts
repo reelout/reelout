@@ -8,28 +8,28 @@ import { context, createMockContext } from '../../../test/mock/context'
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
-const getPackageManagerVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerMajorVersion = vi.hoisted(() => vi.fn())
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
   resolvePackageManager,
+}))
+
+vi.mock(import('@reelout/npm/getPackageManagerMajorVersion'), () => ({
+  getPackageManagerMajorVersion,
 }))
 
 vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
   getPackageManagerVersion,
 }))
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
-}))
-
 beforeEach(() => {
   vi.resetAllMocks()
 
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(4)
-  getPackageManagerFullVersion.mockResolvedValue('4.9.0')
+  getPackageManagerMajorVersion.mockResolvedValue(4)
+  getPackageManagerVersion.mockResolvedValue('4.9.0')
 })
 
 test('resolves the full yarn version when OIDC tokens could publish with yarn berry on GitHub Actions', async () => {
@@ -54,7 +54,7 @@ test('resolves the full yarn version when OIDC tokens could publish with yarn be
       }
     `)
 
-    expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, 'yarn', {
+    expect(getPackageManagerVersion).toHaveBeenCalledWith(cwd, 'yarn', {
       env: context.env,
       signal: undefined,
     })
@@ -100,7 +100,7 @@ test('skips the version query without OIDC environment tokens', async () => {
 
     expect(packageManager.isYarnBerry).toBe(true)
     expect(packageManager.version).toBeUndefined()
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -113,7 +113,7 @@ test('skips the version query without a supported CI platform', async () => {
 
     expect(packageManager.isYarnBerry).toBe(true)
     expect(packageManager.version).toBeUndefined()
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -126,7 +126,7 @@ test('skips the version query without the generic CI flag', async () => {
 
     expect(packageManager.isYarnBerry).toBe(true)
     expect(packageManager.version).toBeUndefined()
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -135,13 +135,13 @@ test('skips the version query for yarn classic', async () => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
 
-    getPackageManagerVersion.mockResolvedValue(1)
+    getPackageManagerMajorVersion.mockResolvedValue(1)
 
     const packageManager = await inspectVersionedPackageManager(context)
 
     expect(packageManager.isYarnClassic).toBe(true)
     expect(packageManager.version).toBeUndefined()
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -157,13 +157,13 @@ test('resolves the full version for npm and pnpm when OIDC environment tokens ar
 
       expect(packageManager.name).toBe(name)
       expect(packageManager.version).toBe('4.9.0')
-      expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, name, {
+      expect(getPackageManagerVersion).toHaveBeenCalledWith(cwd, name, {
         env: context.env,
         signal: undefined,
       })
     }
 
-    expect(getPackageManagerVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerMajorVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -181,7 +181,7 @@ test('skips the version query for npm and pnpm without OIDC environment tokens',
       expect(packageManager.version).toBeUndefined()
     }
 
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -196,7 +196,7 @@ test('keeps the metadata without a version when the full version query fails', a
       GITHUB_ACTIONS: 'true',
     }
 
-    getPackageManagerFullVersion.mockResolvedValue(undefined)
+    getPackageManagerVersion.mockResolvedValue(undefined)
 
     const packageManager = await inspectVersionedPackageManager(context)
 
@@ -210,7 +210,7 @@ test('propagates the failure when the yarn version cannot be determined', async 
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token', GITHUB_ACTIONS: 'true' }
 
-    getPackageManagerVersion.mockResolvedValue(null)
+    getPackageManagerMajorVersion.mockResolvedValue(null)
 
     await expect(inspectVersionedPackageManager(context)).rejects.toThrow(
       'The Yarn version could not be determined: run "yarn --version" to check the installation.'

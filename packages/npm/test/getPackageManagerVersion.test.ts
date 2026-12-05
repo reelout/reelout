@@ -2,95 +2,68 @@
 // Copyright (c) 2026 Fai
 
 import { getPackageManagerVersion } from '@reelout/npm'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { temporaryDirectoryTask } from 'tempy'
+import { expect, test } from 'vitest'
 
-const execCommand = vi.hoisted(() => vi.fn())
+/**
+ * Create a fake package manager executable that shadows the real one on
+ * `PATH`.
+ *
+ * @param cwd The temporary directory that holds the shadowing `bin` directory
+ * @param name The executable's file name
+ * @param script The shell script the executable runs
+ * @returns The `PATH` value that resolves the executable first
+ */
+async function shadowPackageManager(
+  cwd: string,
+  name: string,
+  script: string
+): Promise<string> {
+  const binDir = path.join(cwd, 'bin')
 
-vi.mock(import('@reelout/core/util/execCommand'), () => ({
-  execCommand: (command, args, options) => execCommand(command, args, options),
-}))
+  await mkdir(binDir)
 
-beforeEach(() => {
-  vi.resetAllMocks()
-})
+  await writeFile(path.join(binDir, name), script, { mode: 0o755 })
 
-test('retrieves the major version from the package manager output', async () => {
-  execCommand.mockResolvedValueOnce('11.10.1\n')
-  execCommand.mockResolvedValueOnce('10.30.1\n')
-  execCommand.mockResolvedValueOnce('1.22.22\n')
-  execCommand.mockResolvedValueOnce('4.12.0\n')
+  return [binDir, process.env.PATH].filter(Boolean).join(path.delimiter)
+}
 
-  expect(await getPackageManagerVersion('/repo', 'npm')).toBe(11)
-  expect(await getPackageManagerVersion('/repo', 'pnpm')).toBe(10)
-  expect(await getPackageManagerVersion('/repo', 'yarn')).toBe(1)
-  expect(await getPackageManagerVersion('/repo', 'yarn')).toBe(4)
+test('retrieves the full version', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const PATH = await shadowPackageManager(
+      cwd,
+      'npm',
+      "#!/bin/sh\necho '11.5.0'\n"
+    )
 
-  expect(execCommand.mock.calls).toMatchInlineSnapshot(`
-    [
-      [
-        "npm",
-        [
-          "-v",
-        ],
-        {
-          "cwd": "/repo",
-        },
-      ],
-      [
-        "pnpm",
-        [
-          "-v",
-        ],
-        {
-          "cwd": "/repo",
-        },
-      ],
-      [
-        "yarn",
-        [
-          "-v",
-        ],
-        {
-          "cwd": "/repo",
-        },
-      ],
-      [
-        "yarn",
-        [
-          "-v",
-        ],
-        {
-          "cwd": "/repo",
-        },
-      ],
-    ]
-  `)
-})
-
-test('passes execution options through to the version command', async () => {
-  execCommand.mockResolvedValue('4.12.0\n')
-
-  const signal = AbortSignal.abort()
-
-  expect(
-    await getPackageManagerVersion('/repo', 'yarn', { env: {}, signal })
-  ).toBe(4)
-
-  expect(execCommand).toHaveBeenCalledWith('yarn', ['-v'], {
-    env: {},
-    signal,
-    cwd: '/repo',
+    expect(await getPackageManagerVersion(cwd, 'npm', { env: { PATH } })).toBe(
+      '11.5.0'
+    )
   })
 })
 
-test('returns undefined when the version output is not semver', async () => {
-  execCommand.mockResolvedValue('not-a-version\n')
+test('returns undefined for non-semver output', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const PATH = await shadowPackageManager(
+      cwd,
+      'npm',
+      "#!/bin/sh\necho 'not-a-version'\n"
+    )
 
-  expect(await getPackageManagerVersion('/repo', 'yarn')).toBe(undefined)
+    expect(await getPackageManagerVersion(cwd, 'npm', { env: { PATH } })).toBe(
+      undefined
+    )
+  })
 })
 
 test('returns undefined when the version command fails', async () => {
-  execCommand.mockRejectedValue(new Error('spawn yarn ENOENT'))
+  await temporaryDirectoryTask(async (cwd) => {
+    const PATH = await shadowPackageManager(cwd, 'npm', '#!/bin/sh\nexit 1\n')
 
-  expect(await getPackageManagerVersion('/repo', 'yarn')).toBe(undefined)
+    expect(await getPackageManagerVersion(cwd, 'npm', { env: { PATH } })).toBe(
+      undefined
+    )
+  })
 })

@@ -337,7 +337,7 @@ test('overwrites an existing GitHub release for a planned tag', async () => {
   })
   expect(createRelease).not.toHaveBeenCalled()
   expect(logger.mock.calls).toContainEqual([
-    'GitHub release for tag "a@1.0.0" already exists: its name and notes were overwritten with the freshly generated content.',
+    '[33mGitHub release for tag "a@1.0.0" already exists: its name and notes were overwritten with the freshly generated content.[39m',
   ])
 })
 

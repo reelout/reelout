@@ -20,7 +20,7 @@ test('rejects missing root package.json', async () => {
   expect(await loadPackages('/repo', workspace)).toMatchInlineSnapshot(`
     [
       {
-        "reason": [Error: JSON file at "[1m/repo/package.json[22m" could not be read.],
+        "reason": [Error: JSON file at "/repo/package.json" could not be read.],
         "status": "rejected",
       },
     ]
@@ -146,7 +146,7 @@ test('rejects invalid root and workspace packages', async () => {
   expect(await loadPackages('/repo', workspace)).toMatchInlineSnapshot(`
     [
       {
-        "reason": [Error: Package version "undefined" in "." is not a valid semantic version.],
+        "reason": [Error: Package version "undefined" in "." is not a valid SemVer.],
         "status": "rejected",
       },
       {
@@ -154,11 +154,11 @@ test('rejects invalid root and workspace packages', async () => {
         "status": "rejected",
       },
       {
-        "reason": [Error: Package version "undefined" in "packages/pkg2" is not a valid semantic version.],
+        "reason": [Error: Package version "undefined" in "packages/pkg2" is not a valid SemVer.],
         "status": "rejected",
       },
       {
-        "reason": [Error: JSON file at "[1m/repo/packages/pkg3/package.json[22m" does not contain a valid object.],
+        "reason": [Error: JSON file at "/repo/packages/pkg3/package.json" does not contain a valid object.],
         "status": "rejected",
       },
     ]

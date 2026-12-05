@@ -25,7 +25,7 @@ import { verifyPackageTag } from './verifyPackageTag'
  *
  * @param cwd The current working directory
  * @param pkg The package configuration object
- * @param options Dry-run and logging guards for the local tag cleanup
+ * @param options Optional cleanup guards, see {@link EnsureGitTagOptions}
  * @returns The validated `Tag` object or null if validation fails
  */
 export async function discoverPackageTag(

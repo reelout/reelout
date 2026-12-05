@@ -1,9 +1,9 @@
 # @reelout/npm
 
-npm integration for [ReelOut](https://github.com/reelout/reelout). The plugin
-resolves the workspace, updates package manifests and internal dependency
-ranges, and publishes packages. The package also exports manifest, workspace,
-and publishing utilities for standalone use.
+npm integration for [ReelOut](https://github.com/reelout/reelout). The
+plugin resolves the workspace, updates package manifests and internal
+dependency ranges, and publishes packages. The package also exports
+manifest, workspace, and publishing utilities for standalone use.
 
 ## Installation
 
@@ -43,9 +43,9 @@ The plugin accepts `workspace`, `access`, `provenance`, and `stage` options.
 
 By default, the plugin enables provenance only when `package.json` defines a
 valid `repository` that matches the current Git remote and the repository is
-public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for this
-check. When `provenance` is `true`, npm also requires a `repository` field in
-the published `package.json` to generate provenance attestations.
+public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for
+this check. When `provenance` is `true`, npm also requires a `repository`
+field in the published `package.json` to generate provenance attestations.
 
 The `stage` option controls npm staged publishing: `true` stages every
 package for later approval instead of publishing it immediately, `false`
@@ -75,9 +75,9 @@ Key exports include:
 - **Publishing** — `publishPackage`, `prepareAuth`, `resolvePublishRegistry`, `verifyPublishAccess`, `probePublishedVersion`, `downloadPublishedTarball`, and `proveSamePublication`.
 - **Manifests** — `readPackageJson`, `writePackageJson`, `updatePackageJson`, `removePackageJson`, `bumpPackageDependencies`.
 - **Workspaces** — `resolveWorkspaceMembers`, `loadWorkspacePackages`, `loadPackages`, `loadRootPackage`.
-- **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `resolveActiveCliVersion`, `getPackageManagerVersion`, and `getPackageManagerFullVersion`.
+- **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `resolveActiveCliVersion`, `getPackageManagerMajorVersion`, and `getPackageManagerVersion`.
 - **Registry** — `normalizeRegistry`, `getRegistryCredentialAliases`, `getAuthTokenKey`, `loadConfig`, `loadYarnConfig`, and `resolveGitRepositoryFromPackage`.
-- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `verifyAuth` (credential verification), `isCredentialsRejected` (credential-rejection detection), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasOIDCAuth`, `hasOidcPlatform`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, `MINIMUM_PNPM_OIDC_VERSION`, and `MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION`.
+- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `verifyAuth` (credential verification), `isCredentialRejection` (credential-rejection detection), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasTrustedPublishingAuth`, `hasOidcPlatform`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, `MINIMUM_PNPM_OIDC_VERSION`, and `MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION`.
 
 ## Documentation
 

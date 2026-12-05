@@ -1,14 +1,14 @@
 # Configuration
 
-ReelOut discovers configuration with
-[cosmiconfig](https://github.com/cosmiconfig), combines it with built-in
-defaults, then applies command-line options. Configuration values are not read
-from `REELOUT_*` environment variables.
+ReelOut finds configuration with
+[cosmiconfig](https://github.com/cosmiconfig), merges it over the defaults,
+and applies command-line options last. Configuration is never read from
+`REELOUT_*` environment variables.
 
 ## Find a configuration file
 
-ReelOut searches upward from the current working directory and uses the first
-configuration it finds. Supported locations are:
+ReelOut searches upward from the working directory and uses the first file it
+finds:
 
 - `package.json`, under the `"reelout"` key
 - `.reeloutrc` or `.config/reeloutrc` (JSON or YAML)
@@ -16,8 +16,8 @@ configuration it finds. Supported locations are:
   `.config/reeloutrc.{json,yaml,yml,js,ts,cjs,mjs}`
 - `reelout.config.{js,ts,cjs,mjs}`
 
-JavaScript and TypeScript config files should export the configuration as their
-default export. For example:
+JavaScript and TypeScript files export the configuration as their default
+export:
 
 ```ts
 // reelout.config.ts
@@ -49,12 +49,11 @@ export default {
 
 ## Configuration options
 
-All options are optional. If omitted, ReelOut uses the defaults described
-below.
+Every option is optional; omit one and its default applies.
 
 ### `author`
 
-The Git author for the release commit:
+The Git author of the release commit:
 
 ```ts
 author: {
@@ -63,12 +62,12 @@ author: {
 }
 ```
 
-Provide both `name` and `email`. If either is missing, ReelOut uses the default
-GitHub Actions bot identity.
+Set both `name` and `email`. When either is missing, ReelOut falls back to
+the default GitHub Actions bot identity.
 
 ### `classifier`
 
-Maps Conventional Commit types to release types. The default mapping is:
+Maps Conventional Commit types to release types. Defaults:
 
 ```ts
 classifier: {
@@ -78,20 +77,20 @@ classifier: {
 }
 ```
 
-You can change the mapping or provide a classifier function. Breaking changes
-always classify as a `major` release, regardless of the classifier: ReelOut
-detects them from a `!` after the commit type or a `BREAKING CHANGE` footer. On
-`0.x` versions a breaking change bumps `minor` instead (`0.y.z` → `0.(y+1).0`),
-matching SemVer's treatment of `0.y.z` as initial development; pass
-`--type major` to graduate to `1.0.0`. Commit types mapped to `major` by a
-custom classifier are not downgraded on `0.x`; only detected breaking changes
-are.
+Replace the mapping, or provide a classifier function. Breaking changes
+always classify as `major`, whatever the classifier says: ReelOut detects
+them from a `!` after the commit type or a `BREAKING CHANGE` footer. On `0.x`
+versions a detected breaking change bumps `minor` instead
+(`0.y.z` → `0.(y+1).0`), matching SemVer's treatment of `0.y.z` as initial
+development — pass `--type major` to graduate to `1.0.0`. Types a custom
+classifier maps to `major` keep that mapping on `0.x`; only detected breaking
+changes are downgraded.
 
 ### `rules`
 
 Rules match the current branch and set the prerelease qualifier and release
-channel. ReelOut checks them in order and uses the first match. A rule's
-`pattern` is a glob; `type` is optional and defaults to `branch`.
+channel. The first match wins. A rule's `pattern` is a glob; `type` is
+optional and defaults to `branch`.
 
 ```ts
 rules: [
@@ -100,40 +99,40 @@ rules: [
 ]
 ```
 
-A string is shorthand for a rule whose pattern, qualifier, and channel use that
-string; its qualifier and channel are sanitized for use as a SemVer prerelease
-identifier and release channel. Use an object to define a glob pattern or
-when the qualifier or channel should differ from the pattern:
+A string is shorthand for a rule whose pattern, qualifier, and channel all
+use that string; its qualifier and channel are sanitized into a SemVer
+prerelease identifier and a release channel. Use an object when the pattern
+is a glob, or when the qualifier or channel should differ from it:
 
 ```ts
 rules: [{ pattern: 'release/*', qualifier: 'rc', channel: 'candidate' }]
 ```
 
-For object rules, qualifier and channel values are used as provided rather than
-sanitized.
+Object rules use qualifier and channel values exactly as provided — no
+sanitization.
 
 Qualifier and channel strings support `{date}` and `{time}` templates, for
-example, `alpha-{date}`. Rules without a `pattern`, as well as `false`, `null`,
-and `undefined` entries, are ignored.
+example `alpha-{date}`. Rules without a `pattern`, and `false`, `null`, or
+`undefined` entries, are ignored.
 
-By default, the `alpha`, `beta`, and `next` branches each use the same label for
-their prerelease qualifier and release channel.
+By default, the `alpha`, `beta`, and `next` branches each use the same label
+for their prerelease qualifier and release channel.
 
 ### `plugins`
 
-An ordered list of plugins to run during the release. By default, ReelOut runs
-every default plugin: the analyzer, builder, and changelog, followed by npm
-and Cargo publishing, Git operations, and GitHub and GitLab releases. Each
-integration activates only when the repository matches — npm needs a root
-`package.json` whose active package manager is npm or pnpm, Cargo a root
-`Cargo.toml`, and the hosting plugins a matching Git remote — so a typical
-GitHub-hosted npm monorepo needs no `plugins` entry at all. The Yarn plugin is
-built-in but opt-in: install `@reelout/yarn` and list it in `plugins` to
-publish Yarn workspaces. Inapplicable plugins stay inactive for the run; see
+The plugins to run, in order. By default ReelOut runs every default plugin:
+the analyzer, builder, and changelog, then npm and Cargo publishing, Git
+operations, and GitHub and GitLab releases. Each integration activates only
+when the repository matches — npm needs a root `package.json` whose active
+package manager is npm or pnpm, Cargo a root `Cargo.toml`, and the hosting
+plugins a matching Git remote — so a typical GitHub-hosted npm monorepo needs
+no `plugins` entry at all. The Yarn plugin is built-in but opt-in: install
+`@reelout/yarn` and list it in `plugins` to publish Yarn workspaces. Plugins
+that do not apply stay inactive for the run; see
 [Automatic activation](./04-plugins.md#automatic-activation).
 
-Entries can be module specifiers, plugin factories or objects, or tuples that
-pass options to a plugin factory:
+Entries can be module specifiers, plugin factories or objects, or tuples
+that pass options to a plugin factory:
 
 ```ts
 plugins: [
@@ -144,16 +143,15 @@ plugins: [
 ]
 ```
 
-Set an entry to `false` or `null` to omit it. ReelOut resolves string
-specifiers from the working directory first, then from the context of
-`@reelout/config`. An unresolved plugin causes configuration loading to fail.
-See the [Plugins guide](./04-plugins.md) for plugin authoring and registration
-details.
+Set an entry to `false` or `null` to drop it. String specifiers resolve from
+the working directory first, then from the context of `@reelout/config`. An
+unresolved plugin fails configuration loading. See the
+[Plugins guide](./04-plugins.md) for authoring and registration details.
 
 ### Plugin options
 
 Tuple entries pass an options object to the plugin factory. The built-in
-registry plugins accept the following options:
+registry plugins accept:
 
 | Plugin           | Option       | Effect                                                                                                                                           |
 | ---------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -170,7 +168,7 @@ registry plugins accept the following options:
 
 ## Defaults and merging
 
-ReelOut's default configuration targets monorepos hosted on GitHub or GitLab:
+ReelOut's defaults target monorepos hosted on GitHub or GitLab:
 
 | Option       | Default                                                                                                                                                           |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -179,27 +177,27 @@ ReelOut's default configuration targets monorepos hosted on GitHub or GitLab:
 | `rules`      | `alpha`, `beta`, and `next` branches use matching qualifiers and channels                                                                                         |
 | `plugins`    | Every default plugin: analyzer, builder, changelog, npm, cargo, Git, GitHub, and GitLab — inapplicable ones stay inactive; the Yarn plugin is built-in but opt-in |
 
-ReelOut merges user configuration over these defaults at the top level.
-Unspecified values retain their defaults; a supplied array replaces the
-default array rather than appending to it. For example, setting `plugins`
-replaces the full default plugin list, so include any built-ins you still need.
+User configuration merges over these defaults at the top level. Unspecified
+values keep their defaults; a supplied array replaces the default array
+rather than appending to it. Setting `plugins` replaces the full default
+plugin list, so include any built-ins you still need.
 
 ## Command-line overrides
 
-CLI options override the corresponding release settings for a run:
+CLI flags override the resolved settings for one run:
 
-| Flag                                 | Effect                                                                                       |
-| ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `--filter <pattern>`                 | Release only packages whose names match the glob patterns; repeatable, `!` excludes matches  |
-| `--type <auto\|major\|minor\|patch>` | Choose a release type; `auto` derives it from commits                                        |
-| `--qualifier <id\|true\|false>`      | Set the SemVer prerelease identifier, use the matching branch rule, or disable the qualifier |
-| `--channel <name\|true\|false>`      | Set the release channel, use the matching branch rule, or disable the channel                |
-| `--allow-empty`                      | Run the workflow even when no releasable changes are detected                                |
-| `--dry-run`                          | Preview the release without writing files or creating or publishing release assets           |
-| `--strict`                           | Turn missing-credential skipping into errors, for pipelines that must publish everything     |
-| `--debug`                            | Enable verbose logging and stream command output                                             |
+| Flag                                 | Effect                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `--filter <pattern>`                 | Release only the packages matching the glob patterns; repeatable, `!` excludes matches      |
+| `--type <auto\|major\|minor\|patch>` | Force a release type; `auto` derives it from commits                                        |
+| `--qualifier <id\|true\|false>`      | Set the prerelease identifier, follow branch rules, or disable it                           |
+| `--channel <name\|true\|false>`      | Set the release channel, follow branch rules, or disable it                                 |
+| `--allow-empty`                      | Release even when no releasable changes are detected                                        |
+| `--dry-run`                          | Preview the release without writing files, creating commits or tags, or publishing anything |
+| `--strict`                           | Fail on missing credentials instead of skipping the step                                    |
+| `--debug`                            | Enable verbose logging and stream publish command output                                    |
 
 For `--qualifier` and `--channel`, `true` uses the matching rule's value when
 one is defined. Without a rule value, `--qualifier true` creates a prerelease
 without an explicit identifier, while `--channel true` uses the sanitized
-current branch name. Pass `false` to disable only the corresponding setting.
+current branch name. `false` disables only the corresponding setting.

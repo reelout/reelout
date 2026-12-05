@@ -87,14 +87,20 @@ export interface HostReleasePluginOptions {
     plan: ReleasePlan,
     token: string,
     repository: GitRepository
-  ) => Promise<(() => Promise<void>) | void>
+  ) => Promise<ReleaseRollback | void>
 }
+
+/**
+ * A rollback callback returned after a host release was created or
+ * overwritten.
+ */
+export type ReleaseRollback = () => Promise<void>
 
 /**
  * A rollback callback for a created host release, paired with the tag of
  * the release it removes.
  */
-interface ReleaseRollback {
+interface TaggedReleaseRollback {
   /**
    * Tag of the release the rollback removes.
    */
@@ -103,7 +109,7 @@ interface ReleaseRollback {
   /**
    * Callback that removes the created release.
    */
-  rollback: () => Promise<void>
+  rollback: ReleaseRollback
 }
 
 /**
@@ -117,7 +123,7 @@ interface ReleaseRollback {
 const rollbackReleases = async (
   logger: ReleaseContext['logger'],
   displayName: string,
-  rollbacks: readonly ReleaseRollback[]
+  rollbacks: readonly TaggedReleaseRollback[]
 ): Promise<void> => {
   const results = await Promise.allSettled(
     rollbacks.map(({ rollback }) => rollback())
@@ -216,7 +222,7 @@ export function createHostReleasePlugin(
 
       const repository = context.repository
 
-      const rollbacks: ReleaseRollback[] = []
+      const rollbacks: TaggedReleaseRollback[] = []
 
       try {
         // Create releases in reverse order

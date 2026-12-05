@@ -15,10 +15,10 @@ import { stringify } from 'yaml'
 import { context, createMockContext } from '../../../test/mock/context'
 import { HOME_DIR } from '../../../test/mock/env'
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const pkg1 = { location: '.' } as Package
@@ -215,7 +215,7 @@ test('resolves the registry from the package directory .npmrc inside a pnpm work
 
     await writeFile(path.join(cwd, 'packages/a/.npmrc'), `registry=${GITHUB}`)
 
-    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+    getPackageManagerVersion.mockResolvedValueOnce(undefined)
 
     expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
   })
@@ -240,7 +240,7 @@ test('resolves the registry from the pnpm workspace directory .npmrc when the pn
 
     await writeFile(path.join(cwd, '.npmrc'), `registry=${GITHUB}`)
 
-    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+    getPackageManagerVersion.mockResolvedValueOnce(undefined)
 
     expect(await resolvePublishRegistry(context, nested, pnpm)).toBe(GITHUB)
   })

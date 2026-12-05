@@ -25,7 +25,7 @@ export interface BuildPackageOptions {
  * @param options Package build inputs including directories, workspace
  * metadata, and package manager
  * @returns Package metadata object
- * @throws If the package version is not a valid semantic version, or a
+ * @throws If the package version is not a valid SemVer, or a
  * non-entry package is missing a name
  */
 export async function buildPackage(
@@ -47,7 +47,7 @@ export async function buildPackage(
 
   if (!isSemVer(version)) {
     throw new Error(
-      `Package version "${version}" in "${packageDir}" is not a valid semantic version.`
+      `Package version "${version}" in "${packageDir}" is not a valid SemVer.`
     )
   }
 

@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Fai
 
 import type { GitCommit } from '@reelout/core'
-import { normalizeCommitFilter } from '@reelout/core'
+import { normalizeCommitClassifier } from '@reelout/core'
 import { expect, test } from 'vitest'
 
 test('normalizes null/undefined into no-op classifier returning null', () => {
   for (const classifier of [
-    normalizeCommitFilter(null),
-    normalizeCommitFilter(undefined),
+    normalizeCommitClassifier(null),
+    normalizeCommitClassifier(undefined),
   ]) {
     expect(classifier({} as GitCommit)).toBe(null)
     expect(classifier({ type: 'feat' } as GitCommit)).toBe(null)
@@ -17,7 +17,7 @@ test('normalizes null/undefined into no-op classifier returning null', () => {
 })
 
 test('applies function-based classifier to map commits to release types', () => {
-  const classifier = normalizeCommitFilter((commit) => {
+  const classifier = normalizeCommitClassifier((commit) => {
     switch (commit.type) {
       case 'perf':
         return 'major'
@@ -45,7 +45,7 @@ test('applies function-based classifier to map commits to release types', () => 
 })
 
 test('applies object-based classifier mapping commit types to release types', () => {
-  const classifier = normalizeCommitFilter({
+  const classifier = normalizeCommitClassifier({
     major: ['perf'],
     minor: ['feat'],
     patch: ['fix'],

@@ -1,7 +1,7 @@
 {
   "name": "@reelout/core",
   "version": "0.16.4",
-  "description": "Release engine for commit analysis, version planning, lifecycle hooks, and release notes.",
+  "description": "The ReelOut engine: workflow executor, plugin and hook system, commit analysis, version planning, and release notes.",
   "keywords": [
     "release",
     "versioning",

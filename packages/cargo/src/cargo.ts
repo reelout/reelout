@@ -20,14 +20,14 @@ import {
 } from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
 import { hasCargoManifest } from './hasCargoManifest'
+import { isAlreadyPublishedRejection } from './isAlreadyPublishedRejection'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
 import { isCredentialRejection } from './isCredentialRejection'
-import { isPublishOverRejection } from './isPublishOverRejection'
 import { loadCargoPackages } from './loadCargoPackages'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
 import { probeCrateReleasePlan } from './probeCrateReleasePlan'
 import { publishCrate } from './publishCrate'
-import { recoverFromCratePublishOverRejection } from './recoverFromCratePublishOverRejection'
+import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
 import { refreshCargoLock } from './refreshCargoLock'
 import { resolveCargoToken } from './resolveCargoToken'
 import { resolveGitRepositoryFromCargoManifest } from './resolveGitRepositoryFromCargoManifest'
@@ -87,7 +87,7 @@ export interface PluginOptions {
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
- *   crate versions and internal dependency requirements in `Cargo.toml`
+ *   crate versions and internal dependency ranges in `Cargo.toml`
  *   files (skipped in dry-run) and refreshes `Cargo.lock` with
  *   `cargo update --workspace` when a manifest changed.
  * - `publish`: Checks each planned crate against the sparse index and
@@ -270,7 +270,9 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       const index = createSparseIndexClient({ signal: context.signal })
 
-      const publishable = context.plans.filter(isCompleteReleasePlan)
+      const publishable = context.plans.filter((plan) =>
+        isCompleteReleasePlan(plan)
+      )
 
       const skipped = new Set<ReleasePlan>()
 
@@ -350,8 +352,11 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
             break
           } catch (error) {
-            if (isCompleteReleasePlan(plan) && isPublishOverRejection(error)) {
-              await recoverFromCratePublishOverRejection(
+            if (
+              isCompleteReleasePlan(plan) &&
+              isAlreadyPublishedRejection(error)
+            ) {
+              await recoverFromAlreadyPublishedRejection(
                 context,
                 plan,
                 index,

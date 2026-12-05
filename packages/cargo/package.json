@@ -1,7 +1,7 @@
 {
   "name": "@reelout/cargo",
   "version": "0.5.6",
-  "description": "Cargo plugin for discovering workspaces, updating manifests and dependency requirements, refreshing the lockfile, and publishing crates.",
+  "description": "ReelOut plugin that resolves Cargo workspaces, bumps crate manifests and internal dependency ranges, refreshes Cargo.lock, and publishes crates to crates.io.",
   "keywords": [
     "release",
     "versioning",

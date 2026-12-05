@@ -34,7 +34,7 @@ import {
 
 const execCommand = vi.hoisted(() => vi.fn())
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), async (importActual) => {
   const actual = await importActual()
@@ -57,8 +57,8 @@ vi.mock(import('@reelout/core/util/execCommand'), async (importActual) => {
 // The integration environment models a provisioned npm CLI that exchanges
 // the mock OIDC tokens, so the version query is mocked out to keep the
 // CLI unreached.
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 vi.mock(import('@reelout/npm/publishPackage'), () => ({
@@ -157,7 +157,7 @@ beforeEach(() => {
   vi.stubEnv('GITLAB_CI', 'true')
   vi.stubEnv('NPM_ID_TOKEN', 'mock-id-token')
 
-  getPackageManagerFullVersion.mockResolvedValue('11.5.1')
+  getPackageManagerVersion.mockResolvedValue('11.5.1')
 
   execCommand.mockImplementation((command: string) => {
     if (command === 'npm') {

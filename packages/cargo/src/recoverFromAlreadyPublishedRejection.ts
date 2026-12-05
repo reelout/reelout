@@ -10,7 +10,7 @@ import { probePublishedCrate } from './probePublishedCrate'
 import type { SparseIndexClient } from './sparseIndex'
 
 /**
- * Recover from a publish-over conflict by verifying the concurrently
+ * Recover from an already-published rejection by verifying the concurrently
  * published crate version.
  *
  * Re-reads the sparse index without the cache and compares the published
@@ -27,7 +27,7 @@ import type { SparseIndexClient } from './sparseIndex'
  * @throws The original publish error when the concurrent publication is
  * absent, yanked, or cannot be verified as identical content
  */
-export async function recoverFromCratePublishOverRejection(
+export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,
   plan: CompleteReleasePlan,
   index: SparseIndexClient,

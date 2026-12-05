@@ -4,6 +4,7 @@
 import type { ReleaseReport } from '#types'
 import { isGitHubActions } from '#util'
 import type { ConsolaInstance } from 'consola/core'
+import { colors } from 'consola/utils'
 import { appendFileSync } from 'node:fs'
 import { resolveOutcomeErrorMessage } from './resolveErrorMessage'
 
@@ -44,7 +45,9 @@ export function appendReleaseReportSummary(
     appendFileSync(filePath, `\n${formatReleaseReportSummary(report)}`)
   } catch (error) {
     logger.warn(
-      `GitHub Actions job summary could not be written to "${filePath}": ${error instanceof Error ? error.message : error}`
+      colors.yellow(
+        `GitHub Actions job summary could not be written to "${filePath}": ${error instanceof Error ? error.message : error}`
+      )
     )
   }
 }

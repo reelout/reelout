@@ -6,7 +6,7 @@ import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import type { PackageManagerInfo } from './inspectPackageManager'
-import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
+import { isAuthenticatedRequestRejected } from './isCredentialRejection'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
@@ -276,7 +276,7 @@ async function probeWithPackumentRequest(
 
   const response = await fetch(url, {
     headers: authorization ? { authorization } : {},
-    signal: requestSignal(context, PROBE_TIMEOUT_MS),
+    signal: requestSignal(context.signal, PROBE_TIMEOUT_MS),
   })
 
   if (response.status === 404) {
@@ -296,7 +296,7 @@ async function probeWithPackumentRequest(
     }
 
     throw new Error(
-      `Registry metadata for "${target}" could not be fetched: HTTP ${response.status}`
+      `Registry metadata for "${target}" could not be fetched: HTTP ${response.status}.`
     )
   }
 

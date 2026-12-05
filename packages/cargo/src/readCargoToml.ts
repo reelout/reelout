@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { colors } from 'consola/utils'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'smol-toml'
@@ -43,10 +42,9 @@ export async function readCargoToml(dir: string): Promise<CargoToml> {
   try {
     text = await fs.readFile(filePath, 'utf-8')
   } catch (err) {
-    throw new Error(
-      `TOML file at "${colors.bold(filePath)}" could not be read.`,
-      { cause: err }
-    )
+    throw new Error(`TOML file at "${filePath}" could not be read.`, {
+      cause: err,
+    })
   }
 
   let manifest: unknown
@@ -54,10 +52,9 @@ export async function readCargoToml(dir: string): Promise<CargoToml> {
   try {
     manifest = parse(text)
   } catch (err) {
-    throw new Error(
-      `TOML file at "${colors.bold(filePath)}" could not be parsed.`,
-      { cause: err }
-    )
+    throw new Error(`TOML file at "${filePath}" could not be parsed.`, {
+      cause: err,
+    })
   }
 
   // The manifest structure is intentionally not validated here: downstream

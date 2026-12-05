@@ -27,9 +27,7 @@ test('throws Error when package version is not valid semver', async () => {
       workspace,
       packageManager: 'npm',
     })
-  ).rejects.toThrow(
-    'Package version "invalid" in "." is not a valid semantic version.'
-  )
+  ).rejects.toThrow('Package version "invalid" in "." is not a valid SemVer.')
 
   await expect(
     buildPackage({
@@ -39,7 +37,7 @@ test('throws Error when package version is not valid semver', async () => {
       packageManager: 'npm',
     })
   ).rejects.toThrow(
-    'Package version "undefined" in "packages/foo" is not a valid semantic version.'
+    'Package version "undefined" in "packages/foo" is not a valid SemVer.'
   )
 })
 

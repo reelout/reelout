@@ -3,6 +3,7 @@
 
 import { execGit } from '#util'
 import type { ConsolaInstance } from 'consola'
+import { colors } from 'consola/utils'
 import { countGitHistory } from '../history/countGitHistory'
 import { withShallowLock } from '../repository/withShallowLock'
 import { deleteGitTag } from './deleteGitTag'
@@ -77,11 +78,15 @@ export function ensureGitTag(
         if (await isGitTagPresent(cwd, tag)) {
           if (options?.dryRun) {
             options.logger?.warn(
-              `[DRY RUN] Local tag "${tag}" would be deleted because the remote no longer reports it.`
+              colors.yellow(
+                `[DRY RUN] Local tag "${tag}" would be deleted because the remote no longer reports it.`
+              )
             )
           } else {
             options?.logger?.warn(
-              `Local tag "${tag}" is being deleted because the remote no longer reports it.`
+              colors.yellow(
+                `Local tag "${tag}" is being deleted because the remote no longer reports it.`
+              )
             )
 
             await deleteGitTag(cwd, tag)

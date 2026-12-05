@@ -24,25 +24,26 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * Determine whether cargo resolves crates.io credentials through a
  * credential provider.
  *
- * Resolves cargo's credential-provider selection: a specific
+ * Resolves cargo's credential-provider selection. A specific
  * `credential-provider` decides alone, because cargo uses it
- * exclusively and ignores the global provider list. The
+ * exclusively and ignores the global provider list: the
  * `CARGO_REGISTRY_CREDENTIAL_PROVIDER` environment variable comes
- * first, otherwise the `[registry]` `credential-provider` entry of
- * cargo's credentials file applies — which cargo, through 1.100,
- * merges over the configuration when it resolves registry
- * credentials, its definitions replacing the configuration's — and
- * otherwise the entry of the cargo configuration files, the
- * highest-precedence definition replacing the lower ones — the way
- * cargo replaces a lower-priority configuration value: a string in
+ * first, then the `[registry]` `credential-provider` entry of
+ * cargo's credentials file — which cargo, through 1.100, merges
+ * over the configuration, its definitions replacing the
+ * configuration's — and then the entry of the cargo configuration
+ * files, the highest-precedence definition replacing the lower
+ * ones. An entry replaces a lower-priority one the way cargo
+ * replaces any lower-priority configuration value: a string in
  * every version, an array since cargo 1.86 made the key
- * non-mergeable, cargo 1.85 and earlier concatenating the key's
- * array definitions instead, an obsolete corner this resolution
- * does not mirror. Its value
- * is a string or an array of strings; the first
+ * non-mergeable, while cargo 1.85 and earlier concatenate the key's
+ * array definitions instead — an obsolete corner this resolution
+ * does not mirror.
+ *
+ * The entry value is a string or an array of strings; the first
  * whitespace-separated token of a string, or the first array
- * element, names the provider, and the rest are its arguments, so an
- * array never lists more than one provider, and whitespace-only
+ * element, names the provider, and the rest are its arguments, so
+ * an array never lists more than one provider, and whitespace-only
  * values count as absent.
  *
  * Without a specific provider, the global provider lists apply: the
@@ -142,13 +143,13 @@ export async function usesCargoTokenProvider(
  * `credential-provider` in a higher-precedence source, leaves a
  * lower source's provider selected, where cargo would carry the
  * blank name into its provider invocation and fail. Otherwise every
- * global provider
- * list applies: the `[registry]` `global-credential-providers`
- * arrays of the cargo configuration files and of the credentials
- * file, and the `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS`
- * environment variable, whitespace-separated, concatenate the way
- * cargo does in every version. A selection without any entry equals
- * the built-in `cargo:token` default cargo falls back to.
+ * global provider list applies: the `[registry]`
+ * `global-credential-providers` arrays of the cargo configuration
+ * files and of the credentials file, and the
+ * `CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS` environment variable,
+ * whitespace-separated, concatenate the way cargo does in every
+ * version. A selection without any entry equals the built-in
+ * `cargo:token` default cargo falls back to.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger

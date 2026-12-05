@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Fai
 
 import type { CommitClassifier, GitCommit } from '@reelout/core'
-import { deriveCommitReleaseType, normalizeCommitFilter } from '@reelout/core'
+import {
+  deriveCommitReleaseType,
+  normalizeCommitClassifier,
+} from '@reelout/core'
 import { expect, test } from 'vitest'
 
-const classifier = normalizeCommitFilter({})
+const classifier = normalizeCommitClassifier({})
 
 const breakingCommit = {
   notes: [{ title: 'BREAKING CHANGE', text: '' }],
@@ -52,7 +55,7 @@ test('returns major for breaking changes when version is null or invalid', () =>
 })
 
 test('keeps classifier-derived major on zero-major versions', () => {
-  const majorClassifier = normalizeCommitFilter({ major: ['perf'] })
+  const majorClassifier = normalizeCommitClassifier({ major: ['perf'] })
 
   const commit = { type: 'perf' } as GitCommit
 
@@ -94,7 +97,7 @@ test('returns release type based on commit type and config', () => {
 })
 
 test('ignores version for non-breaking commits', () => {
-  const featClassifier = normalizeCommitFilter({ minor: ['feat'] })
+  const featClassifier = normalizeCommitClassifier({ minor: ['feat'] })
 
   const commit = { type: 'feat' } as GitCommit
 

@@ -99,7 +99,7 @@ test('resolves the version tag for a nameless entry package', async () => {
         packageManager: 'npm',
       })
     ).rejects.toMatchInlineSnapshot(
-      `[Error: Package version "undefined" in "packages/pkg3" is not a valid semantic version.]`
+      `[Error: Package version "undefined" in "packages/pkg3" is not a valid SemVer.]`
     )
 
     expect(

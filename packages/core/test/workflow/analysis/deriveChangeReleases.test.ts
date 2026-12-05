@@ -7,10 +7,10 @@ import type {
   ReleasePlan,
   ReleaseTypeHint,
 } from '@reelout/core'
-import { deriveChangeReleases, normalizeCommitFilter } from '@reelout/core'
+import { deriveChangeReleases, normalizeCommitClassifier } from '@reelout/core'
 import { expect, test } from 'vitest'
 
-const classifier = normalizeCommitFilter({
+const classifier = normalizeCommitClassifier({
   minor: ['feat'],
   patch: ['fix'],
 })

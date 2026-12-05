@@ -2,32 +2,32 @@
 // Copyright (c) 2026 Fai
 
 import {
-  isCredentialsRejected,
+  isCredentialRejection,
   isAuthenticatedRequestRejected,
 } from '@reelout/npm'
 import { expect, test } from 'vitest'
 
 test('matches the E401 registry error code', () => {
-  expect(isCredentialsRejected(new Error('npm error code E401'))).toBe(true)
+  expect(isCredentialRejection(new Error('npm error code E401'))).toBe(true)
 })
 
 test('matches the ENEEDAUTH registry error code', () => {
-  expect(isCredentialsRejected(new Error('ENEEDAUTH auth required'))).toBe(true)
+  expect(isCredentialRejection(new Error('ENEEDAUTH auth required'))).toBe(true)
 })
 
 test('matches the 401 Unauthorized rejection phrase', () => {
   expect(
-    isCredentialsRejected(new Error('401 Unauthorized: invalid auth token'))
+    isCredentialRejection(new Error('401 Unauthorized: invalid auth token'))
   ).toBe(true)
 })
 
 test('matches the Response Code: 401 rejection phrase', () => {
-  expect(isCredentialsRejected(new Error('Response Code: 401'))).toBe(true)
+  expect(isCredentialRejection(new Error('Response Code: 401'))).toBe(true)
 })
 
 test('matches the Unable to authenticate rejection phrase', () => {
   expect(
-    isCredentialsRejected(
+    isCredentialRejection(
       new Error(
         'Unable to authenticate, your authentication token seems invalid.'
       )
@@ -36,12 +36,12 @@ test('matches the Unable to authenticate rejection phrase', () => {
 })
 
 test('matches the not logged in rejection phrase', () => {
-  expect(isCredentialsRejected(new Error('You are not logged in.'))).toBe(true)
+  expect(isCredentialRejection(new Error('You are not logged in.'))).toBe(true)
 })
 
 test('matches the pnpm whoami unauthorized error code', () => {
   expect(
-    isCredentialsRejected(
+    isCredentialRejection(
       new Error(
         'ERR_PNPM_WHOAMI_UNAUTHORIZED You must be logged in to use whoami'
       )
@@ -51,7 +51,7 @@ test('matches the pnpm whoami unauthorized error code', () => {
 
 test('matches the pnpm whoami failure for a rejected token', () => {
   expect(
-    isCredentialsRejected(
+    isCredentialRejection(
       new Error(
         'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 401 Unauthorized'
       )
@@ -61,23 +61,23 @@ test('matches the pnpm whoami failure for a rejected token', () => {
 
 test('matches the Yarn Berry invalid authentication rejection', () => {
   expect(
-    isCredentialsRejected(new Error("Invalid authentication (as 'mock-user')"))
+    isCredentialRejection(new Error("Invalid authentication (as 'mock-user')"))
   ).toBe(true)
 })
 
 test('matches the Yarn Berry missing authentication rejection', () => {
   expect(
-    isCredentialsRejected(new Error('No authentication configured for request'))
+    isCredentialRejection(new Error('No authentication configured for request'))
   ).toBe(true)
 })
 
 test('matches the Yarn Berry invalid OTP token rejection', () => {
-  expect(isCredentialsRejected(new Error('Invalid OTP token'))).toBe(true)
+  expect(isCredentialRejection(new Error('Invalid OTP token'))).toBe(true)
 })
 
 test('ignores the pnpm whoami failure from a registry outage', () => {
   expect(
-    isCredentialsRejected(
+    isCredentialRejection(
       new Error(
         'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 502 Bad Gateway'
       )
@@ -87,7 +87,7 @@ test('ignores the pnpm whoami failure from a registry outage', () => {
 
 test('ignores the pnpm whoami failure for a missing registry route', () => {
   expect(
-    isCredentialsRejected(
+    isCredentialRejection(
       new Error(
         'ERR_PNPM_WHOAMI_FAILED Failed to find the current user: 404 Not Found'
       )
@@ -96,21 +96,21 @@ test('ignores the pnpm whoami failure for a missing registry route', () => {
 })
 
 test('matches a rejection carried as a plain string', () => {
-  expect(isCredentialsRejected('401 Unauthorized')).toBe(true)
+  expect(isCredentialRejection('401 Unauthorized')).toBe(true)
 })
 
 test('ignores unreachable registry errors', () => {
   expect(
-    isCredentialsRejected(new Error('getaddrinfo ENOTFOUND registry.npmjs.org'))
+    isCredentialRejection(new Error('getaddrinfo ENOTFOUND registry.npmjs.org'))
   ).toBe(false)
 })
 
 test('ignores not-found registry errors', () => {
-  expect(isCredentialsRejected(new Error('Response Code: 404'))).toBe(false)
+  expect(isCredentialRejection(new Error('Response Code: 404'))).toBe(false)
 })
 
 test('ignores request timeout errors', () => {
-  expect(isCredentialsRejected(new Error('request timed out: ETIMEDOUT'))).toBe(
+  expect(isCredentialRejection(new Error('request timed out: ETIMEDOUT'))).toBe(
     false
   )
 })
@@ -118,7 +118,7 @@ test('ignores request timeout errors', () => {
 test('matches the GitHub Packages under-scoped token whoami rejection', () => {
   const forbidden = new Error('npm error code E403\nnpm error 403 Forbidden')
 
-  expect(isCredentialsRejected(forbidden)).toBe(false)
+  expect(isCredentialRejection(forbidden)).toBe(false)
   expect(isAuthenticatedRequestRejected(forbidden)).toBe(true)
 })
 
@@ -167,6 +167,6 @@ test('ignores registry outages through the authenticated-request rejection check
 test('matches the Yarn Berry forbidden whoami rejection', () => {
   const forbidden = new Error('Response Code: 403 (Forbidden)')
 
-  expect(isCredentialsRejected(forbidden)).toBe(false)
+  expect(isCredentialRejection(forbidden)).toBe(false)
   expect(isAuthenticatedRequestRejected(forbidden)).toBe(true)
 })

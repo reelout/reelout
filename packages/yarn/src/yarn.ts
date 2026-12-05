@@ -12,7 +12,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
-  describeMissingAuthRemedySuffix,
+  formatMissingAuthRemedies,
   describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
@@ -84,7 +84,7 @@ export interface PluginOptions {
  * @returns A release plugin configured for Yarn workspace management and package publication.
  */
 const yarn = (options: PluginOptions = {}): ReleasePlugin => {
-  let inactive = false
+  let inactiveReason: string | undefined
 
   let publishSkipped = false
 
@@ -103,11 +103,9 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       if (!packageManager.isYarn) {
-        inactive = true
+        inactiveReason = `"${packageManager.name}" is the active package manager.`
 
-        context.logger.debug(
-          `Yarn plugin is inactive: "${packageManager.name}" is the active package manager.`
-        )
+        context.logger.debug(`Yarn plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }
@@ -131,10 +129,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
           context.logger.warn(colors.yellow(oidcVersionDiagnosis))
         }
 
-        const remedySuffix = describeMissingAuthRemedySuffix(
-          context,
-          packageManager
-        )
+        const remedySuffix = formatMissingAuthRemedies(context, packageManager)
 
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and
         // Yarn Classic from ".npmrc", so the message names the file the
@@ -161,7 +156,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     discover: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -189,7 +184,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     write: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -205,10 +200,8 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     publish: async (context, next) => {
-      if (inactive) {
-        context.logger.debug(
-          'Yarn plugin is inactive: another package manager is active.'
-        )
+      if (inactiveReason) {
+        context.logger.debug(`Yarn plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }

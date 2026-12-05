@@ -17,12 +17,12 @@ import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext, logger } from '../../../test/mock/context'
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@npmcli/config'), async (importActual) => importActual())
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const pkg1 = { location: '.' } as Package
@@ -116,7 +116,7 @@ test('returns npm and pnpm configuration environment variables when package mana
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
+    getPackageManagerVersion.mockResolvedValueOnce('10.12.1')
 
     await using env = await prepareAuth(context, pkg1, { isPnpm: true })
 
@@ -127,7 +127,7 @@ test('returns npm and pnpm configuration environment variables when package mana
       }
     `)
 
-    expect(getPackageManagerFullVersion).toHaveBeenCalledWith(cwd, 'pnpm', {
+    expect(getPackageManagerVersion).toHaveBeenCalledWith(cwd, 'pnpm', {
       env: context.env,
       signal: undefined,
     })
@@ -142,7 +142,7 @@ test('reads the pnpm version from the package manager information without spawni
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockClear()
+    getPackageManagerVersion.mockClear()
 
     await using env = await prepareAuth(context, pkg1, {
       isPnpm: true,
@@ -156,7 +156,7 @@ test('reads the pnpm version from the package manager information without spawni
       }
     `)
 
-    expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+    expect(getPackageManagerVersion).not.toHaveBeenCalled()
   })
 })
 
@@ -168,7 +168,7 @@ test('injects both credential key prefixes for pnpm releases past the dead zone'
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0')
+    getPackageManagerVersion.mockResolvedValueOnce('11.6.0')
 
     await using env = await prepareAuth(context, pkg1, { isPnpm: true })
 
@@ -189,15 +189,15 @@ test('resolves the pnpm version once per release context', async () => {
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockClear()
+    getPackageManagerVersion.mockClear()
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
-
-    await prepareAuth(context, pkg1, { isPnpm: true })
+    getPackageManagerVersion.mockResolvedValueOnce('10.12.1')
 
     await prepareAuth(context, pkg1, { isPnpm: true })
 
-    expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+    await prepareAuth(context, pkg1, { isPnpm: true })
+
+    expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -209,7 +209,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
       'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
@@ -225,7 +225,7 @@ test('rejects when the active pnpm release is the first dead zone release', asyn
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
       'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
@@ -241,7 +241,7 @@ test('rejects when the active pnpm release is a dead zone prerelease', async () 
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0-beta.1')
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
       'NPM_TOKEN could not be injected for pnpm 11.0.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
@@ -257,7 +257,7 @@ test('rejects when the active pnpm release predates the dead zone end as a prere
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.6.0-beta.1')
+    getPackageManagerVersion.mockResolvedValueOnce('11.6.0-beta.1')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
       'NPM_TOKEN could not be injected for pnpm 11.6.0-beta.1: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
@@ -273,7 +273,7 @@ test('rejects when the pnpm version cannot be resolved', async () => {
 
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
-    getPackageManagerFullVersion.mockResolvedValueOnce(undefined)
+    getPackageManagerVersion.mockResolvedValueOnce(undefined)
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
       'NPM_TOKEN could not be injected: the pnpm version could not be resolved, so configure the token in an .npmrc file, then retry the release.'

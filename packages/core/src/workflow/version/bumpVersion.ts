@@ -22,7 +22,7 @@ export interface BumpVersionOptions {
  *
  * @param options Version bump configuration including release type, identifier, and transition rules
  * @returns The bumped semantic version string, or `null` if no bump occurs
- * @throws If `options.version` is not a valid semantic version
+ * @throws If `options.version` is not a valid SemVer
  */
 export function bumpVersion(options: BumpVersionOptions): string | null {
   const { version } = options
@@ -30,7 +30,7 @@ export function bumpVersion(options: BumpVersionOptions): string | null {
   const parsed = semver.parse(version)
 
   if (!parsed) {
-    throw new Error(`Version "${version}" is not a valid semantic version.`)
+    throw new Error(`Version "${version}" is not a valid SemVer.`)
   }
 
   if (!options.release) {

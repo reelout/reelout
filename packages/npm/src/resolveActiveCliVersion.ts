@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { getPackageManagerFullVersion } from './getPackageManagerFullVersion'
+import { getPackageManagerVersion } from './getPackageManagerVersion'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import type { PackageManager } from './resolvePackageManager'
 
@@ -86,7 +86,7 @@ async function resolveQueriedCliVersion(
   let version = contextVersions.get(packageManager)
 
   if (version === undefined) {
-    version = getPackageManagerFullVersion(context.cwd, packageManager, {
+    version = getPackageManagerVersion(context.cwd, packageManager, {
       env: context.env,
       signal: context.signal,
     })

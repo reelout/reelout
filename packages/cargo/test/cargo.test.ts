@@ -1132,7 +1132,7 @@ test('does not retry credential rejections without a trusted-publishing session'
   expect(publishCrate).toHaveBeenCalledTimes(1)
 })
 
-test('rejects publish failures that are not publish-over conflicts', async () => {
+test('rejects publish failures that are not already-published rejections', async () => {
   mountManifest()
 
   context.plans = [createCompletePlan()]

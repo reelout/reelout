@@ -21,7 +21,8 @@ import {
   resolvePublishRegistry,
 } from './resolvePublishRegistry'
 
-export interface Env extends Readonly<NodeJS.ProcessEnv>, AsyncDisposable {}
+export interface PrepareAuthEnv
+  extends Readonly<NodeJS.ProcessEnv>, AsyncDisposable {}
 
 /**
  * Packages whose OIDC trusted publishing fell back to `NPM_TOKEN` or
@@ -211,7 +212,7 @@ export async function prepareAuth(
   context: ReleaseContext,
   pkg: Pick<Package, 'location' | 'name'>,
   packageManager: Partial<PackageManagerInfo>
-): Promise<Env | undefined> {
+): Promise<PrepareAuthEnv | undefined> {
   const token = context.env.NPM_TOKEN?.trim()
 
   if (!token) return
@@ -264,14 +265,14 @@ export async function prepareAuth(
       return
     }
 
-    return hideSymbols<Env>({
+    return hideSymbols<PrepareAuthEnv>({
       YARN_NPM_AUTH_TOKEN: token,
       async [Symbol.asyncDispose]() {},
     })
   }
 
   if (packageManager.isYarnClassic) {
-    return hideSymbols<Env>({
+    return hideSymbols<PrepareAuthEnv>({
       NPM_AUTH_TOKEN: token,
       [`npm_config_${getAuthTokenKey(registry)}`]: token,
       async [Symbol.asyncDispose]() {},
@@ -294,14 +295,14 @@ export async function prepareAuth(
       )
     }
 
-    return hideSymbols<Env>({
+    return hideSymbols<PrepareAuthEnv>({
       [`npm_config_${getAuthTokenKey(registry)}`]: token,
       [`pnpm_config_${getAuthTokenKey(registry)}`]: token,
       async [Symbol.asyncDispose]() {},
     })
   }
 
-  return hideSymbols<Env>({
+  return hideSymbols<PrepareAuthEnv>({
     [`npm_config_${getAuthTokenKey(registry)}`]: token,
     async [Symbol.asyncDispose]() {},
   })

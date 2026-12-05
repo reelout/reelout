@@ -5,10 +5,10 @@ import { resolveActiveCliVersion, type PackageManagerInfo } from '@reelout/npm'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { createMockContext } from '../../../test/mock/context'
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const npm: PackageManagerInfo = {
@@ -30,7 +30,7 @@ const pnpm: PackageManagerInfo = {
 }
 
 beforeEach(() => {
-  getPackageManagerFullVersion.mockResolvedValue('11.5.1')
+  getPackageManagerVersion.mockResolvedValue('11.5.1')
 })
 
 test('prefers the inspected CLI version without querying the CLI', async () => {
@@ -40,7 +40,7 @@ test('prefers the inspected CLI version without querying the CLI', async () => {
     resolveActiveCliVersion(context, { ...npm, version: '11.5.1' })
   ).resolves.toBe('11.5.1')
 
-  expect(getPackageManagerFullVersion).not.toHaveBeenCalled()
+  expect(getPackageManagerVersion).not.toHaveBeenCalled()
 })
 
 test('queries the CLI version once per release context', async () => {
@@ -50,7 +50,7 @@ test('queries the CLI version once per release context', async () => {
 
   await expect(resolveActiveCliVersion(context, npm)).resolves.toBe('11.5.1')
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
 })
 
 test('serves the pnpm version through the cached pnpm version lookup', async () => {
@@ -60,7 +60,7 @@ test('serves the pnpm version through the cached pnpm version lookup', async () 
 
   await expect(resolveActiveCliVersion(context, pnpm)).resolves.toBe('11.5.1')
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
 })
 
 test('queries the CLI version again for another release context', async () => {
@@ -76,5 +76,5 @@ test('queries the CLI version again for another release context', async () => {
     '11.5.1'
   )
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(2)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(2)
 })

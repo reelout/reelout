@@ -295,7 +295,7 @@ async function buildCargoPackage(
 
   if (!isSemVer(resolvedVersion)) {
     throw new Error(
-      `Package version "${resolvedVersion}" in "${packageDir}" is not a valid semantic version.`
+      `Package version "${resolvedVersion}" in "${packageDir}" is not a valid SemVer.`
     )
   }
 

@@ -339,7 +339,7 @@ test('warns before deleting a stale local tag, keeps it in dry-run mode, and del
         tagLoggerMock.mock.calls.some(
           ([message]) =>
             message ===
-            '[DRY RUN] Local tag "v1" would be deleted because the remote no longer reports it.'
+            '[33m[DRY RUN] Local tag "v1" would be deleted because the remote no longer reports it.[39m'
         )
       ).toBe(true)
 
@@ -353,7 +353,7 @@ test('warns before deleting a stale local tag, keeps it in dry-run mode, and del
         tagLoggerMock.mock.calls.some(
           ([message]) =>
             message ===
-            'Local tag "v1" is being deleted because the remote no longer reports it.'
+            '[33mLocal tag "v1" is being deleted because the remote no longer reports it.[39m'
         )
       ).toBe(true)
     })

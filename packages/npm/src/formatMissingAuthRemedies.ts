@@ -17,7 +17,7 @@ import type { PackageManagerInfo } from './inspectPackageManager'
  * @param packageManager Information about the active package manager
  * @returns The formatted remedies, empty when none apply
  */
-export function describeMissingAuthRemedySuffix(
+export function formatMissingAuthRemedies(
   context: Pick<ReleaseContext, 'env'>,
   packageManager: Partial<PackageManagerInfo>
 ): string {
