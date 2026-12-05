@@ -86,30 +86,31 @@ test('renders formatted help output when options are configured', async () => {
     A modern release tool
 
     Options:
-      --filter <pattern>               Release only packages whose names match the
-                                       glob patterns (for example, \`@scope/pkg-*\`);
-                                       repeat the flag to combine patterns or prefix
-                                       with \`!\` to exclude matches.
-      --type <string>                  Choose a release type instead of deriving it
-                                       from commits; use \`auto\` to analyze commits.
+      --filter <pattern>               Release only the packages matching the glob
+                                       patterns (for example, \`@scope/pkg-*\`).
+                                       Repeat the flag to combine patterns; prefix
+                                       one with \`!\` to exclude matches.
+      --type <string>                  Force a release type instead of deriving it
+                                       from commits; \`auto\` analyzes commits.
                                        (choices: "auto", "major", "minor", "patch")
       --qualifier <boolean or string>  Set the SemVer prerelease identifier (for
-                                       example, \`beta\`); use \`false\` to disable it
-                                       or \`true\` to follow branch rules.
+                                       example, \`beta\`); \`false\` disables it and
+                                       \`true\` follows branch rules.
       --channel <boolean or string>    Set the release channel (for example,
-                                       \`beta\`); use \`false\` to disable it or \`true\`
-                                       to follow branch rules.
-      --allow-empty                    Run the release workflow even when no
-                                       releasable changes are detected.
+                                       \`beta\`); \`false\` disables it and \`true\`
+                                       follows branch rules.
+      --allow-empty                    Release even when no releasable changes are
+                                       detected.
       --dry-run                        Preview the release without writing files,
                                        creating commits or tags, or publishing
-                                       packages or releases.
-      --strict                         Turn missing-credential skipping into errors,
-                                       for pipelines that must publish everything.
-      --debug                          Enable verbose logging for troubleshooting.
-                                       (default: false)
-      -v, --version                    Display the version number.
-      -h, --help                       Display command usage and options.
+                                       anything.
+      --strict                         Fail on missing credentials instead of
+                                       skipping the step, for pipelines that must
+                                       publish everything.
+      --debug                          Enable verbose logging and stream publish
+                                       command output. (default: false)
+      -v, --version                    Print the version number.
+      -h, --help                       Print command usage and options.
     "
   `)
 })
@@ -129,12 +130,12 @@ test('registers default release options when program is created', async () => {
     [
       [
         "--filter <pattern>",
-        "Release only packages whose names match the glob patterns (for example, \`@scope/pkg-*\`); repeat the flag to combine patterns or prefix with \`!\` to exclude matches.",
+        "Release only the packages matching the glob patterns (for example, \`@scope/pkg-*\`). Repeat the flag to combine patterns; prefix one with \`!\` to exclude matches.",
         undefined,
       ],
       [
         "--type <string>",
-        "Choose a release type instead of deriving it from commits; use \`auto\` to analyze commits.",
+        "Force a release type instead of deriving it from commits; \`auto\` analyzes commits.",
         [
           "auto",
           "major",
@@ -144,32 +145,32 @@ test('registers default release options when program is created', async () => {
       ],
       [
         "--qualifier <boolean or string>",
-        "Set the SemVer prerelease identifier (for example, \`beta\`); use \`false\` to disable it or \`true\` to follow branch rules.",
+        "Set the SemVer prerelease identifier (for example, \`beta\`); \`false\` disables it and \`true\` follows branch rules.",
         undefined,
       ],
       [
         "--channel <boolean or string>",
-        "Set the release channel (for example, \`beta\`); use \`false\` to disable it or \`true\` to follow branch rules.",
+        "Set the release channel (for example, \`beta\`); \`false\` disables it and \`true\` follows branch rules.",
         undefined,
       ],
       [
         "--allow-empty",
-        "Run the release workflow even when no releasable changes are detected.",
+        "Release even when no releasable changes are detected.",
         undefined,
       ],
       [
         "--dry-run",
-        "Preview the release without writing files, creating commits or tags, or publishing packages or releases.",
+        "Preview the release without writing files, creating commits or tags, or publishing anything.",
         undefined,
       ],
       [
         "--strict",
-        "Turn missing-credential skipping into errors, for pipelines that must publish everything.",
+        "Fail on missing credentials instead of skipping the step, for pipelines that must publish everything.",
         undefined,
       ],
       [
         "--debug",
-        "Enable verbose logging for troubleshooting.",
+        "Enable verbose logging and stream publish command output.",
         undefined,
       ],
     ]
