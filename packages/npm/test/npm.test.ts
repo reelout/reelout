@@ -238,7 +238,7 @@ npm error code E_STAGE_REQUIRED
 npm error 403 Forbidden - direct publishing is disabled for this package: use staged publishing`
   )
 
-const provideOIDCAuth = () => {
+const provideOidcEnvironmentTokens = () => {
   context.env = {
     NPM_ID_TOKEN: 'mock-id-token',
     GITLAB_CI: 'true',
@@ -1929,7 +1929,7 @@ test('publishes without a whoami pre-flight when NPM_ID_TOKEN is available', asy
 })
 
 test('verifies trusted publishing before probing publishable plans', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -1955,7 +1955,7 @@ test('verifies trusted publishing before probing publishable plans', async () =>
 test('verifies trusted publishing in dry-run mode', async () => {
   using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2186,7 +2186,7 @@ test('publishes without a whoami pre-flight when GitHub Actions OIDC tokens are 
 })
 
 test('probes each complete release plan before publishing when the version is absent', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2222,7 +2222,7 @@ test('probes each complete release plan before publishing when the version is ab
 })
 
 test('skips the publish and syncs the dist-tag when the registry already has an identical version', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.releaseChannel = 'next'
 
@@ -2278,7 +2278,7 @@ test('skips the publish and syncs the dist-tag when the registry already has an 
 })
 
 test('does not run a dist-tag command when the channel tag already points at the released version', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.releaseChannel = 'next'
 
@@ -2312,7 +2312,7 @@ test('does not run a dist-tag command when the channel tag already points at the
 })
 
 test('syncs the default latest dist-tag when no release channel is set', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2334,7 +2334,7 @@ test('syncs the default latest dist-tag when no release channel is set', async (
 })
 
 test('skips the publish of an identical version reported as a one-element array', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2359,7 +2359,7 @@ test('skips the publish of an identical version reported as a one-element array'
 })
 
 test('skips downloading the published tarball when its recorded integrity matches the packed tarball', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2386,7 +2386,7 @@ test('skips downloading the published tarball when its recorded integrity matche
 })
 
 test('compares content after download when the recorded integrity does not match the packed tarball', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2417,7 +2417,7 @@ test('compares content after download when the recorded integrity does not match
 })
 
 test('rejects before any publish when the registry version content cannot be verified as identical', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2441,7 +2441,7 @@ test('rejects before any publish when the registry version content cannot be ver
 })
 
 test('rejects before any publish when the published manifest lacks a tarball URL', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2464,7 +2464,7 @@ test('rejects before any publish when the published manifest lacks a tarball URL
 })
 
 test('rejects before any publish when the published tarball cannot be downloaded', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2484,7 +2484,7 @@ test('rejects before any publish when the published tarball cannot be downloaded
 })
 
 test('rejects before any publish when the local tarball cannot be packed', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2531,7 +2531,7 @@ test('rejects when the probe fails with an authentication error', async () => {
 })
 
 test('rejects when the probe output cannot be parsed', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2547,7 +2547,7 @@ test('rejects when the probe output cannot be parsed', async () => {
 })
 
 test('rejects when the probe output is not a manifest object', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2563,7 +2563,7 @@ test('rejects when the probe output is not a manifest object', async () => {
 })
 
 test('previews identical-version skips in dry-run without publishing or syncing dist-tags', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.dryRun = true
   context.releaseChannel = 'next'
@@ -2602,7 +2602,7 @@ test('previews identical-version skips in dry-run without publishing or syncing 
 })
 
 test('treats a mid-publish already-published rejection with identical content as published', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.releaseChannel = 'next'
 
@@ -2656,7 +2656,7 @@ test('treats a mid-publish already-published rejection with identical content as
 })
 
 test('rethrows the original publish error when the mid-publish race published different content', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2680,7 +2680,7 @@ test('rethrows the original publish error when the mid-publish race published di
 })
 
 test('rethrows the original publish error when the version is still absent after the race', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2698,7 +2698,7 @@ test('rethrows the original publish error when the version is still absent after
 })
 
 test('rethrows the original publish error when the version cannot be re-probed after the race', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2726,7 +2726,7 @@ npm error 500 Internal server error`
 })
 
 test('rethrows non-race publish failures without re-probing', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2744,7 +2744,7 @@ test('rethrows non-race publish failures without re-probing', async () => {
 })
 
 test('falls back to staged publishing when the registry requires staging', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2774,7 +2774,7 @@ test('falls back to staged publishing when the registry requires staging', async
 })
 
 test('names the pnpm stage commands in the staged summary', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   resolvePackageManager.mockResolvedValue('pnpm')
 
@@ -2796,7 +2796,7 @@ test('names the pnpm stage commands in the staged summary', async () => {
 })
 
 test('rethrows the stage-required rejection when the stage option disables the fallback', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2819,7 +2819,7 @@ test('rethrows the stage-required rejection when the stage option disables the f
 })
 
 test('rethrows the stage-required rejection when the package targets another registry', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -2842,7 +2842,7 @@ test('rethrows the stage-required rejection when the package targets another reg
 })
 
 test('fails the release when the staged retry also fails', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2860,7 +2860,7 @@ test('fails the release when the staged retry also fails', async () => {
 })
 
 test('does not probe private, unnamed, unversioned, or foreign-provider plans', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
@@ -2893,7 +2893,7 @@ test('does not probe private, unnamed, unversioned, or foreign-provider plans', 
 })
 
 test('probes with pnpm view and syncs the dist-tag when the workspace uses pnpm', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.releaseChannel = 'next'
 
@@ -2931,7 +2931,7 @@ test('probes with pnpm view and syncs the dist-tag when the workspace uses pnpm'
 })
 
 test('publishes when pnpm reports the version as missing', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   resolvePackageManager.mockResolvedValue('pnpm')
 
@@ -3019,7 +3019,7 @@ test('probes with injected NPM_TOKEN credentials and publishes when the version 
 })
 
 test('skips the publish after comparing real fixture tarballs end to end', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   context.releaseChannel = 'next'
 
@@ -3059,7 +3059,7 @@ test('skips the publish after comparing real fixture tarballs end to end', async
 })
 
 test('rejects before any publish when real fixture tarball content differs', async () => {
-  provideOIDCAuth()
+  provideOidcEnvironmentTokens()
 
   mountPackageFixture()
 
