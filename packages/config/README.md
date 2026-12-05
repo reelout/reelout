@@ -1,9 +1,9 @@
 # @reelout/config
 
 Configuration discovery and normalization for
-[ReelOut](https://github.com/reelout/reelout). The package uses
-[cosmiconfig](https://github.com/cosmiconfig/cosmiconfig) to find user settings,
-merges them with the defaults, and normalizes the result.
+[ReelOut](https://github.com/reelout/reelout). The package finds user
+settings with [cosmiconfig](https://github.com/cosmiconfig/cosmiconfig),
+merges them over the defaults, and normalizes the result.
 
 ## Installation
 

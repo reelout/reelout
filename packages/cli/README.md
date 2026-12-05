@@ -1,8 +1,9 @@
 # @reelout/cli
 
-Command-line interface for [ReelOut](https://github.com/reelout/reelout), a
-plugin-driven release automation toolkit for monorepos. This package provides
-the Commander program factory used by the `reelout` executable.
+The command-line interface of
+[ReelOut](https://github.com/reelout/reelout), a plugin-driven release
+toolkit for monorepos. This package builds the Commander program that the
+`reelout` executable runs.
 
 ## Installation
 
@@ -24,7 +25,7 @@ const program = await createProgram({
   name: 'reelout',
   version: '1.0.0',
   description:
-    'Plugin-driven release automation for monorepos, with built-in npm, Cargo, Git, GitHub, and GitLab support.',
+    'Turn Conventional Commits into monorepo releases: versions, changelogs, tags, and npm, Cargo, GitHub, and GitLab publishing — driven by plugins.',
   cwd: process.cwd(),
   env: process.env,
   stdout: process.stdout,

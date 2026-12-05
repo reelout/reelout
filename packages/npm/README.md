@@ -1,9 +1,9 @@
 # @reelout/npm
 
-npm integration for [ReelOut](https://github.com/reelout/reelout). The plugin
-resolves the workspace, updates package manifests and internal dependency
-ranges, and publishes packages. The package also exports manifest, workspace,
-and publishing utilities for standalone use.
+npm integration for [ReelOut](https://github.com/reelout/reelout). The
+plugin resolves the workspace, updates package manifests and internal
+dependency ranges, and publishes packages. The package also exports
+manifest, workspace, and publishing utilities for standalone use.
 
 ## Installation
 
@@ -43,9 +43,9 @@ The plugin accepts `workspace`, `access`, `provenance`, and `stage` options.
 
 By default, the plugin enables provenance only when `package.json` defines a
 valid `repository` that matches the current Git remote and the repository is
-public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for this
-check. When `provenance` is `true`, npm also requires a `repository` field in
-the published `package.json` to generate provenance attestations.
+public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for
+this check. When `provenance` is `true`, npm also requires a `repository`
+field in the published `package.json` to generate provenance attestations.
 
 The `stage` option controls npm staged publishing: `true` stages every
 package for later approval instead of publishing it immediately, `false`

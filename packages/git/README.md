@@ -1,8 +1,8 @@
 # @reelout/git
 
-Git integration plugin for [ReelOut](https://github.com/reelout/reelout). It
-creates the release commit, pushes tags, and removes tags it created if a later
-release step fails.
+Git integration for [ReelOut](https://github.com/reelout/reelout). The
+plugin creates the release commit, pushes tags, and removes the tags it
+created when a later release step fails.
 
 ## Installation
 
@@ -17,8 +17,9 @@ This ESM-only package requires Node.js `>=24.15`.
 
 ## Usage
 
-The default configuration includes this plugin; it activates for every
-release. Reference it explicitly in the `plugins` array to pin or reorder it:
+The default configuration includes this plugin, and it activates for every
+release. Reference it explicitly in the `plugins` array to pin or reorder
+it:
 
 ```ts
 export default {

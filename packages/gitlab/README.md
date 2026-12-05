@@ -1,9 +1,10 @@
 # @reelout/gitlab
 
-GitLab Releases integration for [ReelOut](https://github.com/reelout/reelout).
-The plugin creates a GitLab release for each release tag, overwrites an
-existing release for a planned tag with the freshly generated name and
-description, and restores or removes what it changed if a later step fails.
+GitLab Releases integration for
+[ReelOut](https://github.com/reelout/reelout). The plugin creates a GitLab
+release for each release tag, overwrites an existing release for a planned
+tag with the freshly generated name and description, and restores or removes
+what it changed when a later step fails.
 
 ## Installation
 
@@ -39,8 +40,8 @@ export default {
 }
 ```
 
-Set the `GITLAB_TOKEN` environment variable to authenticate with GitLab.
-The plugin verifies the token during the `configure` stage: without it, the
+Set the `GITLAB_TOKEN` environment variable to authenticate with GitLab. The
+plugin verifies the token during the `configure` stage: without it, the
 GitLab publishing step is skipped (or fails the release in strict mode), and
 a token GitLab rejects fails the release before any release is created.
 

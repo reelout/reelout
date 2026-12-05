@@ -6,19 +6,19 @@ public API surface and is maintained by hand. The generated API reference
 the root package re-exports must be reflected here.
 
 The `reelout` package re-exports a curated set of APIs from `@reelout/cli`,
-`@reelout/config`, `@reelout/context`, and `@reelout/core`. Import integration
-plugins such as `@reelout/npm`, `@reelout/yarn`, `@reelout/cargo`,
-`@reelout/git`, `@reelout/github`, and `@reelout/gitlab` from their respective
-packages, and import further building blocks directly from the package that
-provides them.
+`@reelout/config`, `@reelout/context`, and `@reelout/core`. Import
+integration plugins such as `@reelout/npm`, `@reelout/yarn`,
+`@reelout/cargo`, `@reelout/git`, `@reelout/github`, and `@reelout/gitlab`
+from their respective packages, and import further building blocks directly
+from the package that provides them.
 
 ReelOut is ESM-only and requires Node.js >= 24.15.
 
 ## Running a release
 
 The CLI combines resolved configuration, a release context, instantiated
-plugins, and the workflow executor. This example runs that workflow in dry-run
-mode:
+plugins, and the workflow executor. This example runs that workflow in
+dry-run mode:
 
 ```ts
 // run-release.ts
@@ -53,11 +53,11 @@ await executeReleaseWorkflow(context, plugins)
 ```
 
 `createContext` accepts the options the CLI derives from flags: `filter`,
-`type`, `qualifier`, `channel`, `allowEmpty`, `dryRun`, `strict`, and `debug`.
-Pass an optional `signal` (`AbortSignal`) to cancel the workflow. Set
-`dryRun: false` or omit it to perform a real release. Pass `strict: true` to
-turn missing-credential skipping into errors, matching the CLI's `--strict`
-flag.
+`type`, `qualifier`, `channel`, `allowEmpty`, `dryRun`, `strict`, and
+`debug`. Pass an optional `signal` (`AbortSignal`) to cancel the workflow.
+Set `dryRun: false` or omit it to perform a real release. Pass
+`strict: true` to turn missing-credential skipping into errors, matching the
+CLI's `--strict` flag.
 
 ## Resolving configuration
 
@@ -78,16 +78,17 @@ const merged = mergeConfig(defaultConfig, {
 })
 ```
 
-See the [Configuration](./02-config.md) guide for the config format and defaults.
+See the [Configuration](./02-config.md) guide for the config format and
+defaults.
 
 `validateUserConfig(config, filepath)` applies the same validation
-`resolveConfig` runs, so custom tooling can reject an invalid
-configuration before a release starts.
+`resolveConfig` runs, so custom tooling can reject an invalid configuration
+before a release starts.
 
 ## Building a custom CLI
 
-`createProgram` creates the Commander program used by the `reelout` binary. Use
-it to embed the CLI in another application or customize its name and metadata:
+`createProgram` creates the Commander program used by the `reelout` binary.
+Embed it in another application, or customize its name and metadata:
 
 ```ts
 // my-cli.ts
@@ -108,12 +109,14 @@ await program.parseAsync(process.argv)
 ```
 
 `createProcessAbortSignal` returns an `AbortSignal` that fires on `SIGINT` or
-`SIGTERM`. When the signal fires between phases, the workflow stops, still runs
-`finalize` middleware for cleanup, and rejects with a cancellation error.
+`SIGTERM`. When the signal fires between phases, the workflow stops, still
+runs `finalize` middleware for cleanup, and rejects with a cancellation
+error.
 
 ## Standalone utilities
 
-The re-exported packages expose the workflow's building blocks, which you can use independently:
+The re-exported packages expose the workflow's building blocks, which you
+can use independently:
 
 - **Versioning** — `bumpVersion`, `generateGitTagName`, `generateReleaseCommitMessage`, `buildReleaseNotes`
 - **Git** — `parseGitCommit`, `pushGitChanges`, `restoreFullGitHistory`, `readGitHistory`

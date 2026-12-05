@@ -1,8 +1,8 @@
 # @reelout/core
 
-Release engine for [ReelOut](https://github.com/reelout/reelout). This package
-provides the plugin architecture, workflow executor, and shared Git,
-versioning, and configuration utilities.
+The release engine of [ReelOut](https://github.com/reelout/reelout): the
+plugin architecture, workflow executor, and shared Git, versioning, and
+configuration utilities.
 
 ## Installation
 

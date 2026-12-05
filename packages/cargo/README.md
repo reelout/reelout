@@ -20,9 +20,9 @@ This ESM-only package requires Node.js `>=24.15`.
 ## Usage
 
 The default configuration includes this plugin. It activates only when the
-workspace root has a `Cargo.toml` and stays inactive otherwise, so
-non-Rust repositories run it without side effects. Pass options as a tuple
-when needed:
+workspace root has a `Cargo.toml` and stays inactive otherwise, so non-Rust
+repositories run it without side effects. Pass options as a tuple when
+needed:
 
 ```ts
 export default {

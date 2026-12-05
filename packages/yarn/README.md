@@ -1,15 +1,15 @@
 # @reelout/yarn
 
-Yarn integration for [ReelOut](https://github.com/reelout/reelout). The plugin
-resolves Yarn workspaces (Classic and Berry), updates package manifests and
-internal dependency ranges, and publishes packages with the active Yarn
-version.
+Yarn integration for [ReelOut](https://github.com/reelout/reelout). The
+plugin resolves Yarn workspaces (Classic and Berry), updates package
+manifests and internal dependency ranges, and publishes packages with the
+active Yarn version.
 
 ## Installation
 
 This plugin is **opt-in**: the `reelout` CLI does not include it through
-`@reelout/config`. Install it and register it in your configuration to publish
-Yarn workspaces.
+`@reelout/config`. Install it and register it in your configuration to
+publish Yarn workspaces.
 
 ```sh
 npm install @reelout/yarn
@@ -38,10 +38,10 @@ export default {
 ```
 
 The plugin activates only when Yarn (Classic or Berry) is the active package
-manager of the workspace and stays inactive otherwise, so non-Yarn repositories
-run it without side effects. When it activates, the npm plugin stays inactive
-instead, so packages publish through Yarn. The plugin accepts `workspace`,
-`access`, `provenance`, and `stage` options.
+manager of the workspace and stays inactive otherwise, so non-Yarn
+repositories run it without side effects. When it activates, the npm plugin
+stays inactive instead, so packages publish through Yarn. The plugin accepts
+`workspace`, `access`, `provenance`, and `stage` options.
 
 Yarn releases authenticate with registry credentials: an `NPM_TOKEN`
 environment variable, ambient `.npmrc` authentication (Yarn Classic), or
@@ -62,10 +62,10 @@ and `yarn npm stage approve <stage-id>` commands. Approving a staged
 publication requires an interactive 2FA prompt, so it stays a manual step.
 Yarn Classic cannot stage and fails when staging is requested.
 
-By default, the plugin enables provenance only when `package.json` defines a
-valid `repository` that matches the current Git remote and the repository is
-public. Provenance attestations require Yarn Berry; Yarn Classic publishes
-without them.
+By default, the plugin enables provenance only when `package.json` defines
+a valid `repository` that matches the current Git remote and the repository
+is public. Provenance attestations require Yarn Berry; Yarn Classic
+publishes without them.
 
 Before publishing, the plugin verifies that the registry credentials grant
 publish permission for each scheduled package. It checks existing packages

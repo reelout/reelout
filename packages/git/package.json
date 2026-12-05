@@ -1,7 +1,7 @@
 {
   "name": "@reelout/git",
   "version": "0.11.4",
-  "description": "Git plugin for creating release commits, pushing tags, and rolling back tags on failure.",
+  "description": "ReelOut plugin that creates the release commit, pushes tags, and rolls the tags back when a later step fails.",
   "keywords": [
     "release",
     "versioning",

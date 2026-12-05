@@ -1,7 +1,7 @@
 {
   "name": "@reelout/yarn",
   "version": "0.3.7",
-  "description": "Yarn plugin for discovering workspaces, updating manifests and dependency ranges, and publishing packages with Yarn Classic and Yarn Berry.",
+  "description": "ReelOut plugin that resolves Yarn workspaces (Classic and Berry), bumps package manifests and dependency ranges, and publishes through the active Yarn.",
   "keywords": [
     "release",
     "versioning",

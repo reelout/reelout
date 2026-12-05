@@ -1,9 +1,9 @@
 # ReelOut documentation
 
-ReelOut automates monorepo releases by analyzing
-[Conventional Commits](https://conventionalcommits.org), planning package
-version changes, updating manifests and changelogs, creating tags, and
-publishing through plugins.
+ReelOut automates monorepo releases: it analyzes
+[Conventional Commits](https://conventionalcommits.org), plans version
+changes per package, updates manifests and changelogs, creates tags, and
+publishes — all through plugins.
 
 ## Start here
 
