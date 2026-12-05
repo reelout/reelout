@@ -128,7 +128,7 @@ test('rethrows the publish error when the concurrent version is yanked', async (
   expect(isIdentical).not.toHaveBeenCalled()
 
   expect(debugLogger).toHaveBeenCalledWith(
-    'Version "a@1.2.3" was yanked after being published concurrently, so the publish conflict cannot be treated as resolved.'
+    'Version "a@1.2.3" was yanked after being published concurrently, so the already-published rejection cannot be treated as resolved.'
   )
 })
 

@@ -323,6 +323,24 @@ test('fails the release when the exchange rejection detail carries trailing peri
   expect((error as Error).cause).toBeUndefined()
 })
 
+test('fails the release when the exchange rejection detail ends with other terminal punctuation', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange(403, {
+    errors: [{ detail: 'crate is not configured for trusted publishing!' }],
+  })
+
+  const error: unknown = await verifyTrustedPublishing(context).catch(
+    (err) => err
+  )
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Trusted publishing could not be verified: HTTP 403: crate is not configured for trusted publishing.]`
+  )
+
+  expect((error as Error).cause).toBeUndefined()
+})
+
 test('fails the release when the exchange rejection carries no detail', async () => {
   context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
 

@@ -19,9 +19,9 @@ import type { SparseIndexClient } from './sparseIndex'
  * publish error.
  *
  * @param context Release context containing environment, plans, and logger
- * @param plan The publishable plan whose publish hit the conflict
+ * @param plan The publishable plan whose publish was rejected as already published
  * @param index The shared sparse index client
- * @param originalError The publish error reporting the conflict
+ * @param originalError The publish error reporting the already-published version
  * @returns A promise that resolves when the concurrent publication is
  * verified
  * @throws The original publish error when the concurrent publication is
@@ -41,7 +41,7 @@ export async function recoverFromAlreadyPublishedRejection(
     { index, fresh: true }
   ).catch((error: unknown) => {
     context.logger.debug(
-      `Version "${target}" could not be re-probed after a publish conflict: ${formatError(error)}`
+      `Version "${target}" could not be re-probed after an already-published rejection: ${formatError(error)}`
     )
 
     return null
@@ -53,7 +53,7 @@ export async function recoverFromAlreadyPublishedRejection(
 
   if (probe.yanked) {
     context.logger.debug(
-      `Version "${target}" was yanked after being published concurrently, so the publish conflict cannot be treated as resolved.`
+      `Version "${target}" was yanked after being published concurrently, so the already-published rejection cannot be treated as resolved.`
     )
 
     throw originalError

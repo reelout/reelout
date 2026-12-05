@@ -434,7 +434,7 @@ function readErrorDetail(body: unknown): string {
       typeof error.detail === 'string' &&
       error.detail
     ) {
-      return `: ${error.detail.replace(/\.+$/, '')}`
+      return `: ${error.detail.replace(/[.!?]+$/, '')}`
     }
   }
 
