@@ -6,7 +6,8 @@
     "release",
     "versioning",
     "gitlab",
-    "releases"
+    "releases",
+    "gitbeaker"
   ],
   "repository": {
     "type": "git",

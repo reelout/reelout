@@ -1,7 +1,7 @@
 {
   "name": "reelout",
   "version": "0.17.7",
-  "description": "Plugin-driven release automation for monorepos, with built-in npm and Cargo support.",
+  "description": "Plugin-driven release automation for monorepos, with built-in npm, Cargo, Git, GitHub, and GitLab support.",
   "keywords": [
     "release",
     "monorepo",
@@ -9,6 +9,7 @@
     "changelog",
     "conventional-commits",
     "npm",
+    "yarn",
     "cargo",
     "git",
     "github",
