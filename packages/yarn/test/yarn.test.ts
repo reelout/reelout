@@ -33,7 +33,7 @@ const downloadPublishedTarball = vi.hoisted(() => vi.fn())
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
-const getPackageManagerVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerMajorVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -61,8 +61,8 @@ vi.mock(
   }
 )
 
-vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
-  getPackageManagerVersion,
+vi.mock(import('@reelout/npm/getPackageManagerMajorVersion'), () => ({
+  getPackageManagerMajorVersion,
 }))
 
 vi.mock(import('@reelout/npm/publishPackage'), () => ({
@@ -198,7 +198,7 @@ beforeEach(() => {
   vi.resetAllMocks()
 
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(4)
+  getPackageManagerMajorVersion.mockResolvedValue(4)
 
   execCommand.mockImplementation(
     async (command: string, args: readonly string[]) => {
@@ -321,7 +321,7 @@ test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists', 
 })
 
 test('names the Yarn Classic remedy when OIDC environment tokens exist under Yarn Classic', async () => {
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   provideYarnOidcAuth()
 
@@ -786,7 +786,7 @@ test('treats yarn berry fallback metadata for a missing version as absent', asyn
 test('probes with npm view and packs with yarn pack when the workspace uses yarn classic', async () => {
   provideNpmTokenAuth()
 
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   context.releaseChannel = 'next'
 

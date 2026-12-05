@@ -2,15 +2,18 @@
 // Copyright (c) 2026 Fai
 
 import { Gitlab } from '@gitbeaker/rest'
-import type { GitRepository, ReleaseContext, ReleasePlan } from '@reelout/core'
+import type {
+  GitRepository,
+  ReleaseContext,
+  ReleasePlan,
+  ReleaseRollback,
+} from '@reelout/core'
+import { colors } from 'consola/utils'
 import { deleteRelease } from './deleteRelease'
 import { fetchRelease } from './fetchRelease'
 import { restoreRelease } from './restoreRelease'
 
-/**
- * Rollback callback returned after a release was created or overwritten.
- */
-export type ReleaseRollback = () => Promise<void>
+export type { ReleaseRollback } from '@reelout/core'
 
 /**
  * Create or overwrite a GitLab release for a package tag.
@@ -53,7 +56,9 @@ export async function createRelease(
     })
 
     context.logger.warn(
-      `GitLab release for tag "${tagName}" already exists: its name and description were overwritten with the freshly generated content.`
+      colors.yellow(
+        `GitLab release for tag "${tagName}" already exists: its name and description were overwritten with the freshly generated content.`
+      )
     )
 
     return () => restoreRelease(plan, existing, token, repository)

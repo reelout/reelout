@@ -25,8 +25,8 @@ const outputStreams = vi.hoisted(
     }[]
 )
 const resolvePackageManager = vi.hoisted(() => vi.fn())
+const getPackageManagerMajorVersion = vi.hoisted(() => vi.fn())
 const getPackageManagerVersion = vi.hoisted(() => vi.fn())
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => {
@@ -39,12 +39,12 @@ vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
   resolvePackageManager,
 }))
 
-vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
-  getPackageManagerVersion,
+vi.mock(import('@reelout/npm/getPackageManagerMajorVersion'), () => ({
+  getPackageManagerMajorVersion,
 }))
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const plan = {
@@ -298,7 +298,7 @@ test('skips publishing when release version is null', async () => {
 
 test('publishes package successfully using npm with various command options', async () => {
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerFullVersion.mockResolvedValue('12.1.0')
+  getPackageManagerVersion.mockResolvedValue('12.1.0')
 
   await publishPackage(context, plan)
   await publishPackage(context, plan, { dryRun: true })
@@ -401,7 +401,7 @@ test('publishes package successfully using npm with various command options', as
 
 test('publishes package successfully using pnpm with git check bypass flags and options', async () => {
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('11.6.0')
+  getPackageManagerVersion.mockResolvedValue('11.6.0')
 
   await publishPackage(context, plan)
   await publishPackage(context, plan, { dryRun: true })
@@ -516,7 +516,7 @@ test('publishes package successfully using pnpm with git check bypass flags and 
 
 test('warns once when a Yarn Classic dry-run publish is skipped', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   const releaseContext = createMockContext()
 
@@ -537,7 +537,7 @@ test('warns once when a Yarn Classic dry-run publish is skipped', async () => {
 
 test('warns once when Yarn Classic drops the provenance flag across packages', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   const releaseContext = createMockContext()
 
@@ -561,7 +561,7 @@ test('warns once when Yarn Classic drops the provenance flag across packages', a
 
 test('publishes package successfully using yarn version 1 with supported options', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   await publishPackage(context, plan)
   await publishPackage(context, plan, { tag: 'beta' })
@@ -621,7 +621,7 @@ test('publishes package successfully using yarn version 1 with supported options
 
 test('rejects staged publishing when yarn classic is active', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(1)
+  getPackageManagerMajorVersion.mockResolvedValue(1)
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
     'Staged publishing is not supported by Yarn Classic.'
@@ -632,8 +632,8 @@ test('rejects staged publishing when yarn classic is active', async () => {
 
 test('publishes package successfully using yarn version 2 or higher with npm workspace options', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(2)
-  getPackageManagerFullVersion.mockResolvedValue('4.16.0')
+  getPackageManagerMajorVersion.mockResolvedValue(2)
+  getPackageManagerVersion.mockResolvedValue('4.16.0')
 
   await publishPackage(context, plan)
   await publishPackage(context, plan, { dryRun: true })
@@ -746,7 +746,7 @@ test('rejects a staged npm publish when npm predates staged publishing support',
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerFullVersion.mockResolvedValue('12.0.1')
+  getPackageManagerVersion.mockResolvedValue('12.0.1')
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
     'Staged publishing requires npm >= 12.1.0, but "12.0.1" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
@@ -761,7 +761,7 @@ test('rejects a staged pnpm publish when pnpm predates staged publishing support
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('10.12.1')
+  getPackageManagerVersion.mockResolvedValue('10.12.1')
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
     'Staged publishing requires pnpm >= 11.3.0, but "10.12.1" was found. Upgrade pnpm to 11.3.0 or newer, or disable staged publishing, then retry the release.'
@@ -776,8 +776,8 @@ test('rejects a staged Yarn Berry publish when yarn predates staged publishing s
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(2)
-  getPackageManagerFullVersion.mockResolvedValue('4.15.0')
+  getPackageManagerMajorVersion.mockResolvedValue(2)
+  getPackageManagerVersion.mockResolvedValue('4.15.0')
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
     'Staged publishing requires yarn >= 4.16.0, but "4.15.0" was found. Upgrade yarn to 4.16.0 or newer, or disable staged publishing, then retry the release.'
@@ -792,7 +792,7 @@ test('rejects a staged npm publish when the npm version cannot be resolved', asy
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerFullVersion.mockResolvedValue(undefined)
+  getPackageManagerVersion.mockResolvedValue(undefined)
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
     'Staged publishing requires npm >= 12.1.0, but "an unknown version" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
@@ -807,12 +807,12 @@ test('queries the package manager version once per release', async () => {
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerFullVersion.mockResolvedValue('12.1.0')
+  getPackageManagerVersion.mockResolvedValue('12.1.0')
 
   await publishPackage(context, plan, { stage: true })
   await publishPackage(context, plan, { stage: true })
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
 
   expect(execCommand).toHaveBeenCalledTimes(2)
 })
@@ -847,7 +847,7 @@ test('gates the staged publish fallback on the package manager version', async (
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerFullVersion.mockResolvedValue('12.0.1')
+  getPackageManagerVersion.mockResolvedValue('12.0.1')
 
   await expect(
     fallbackToStagedPublish(
@@ -870,7 +870,7 @@ test('disables pnpm git checks through the environment for pnpm 9', async () => 
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('9.15.9')
+  getPackageManagerVersion.mockResolvedValue('9.15.9')
 
   await publishPackage(context, plan)
 
@@ -901,7 +901,7 @@ test('disables pnpm git checks through the environment for pnpm 10 releases befo
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('10.18.0')
+  getPackageManagerVersion.mockResolvedValue('10.18.0')
 
   await publishPackage(context, plan)
 
@@ -917,7 +917,7 @@ test('keeps the --no-git-checks flag for pnpm 10.19.0 and newer', async () => {
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue('10.19.0')
+  getPackageManagerVersion.mockResolvedValue('10.19.0')
 
   await publishPackage(context, plan)
 
@@ -933,7 +933,7 @@ test('keeps the --no-git-checks flag when the pnpm version cannot be resolved', 
   context.env = {}
 
   resolvePackageManager.mockResolvedValue('pnpm')
-  getPackageManagerFullVersion.mockResolvedValue(undefined)
+  getPackageManagerVersion.mockResolvedValue(undefined)
 
   await publishPackage(context, plan)
 

@@ -21,7 +21,7 @@ Key exports:
 - **Built-in plugins** — default exports from `@reelout/core/analyzer`, `@reelout/core/builder`, and `@reelout/core/changelog`.
 - **Versioning** — `bumpVersion`, `generateGitTagName`, `generateReleaseCommitMessage`, `buildReleaseNotes`.
 - **Git** — `parseGitCommit`, `pushGitChanges`, `restoreFullGitHistory`, and `ensureGitTag`.
-- **Configuration helpers** — `normalizeReleaseRule`, `normalizeCommitFilter`.
+- **Configuration helpers** — `normalizeReleaseRule`, `normalizeCommitClassifier`.
 - **Types** — `ReleaseConfig`, `ReleaseContext`, `ReleasePlugin`, `ReleasePlan`, `ReleaseRule`.
 
 ```ts

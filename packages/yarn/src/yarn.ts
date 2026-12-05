@@ -12,7 +12,7 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
-  describeMissingAuthRemedySuffix,
+  formatMissingAuthRemedies,
   describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
@@ -84,7 +84,7 @@ export interface PluginOptions {
  * @returns A release plugin configured for Yarn workspace management and package publication.
  */
 const yarn = (options: PluginOptions = {}): ReleasePlugin => {
-  let inactive = false
+  let inactive: string | undefined
 
   let publishSkipped = false
 
@@ -103,11 +103,9 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       if (!packageManager.isYarn) {
-        inactive = true
+        inactive = `"${packageManager.name}" is the active package manager.`
 
-        context.logger.debug(
-          `Yarn plugin is inactive: "${packageManager.name}" is the active package manager.`
-        )
+        context.logger.debug(`Yarn plugin is inactive: ${inactive}`)
 
         return next(context)
       }
@@ -131,10 +129,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
           context.logger.warn(colors.yellow(oidcVersionDiagnosis))
         }
 
-        const remedySuffix = describeMissingAuthRemedySuffix(
-          context,
-          packageManager
-        )
+        const remedySuffix = formatMissingAuthRemedies(context, packageManager)
 
         // Yarn Berry reads registry credentials from ".yarnrc.yml" and
         // Yarn Classic from ".npmrc", so the message names the file the
@@ -206,9 +201,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
     },
     publish: async (context, next) => {
       if (inactive) {
-        context.logger.debug(
-          'Yarn plugin is inactive: another package manager is active.'
-        )
+        context.logger.debug(`Yarn plugin is inactive: ${inactive}`)
 
         return next(context)
       }

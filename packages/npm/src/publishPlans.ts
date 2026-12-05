@@ -8,20 +8,20 @@ import {
   isCompleteReleasePlan,
   type CompleteReleasePlan,
 } from './isCompleteReleasePlan'
-import { isPublishOverRejection } from './isPublishOverRejection'
+import { isAlreadyPublishedRejection } from './isAlreadyPublishedRejection'
 import { isStageRequiredRejection } from './isStageRequiredRejection'
 import { publishPackage, type PublishPackageOptions } from './publishPackage'
-import { recoverFromPublishOverRejection } from './recoverFromPublishOverRejection'
+import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
 
 /**
  * Publish a plugin's release plans with the staged-publishing and
- * publish-over fallbacks applied.
+ * already-published fallbacks applied.
  *
  * Publishes the plans the plugin provided and the probe did not skip. Falls
  * back to staged publishing when the registry rejects a direct publish with
- * a staged-publishing requirement, recovers from a publish-over rejection
- * by verifying the concurrently published version, and propagates every
- * other failure.
+ * a staged-publishing requirement, recovers from an already-published
+ * rejection by verifying the concurrently published version, and propagates
+ * every other failure.
  *
  * @param context Release context containing plans and logger
  * @param pluginName Name of the plugin whose plans are published
@@ -70,8 +70,8 @@ export async function publishPlans(
         } else {
           throw error
         }
-      } else if (isPublishOverRejection(error)) {
-        await recoverFromPublishOverRejection(
+      } else if (isAlreadyPublishedRejection(error)) {
+        await recoverFromAlreadyPublishedRejection(
           context,
           plan,
           packageManager,

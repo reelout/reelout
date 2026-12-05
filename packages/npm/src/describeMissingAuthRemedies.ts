@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { hasOIDCAuth } from './hasAuth'
+import { hasTrustedPublishingAuth } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 
 /**
@@ -32,7 +32,7 @@ export function describeMissingAuthRemedies(
     )
   }
 
-  if (packageManager.isYarnClassic && hasOIDCAuth(context.env)) {
+  if (packageManager.isYarnClassic && hasTrustedPublishingAuth(context.env)) {
     remedies.push(
       'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
     )

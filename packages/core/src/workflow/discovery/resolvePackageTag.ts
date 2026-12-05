@@ -15,7 +15,7 @@ import { verifyPackageTag } from './verifyPackageTag'
  *
  * @param cwd Repository working directory
  * @param pkg Package descriptor containing version and location context
- * @param options Dry-run and logging guards for the local tag cleanup
+ * @param options Optional cleanup guards, see {@link EnsureGitTagOptions}
  * @returns A promise resolving to the tag metadata or null when not found
  */
 export async function resolvePackageTag(

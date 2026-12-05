@@ -20,14 +20,14 @@ import {
 } from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
 import { hasCargoManifest } from './hasCargoManifest'
+import { isAlreadyPublishedRejection } from './isAlreadyPublishedRejection'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
 import { isCredentialRejection } from './isCredentialRejection'
-import { isPublishOverRejection } from './isPublishOverRejection'
 import { loadCargoPackages } from './loadCargoPackages'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
 import { probeCrateReleasePlan } from './probeCrateReleasePlan'
 import { publishCrate } from './publishCrate'
-import { recoverFromCratePublishOverRejection } from './recoverFromCratePublishOverRejection'
+import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
 import { refreshCargoLock } from './refreshCargoLock'
 import { resolveCargoToken } from './resolveCargoToken'
 import { resolveGitRepositoryFromCargoManifest } from './resolveGitRepositoryFromCargoManifest'
@@ -350,8 +350,11 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
             break
           } catch (error) {
-            if (isCompleteReleasePlan(plan) && isPublishOverRejection(error)) {
-              await recoverFromCratePublishOverRejection(
+            if (
+              isCompleteReleasePlan(plan) &&
+              isAlreadyPublishedRejection(error)
+            ) {
+              await recoverFromAlreadyPublishedRejection(
                 context,
                 plan,
                 index,

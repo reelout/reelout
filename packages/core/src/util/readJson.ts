@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { colors } from 'consola/utils'
 import fs from 'node:fs/promises'
 
 /**
@@ -20,10 +19,9 @@ export async function readJson<T>(filePath: string): Promise<T> {
   try {
     content = await fs.readFile(filePath, 'utf-8')
   } catch (err) {
-    throw new Error(
-      `JSON file at "${colors.bold(filePath)}" could not be read.`,
-      { cause: err }
-    )
+    throw new Error(`JSON file at "${filePath}" could not be read.`, {
+      cause: err,
+    })
   }
 
   let json: T
@@ -31,15 +29,14 @@ export async function readJson<T>(filePath: string): Promise<T> {
   try {
     json = JSON.parse(content) as T
   } catch (err) {
-    throw new Error(
-      `JSON file at "${colors.bold(filePath)}" could not be parsed.`,
-      { cause: err }
-    )
+    throw new Error(`JSON file at "${filePath}" could not be parsed.`, {
+      cause: err,
+    })
   }
 
   if (typeof json !== 'object' || json === null) {
     throw new Error(
-      `JSON file at "${colors.bold(filePath)}" does not contain a valid object.`
+      `JSON file at "${filePath}" does not contain a valid object.`
     )
   }
 

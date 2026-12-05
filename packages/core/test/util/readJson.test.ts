@@ -24,7 +24,7 @@ test('throws when JSON file cannot be read', async () => {
   })
 
   await expect(readJson('/repo/a/b/c.json')).rejects.toMatchInlineSnapshot(
-    `[Error: JSON file at "[1m/repo/a/b/c.json[22m" could not be read.]`
+    `[Error: JSON file at "/repo/a/b/c.json" could not be read.]`
   )
 })
 
@@ -34,7 +34,7 @@ test('throws when the file contains invalid JSON', async () => {
   })
 
   await expect(readJson('/repo/a/b/c.json')).rejects.toMatchInlineSnapshot(
-    `[Error: JSON file at "[1m/repo/a/b/c.json[22m" could not be parsed.]`
+    `[Error: JSON file at "/repo/a/b/c.json" could not be parsed.]`
   )
 })
 
@@ -44,6 +44,6 @@ test('throws when JSON content is null', async () => {
   })
 
   await expect(readJson('/repo/a/b/c.json')).rejects.toMatchInlineSnapshot(
-    `[Error: JSON file at "[1m/repo/a/b/c.json[22m" does not contain a valid object.]`
+    `[Error: JSON file at "/repo/a/b/c.json" does not contain a valid object.]`
   )
 })

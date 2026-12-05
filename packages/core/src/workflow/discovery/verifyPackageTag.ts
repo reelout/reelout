@@ -21,7 +21,7 @@ import { packageContainsCommit } from '../analysis/packageContainsCommit'
  * @param cwd Repository working directory path
  * @param pkg Package descriptor containing version and location context
  * @param tagName Name of the Git tag to verify
- * @param options Dry-run and logging guards for the local tag cleanup
+ * @param options Optional cleanup guards, see {@link EnsureGitTagOptions}
  * @returns True if the tag is valid and connected; otherwise, false
  */
 export async function verifyPackageTag(

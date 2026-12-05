@@ -8,7 +8,7 @@ test('throws on input without separators', () => {
   const raw = 'malformed-string-without-delimiters'
 
   expect(() => parseGitPrettyFormat(raw)).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The input "[1mmalformed-string-without-delimiters[22m" is not in the expected pretty format.]`
+    `[Error: The input "malformed-string-without-delimiters" is not in the expected pretty format.]`
   )
 })
 
@@ -22,7 +22,7 @@ test('throws when hash is missing or empty', () => {
   ].join(GIT_PRETTY_FIELD_SEPARATOR)
 
   expect(() => parseGitPrettyFormat(raw)).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The input "[1mdef4562026-01-01T00:00:00Z2026-02-01T00:00:00Zfeat: add core engine[22m" is not in the expected pretty format.]`
+    `[Error: The input "def4562026-01-01T00:00:00Z2026-02-01T00:00:00Zfeat: add core engine" is not in the expected pretty format.]`
   )
 })
 
@@ -36,7 +36,7 @@ test('throws when authorDate is missing or empty', () => {
   ].join(GIT_PRETTY_FIELD_SEPARATOR)
 
   expect(() => parseGitPrettyFormat(raw)).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The input "[1mabc1234def4562026-02-01T00:00:00Zfeat: add core engine[22m" is not in the expected pretty format.]`
+    `[Error: The input "abc1234def4562026-02-01T00:00:00Zfeat: add core engine" is not in the expected pretty format.]`
   )
 })
 
@@ -50,7 +50,7 @@ test('throws when committerDate is missing or empty', () => {
   ].join(GIT_PRETTY_FIELD_SEPARATOR)
 
   expect(() => parseGitPrettyFormat(raw)).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The input "[1mabc1234def4562026-01-01T00:00:00Zfeat: add core engine[22m" is not in the expected pretty format.]`
+    `[Error: The input "abc1234def4562026-01-01T00:00:00Zfeat: add core engine" is not in the expected pretty format.]`
   )
 })
 
@@ -63,7 +63,7 @@ test('throws when subject field is absent', () => {
   ].join(GIT_PRETTY_FIELD_SEPARATOR)
 
   expect(() => parseGitPrettyFormat(raw)).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The input "[1mabc1234def4562026-01-01T00:00:00Z2026-02-01T00:00:00Z[22m" is not in the expected pretty format.]`
+    `[Error: The input "abc1234def4562026-01-01T00:00:00Z2026-02-01T00:00:00Z" is not in the expected pretty format.]`
   )
 })
 

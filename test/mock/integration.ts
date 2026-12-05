@@ -21,8 +21,8 @@ vi.mock(import('@reelout/npm/verifyPublishAccess'), () => ({
 // The integration environment models a provisioned npm CLI that exchanges
 // the mock OIDC tokens, so the version query is mocked out to keep the
 // CLI unreached.
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion: vi.fn(async () => '11.5.1'),
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion: vi.fn(async () => '11.5.1'),
 }))
 
 // The integration environment stubs mock OIDC tokens, so trusted

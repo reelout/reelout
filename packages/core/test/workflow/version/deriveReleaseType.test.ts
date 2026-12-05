@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Fai
 
 import type { GitCommit, GitCommitNote, ReleasePlan } from '@reelout/core'
-import { deriveReleaseType, normalizeCommitFilter } from '@reelout/core'
+import { deriveReleaseType, normalizeCommitClassifier } from '@reelout/core'
 import { expect, test } from 'vitest'
 
-const classifier = normalizeCommitFilter({
+const classifier = normalizeCommitClassifier({
   minor: ['feat'],
   patch: ['fix'],
 })

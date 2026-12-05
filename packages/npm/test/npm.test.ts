@@ -57,11 +57,11 @@ const downloadPublishedTarball = vi.hoisted(() => vi.fn())
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
-const getPackageManagerVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerMajorVersion = vi.hoisted(() => vi.fn())
 
 const verifyTrustedPublishing = vi.hoisted(() => vi.fn())
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -89,12 +89,12 @@ vi.mock(
   }
 )
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
-}))
-
 vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
   getPackageManagerVersion,
+}))
+
+vi.mock(import('@reelout/npm/getPackageManagerMajorVersion'), () => ({
+  getPackageManagerMajorVersion,
 }))
 
 vi.mock(import('@reelout/npm/loadPackages'), async (importActual) => ({
@@ -311,7 +311,7 @@ const fixtureFiles: FixtureFile[] = [
 beforeEach(() => {
   vi.resetAllMocks()
 
-  getPackageManagerFullVersion.mockResolvedValue('11.5.1')
+  getPackageManagerVersion.mockResolvedValue('11.5.1')
 
   resolvePackageManager.mockResolvedValue('npm')
 
@@ -466,7 +466,7 @@ test('stays inactive without a root package manifest', async () => {
 
 test('stays inactive when Yarn is the active package manager', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(4)
+  getPackageManagerMajorVersion.mockResolvedValue(4)
 
   mountPackageFixture()
 
@@ -481,7 +481,7 @@ test('stays inactive when Yarn is the active package manager', async () => {
 
 test('stays inactive in strict mode when Yarn is the active package manager', async () => {
   resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerVersion.mockResolvedValue(4)
+  getPackageManagerMajorVersion.mockResolvedValue(4)
 
   context.strict = true
 
@@ -615,10 +615,10 @@ test('discovers valid packages and logs warnings when encountering invalid manif
   expect(logger.mock.calls).toMatchInlineSnapshot(`
     [
       [
-        "[33mPackage could not be loaded: Package version "null" in "packages/baz" is not a valid semantic version.[39m",
+        "[33mPackage could not be loaded: Package version "null" in "packages/baz" is not a valid SemVer.[39m",
       ],
       [
-        "[33mPackage could not be loaded: JSON file at "[1m/repo/packages/qux/package.json[22m" could not be parsed.[39m",
+        "[33mPackage could not be loaded: JSON file at "/repo/packages/qux/package.json" could not be parsed.[39m",
       ],
       [
         "Status: [32mSUCCESS[39m",
@@ -2025,7 +2025,7 @@ test('fails configuration when the package manager cannot publish with OIDC trus
     GITLAB_CI: 'true',
   }
 
-  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+  getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
 
   mountPackageFixture()
 
@@ -2075,7 +2075,7 @@ test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchang
 
   resolvePackageManager.mockResolvedValue('pnpm')
 
-  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.0')
+  getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
 
   mountPackageFixture()
 
@@ -2097,7 +2097,7 @@ test('fails configuration when pnpm 11.0.6 predates the pre-issued NPM_ID_TOKEN 
 
   resolvePackageManager.mockResolvedValue('pnpm')
 
-  getPackageManagerFullVersion.mockResolvedValueOnce('11.0.6')
+  getPackageManagerVersion.mockResolvedValueOnce('11.0.6')
 
   mountPackageFixture()
 
@@ -2117,7 +2117,7 @@ test('publishes with the pre-issued NPM_ID_TOKEN when pnpm reaches 11.0.7', asyn
 
   resolvePackageManager.mockResolvedValue('pnpm')
 
-  getPackageManagerFullVersion.mockResolvedValue('11.0.7')
+  getPackageManagerVersion.mockResolvedValue('11.0.7')
 
   mountPackageFixture()
 

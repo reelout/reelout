@@ -11,10 +11,10 @@ import {
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext } from '../../../test/mock/context'
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
@@ -121,7 +121,7 @@ test('reports the plain invalid-credentials message without package manager info
 })
 
 test('resolves the pnpm version to append the hint', async () => {
-  getPackageManagerFullVersion.mockResolvedValue('11.1.0')
+  getPackageManagerVersion.mockResolvedValue('11.1.0')
 
   const local = createMockContext()
 
@@ -132,12 +132,12 @@ test('resolves the pnpm version to append the hint', async () => {
     pnpmPackageManager()
   )
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
   expect(error.message).toContain(HINT_MARKER)
 })
 
 test('reports the plain invalid-credentials message when the pnpm version cannot be resolved', async () => {
-  getPackageManagerFullVersion.mockResolvedValue(undefined)
+  getPackageManagerVersion.mockResolvedValue(undefined)
 
   const local = createMockContext()
 

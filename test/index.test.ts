@@ -92,7 +92,7 @@ test('exposes the correct API contract', () => {
       "iterateChangelogVersions",
       "mergeConfig",
       "mergeGitHistory",
-      "normalizeCommitFilter",
+      "normalizeCommitClassifier",
       "normalizeConfig",
       "normalizeReleaseRule",
       "normalizeWorkspace",

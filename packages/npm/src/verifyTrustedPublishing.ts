@@ -7,7 +7,7 @@ import { colors } from 'consola/utils'
 import {
   hasAuth,
   hasConfiguredAuth,
-  hasOIDCAuth,
+  hasTrustedPublishingAuth,
   prefersConfiguredYarnAuth,
   usesCliOidcExchange,
   usesYarnOidcTrustedPublishing,
@@ -85,7 +85,7 @@ export async function verifyTrustedPublishing(
   packageManager: PackageManagerInfo,
   pluginName: string = PLUGIN_NAME
 ): Promise<Set<CompleteReleasePlan>> {
-  if (!hasOIDCAuth(context.env)) {
+  if (!hasTrustedPublishingAuth(context.env)) {
     return new Set()
   }
 
@@ -325,7 +325,7 @@ async function resolveIdentityToken(
   try {
     response = await fetch(url, {
       headers: { authorization: `Bearer ${requestToken}` },
-      signal: requestSignal(context, REQUEST_TIMEOUT_MS),
+      signal: requestSignal(context.signal, REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
     throw new Error(
@@ -380,7 +380,7 @@ async function exchangeTrustedPublishingToken(
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { authorization: `Bearer ${identityToken}` },
-    signal: requestSignal(context, REQUEST_TIMEOUT_MS),
+    signal: requestSignal(context.signal, REQUEST_TIMEOUT_MS),
   })
 
   if (response.ok) {

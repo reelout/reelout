@@ -39,7 +39,7 @@ const AUTHENTICATED_REJECTED_PATTERN =
  * @param error The error from a failed registry command
  * @returns True when the error reports rejected credentials
  */
-export function isCredentialsRejected(error: unknown): boolean {
+export function isCredentialRejection(error: unknown): boolean {
   return AUTH_REJECTED_PATTERN.test(String(formatError(error)))
 }
 
@@ -59,7 +59,7 @@ export function isCredentialsRejected(error: unknown): boolean {
  */
 export function isAuthenticatedRequestRejected(error: unknown): boolean {
   return (
-    isCredentialsRejected(error) ||
+    isCredentialRejection(error) ||
     AUTHENTICATED_REJECTED_PATTERN.test(String(formatError(error)))
   )
 }

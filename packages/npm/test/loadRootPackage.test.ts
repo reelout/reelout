@@ -41,7 +41,7 @@ test('returns root package when exists', async () => {
 test('returns rejected result when cannot read', async () => {
   expect(await loadRootPackage('/repo', workspace)).toMatchInlineSnapshot(`
     {
-      "reason": [Error: JSON file at "[1m/repo/package.json[22m" could not be read.],
+      "reason": [Error: JSON file at "/repo/package.json" could not be read.],
       "status": "rejected",
     }
   `)

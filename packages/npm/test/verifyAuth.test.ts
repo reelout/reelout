@@ -19,9 +19,9 @@ const execCommand = vi.hoisted(() => vi.fn())
 
 const resolvePackageManager = vi.hoisted(() => vi.fn())
 
-const getPackageManagerVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerMajorVersion = vi.hoisted(() => vi.fn())
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
@@ -31,12 +31,12 @@ vi.mock(import('@reelout/npm/resolvePackageManager'), () => ({
   resolvePackageManager,
 }))
 
-vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
-  getPackageManagerVersion,
+vi.mock(import('@reelout/npm/getPackageManagerMajorVersion'), () => ({
+  getPackageManagerMajorVersion,
 }))
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
@@ -122,7 +122,7 @@ test('returns token and runs pnpm whoami against the publish registry when NPM_T
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     resolvePackageManager.mockResolvedValue('pnpm')
-    getPackageManagerFullVersion.mockResolvedValueOnce('10.12.1')
+    getPackageManagerVersion.mockResolvedValueOnce('10.12.1')
 
     expect(await verifyAuth(context)).toBe('token')
 
@@ -153,7 +153,7 @@ test('rejects when the active pnpm release falls into the credential dead zone',
 
     resolvePackageManager.mockResolvedValue('pnpm')
 
-    getPackageManagerFullVersion.mockResolvedValueOnce('11.5.2')
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
 
     await expect(verifyAuth(context)).rejects.toThrow(
       'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
@@ -167,7 +167,7 @@ test('returns token and runs npm whoami when NPM_TOKEN is set and Yarn Classic i
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     resolvePackageManager.mockResolvedValue('yarn')
-    getPackageManagerVersion.mockResolvedValue(1)
+    getPackageManagerMajorVersion.mockResolvedValue(1)
 
     expect(await verifyAuth(context)).toBe('token')
 
@@ -194,7 +194,7 @@ test('returns token and runs yarn npm whoami when NPM_TOKEN is set and Yarn Berr
     context.env = { NPM_TOKEN: 'mock-npm-token' }
 
     resolvePackageManager.mockResolvedValue('yarn')
-    getPackageManagerVersion.mockResolvedValue(4)
+    getPackageManagerMajorVersion.mockResolvedValue(4)
 
     expect(await verifyAuth(context)).toBe('token')
 
@@ -240,7 +240,7 @@ test('returns token and verifies ambient Yarn Berry credentials without token in
     context.env = {}
 
     resolvePackageManager.mockResolvedValue('yarn')
-    getPackageManagerVersion.mockResolvedValue(3)
+    getPackageManagerMajorVersion.mockResolvedValue(3)
 
     await writeFile(
       path.join(cwd, '.yarnrc.yml'),
@@ -425,7 +425,7 @@ test('returns none when only OIDC environment tokens are available and Yarn is a
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
     resolvePackageManager.mockResolvedValue('yarn')
-    getPackageManagerVersion.mockResolvedValue(4)
+    getPackageManagerMajorVersion.mockResolvedValue(4)
 
     expect(await verifyAuth(context)).toBe('none')
 

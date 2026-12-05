@@ -18,16 +18,20 @@ import {
   type CompleteReleasePlan,
 } from './isCompleteReleasePlan'
 import {
-  isCredentialsRejected,
+  isCredentialRejection,
   isAuthenticatedRequestRejected,
-} from './isCredentialsRejected'
+} from './isCredentialRejection'
 import { packageDirectory } from './packageDirectory'
 import {
   NOT_FOUND_PATTERN,
   resolvesThroughDifferentScopeRegistry,
 } from './probePublishedVersion'
 import { PLUGIN_NAME } from './PLUGIN_NAME'
-import { isCredentialFallback, prepareAuth, type Env } from './prepareAuth'
+import {
+  isCredentialFallback,
+  prepareAuth,
+  type PrepareAuthEnv,
+} from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import {
@@ -69,7 +73,7 @@ async function assertCredentialsAccepted(
   error: unknown,
   packageManager?: PackageManagerInfo
 ): Promise<void> {
-  if (isCredentialsRejected(error)) {
+  if (isCredentialRejection(error)) {
     throw await credentialsRejectedError(
       context,
       registry,
@@ -340,7 +344,7 @@ async function fetchPackument(
   plan: CompleteReleasePlan,
   registry: string,
   packageDir: string,
-  env: Env | undefined
+  env: PrepareAuthEnv | undefined
 ): Promise<PackumentResult | undefined> {
   const { context, packageManager } = check
 
@@ -487,7 +491,7 @@ async function resolveIdentity(
   check: AccessCheckState,
   plan: CompleteReleasePlan,
   registry: string,
-  env: Env | undefined
+  env: PrepareAuthEnv | undefined
 ): Promise<string | undefined> {
   const { context, packageManager, identities } = check
 
@@ -643,7 +647,7 @@ async function checkCollaborators(
   identity: string,
   registry: string,
   packageDir: string,
-  env: Env | undefined
+  env: PrepareAuthEnv | undefined
 ): Promise<PublishAccessVerdict> {
   const npmEnv = buildNpmEnv(check, registry, env)
 
@@ -774,7 +778,7 @@ async function checkOrgRoster(
   identity: string,
   registry: string,
   packageDir: string,
-  env: Env | undefined
+  env: PrepareAuthEnv | undefined
 ): Promise<PublishAccessVerdict> {
   const npmEnv = buildNpmEnv(check, registry, env)
 
@@ -811,7 +815,7 @@ async function checkOrgRoster(
 function buildNpmEnv(
   check: AccessCheckState,
   registry: string,
-  env: Env | undefined
+  env: PrepareAuthEnv | undefined
 ): NodeJS.ProcessEnv {
   const token = check.context.env.NPM_TOKEN?.trim()
 

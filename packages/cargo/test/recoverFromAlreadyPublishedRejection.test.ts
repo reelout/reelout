@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import {
-  recoverFromCratePublishOverRejection,
+  recoverFromAlreadyPublishedRejection,
   type CompleteReleasePlan,
 } from '@reelout/cargo'
 import { createConsola } from 'consola/core'
@@ -60,7 +60,7 @@ test('completes the plan when an identical version was published concurrently', 
 
   const error = publishOverError()
 
-  await recoverFromCratePublishOverRejection(context, plan, index, error)
+  await recoverFromAlreadyPublishedRejection(context, plan, index, error)
 
   expect(
     warnCalls().some((message) =>
@@ -74,7 +74,7 @@ test('completes the plan when an identical version was published concurrently', 
 test('re-probes the registry without the cache', async () => {
   probePublishedCrate.mockResolvedValue({ status: 'absent' })
 
-  await recoverFromCratePublishOverRejection(
+  await recoverFromAlreadyPublishedRejection(
     context,
     plan,
     index,
@@ -94,7 +94,7 @@ test('rethrows the publish error when the re-probe fails', async () => {
   const error = publishOverError()
 
   await expect(
-    recoverFromCratePublishOverRejection(context, plan, index, error)
+    recoverFromAlreadyPublishedRejection(context, plan, index, error)
   ).rejects.toBe(error)
 })
 
@@ -104,7 +104,7 @@ test('rethrows the publish error when the version is absent', async () => {
   const error = publishOverError()
 
   await expect(
-    recoverFromCratePublishOverRejection(context, plan, index, error)
+    recoverFromAlreadyPublishedRejection(context, plan, index, error)
   ).rejects.toBe(error)
 })
 
@@ -122,7 +122,7 @@ test('rethrows the publish error when the concurrent version is yanked', async (
   const error = publishOverError()
 
   await expect(
-    recoverFromCratePublishOverRejection(context, plan, index, error)
+    recoverFromAlreadyPublishedRejection(context, plan, index, error)
   ).rejects.toBe(error)
 
   expect(isIdentical).not.toHaveBeenCalled()
@@ -143,6 +143,6 @@ test('rethrows the publish error when the content is not identical', async () =>
   const error = publishOverError()
 
   await expect(
-    recoverFromCratePublishOverRejection(context, plan, index, error)
+    recoverFromAlreadyPublishedRejection(context, plan, index, error)
   ).rejects.toBe(error)
 })

@@ -396,7 +396,7 @@ async function exchangeTrustedPublishingToken(
     const body: unknown = await response.json().catch(() => undefined)
 
     throw new Error(
-      `Trusted publishing could not be verified: HTTP ${response.status}${readErrorDetail(body)}`
+      `Trusted publishing could not be verified: HTTP ${response.status}${readErrorDetail(body)}.`
     )
   }
 
@@ -434,7 +434,7 @@ function readErrorDetail(body: unknown): string {
       typeof error.detail === 'string' &&
       error.detail
     ) {
-      return `: ${error.detail}`
+      return `: ${error.detail.replace(/\.+$/, '')}`
     }
   }
 

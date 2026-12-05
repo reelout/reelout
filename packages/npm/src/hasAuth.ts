@@ -300,7 +300,9 @@ async function loadConfigOrFail(
  * @param env Environment variables to inspect
  * @returns True if OIDC environment tokens exist, otherwise false
  */
-export function hasOIDCAuth(env: Readonly<NodeJS.ProcessEnv>): boolean {
+export function hasTrustedPublishingAuth(
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
   if (env.NPM_ID_TOKEN?.trim()) {
     return true
   }
@@ -393,7 +395,7 @@ export function usesCliOidcExchange(
 ): boolean {
   if (
     (!packageManager.isNpm && !packageManager.isPnpm) ||
-    !hasOIDCAuth(env) ||
+    !hasTrustedPublishingAuth(env) ||
     packageManager.version === undefined
   ) {
     return false
@@ -449,7 +451,7 @@ export function describeCliOidcExchangeBlocker(
 ): string | undefined {
   if (
     (!packageManager.isNpm && !packageManager.isPnpm) ||
-    !hasOIDCAuth(env) ||
+    !hasTrustedPublishingAuth(env) ||
     usesCliOidcExchange(packageManager, env)
   ) {
     return undefined
@@ -596,7 +598,7 @@ function isEligibleForYarnOidc(
   return (
     packageManager.isYarnBerry === true &&
     hasOidcPlatform(env) &&
-    hasOIDCAuth(env)
+    hasTrustedPublishingAuth(env)
   )
 }
 

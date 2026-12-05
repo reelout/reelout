@@ -144,10 +144,10 @@ test('logs warning and omits release version when package version is invalid sem
   expect(logger.mock.calls).toMatchInlineSnapshot(`
     [
       [
-        "[33mVersion could not be determined for package at "[1mpkg1[22m": Version "x.y.z" is not a valid semantic version.[39m",
+        "[33mVersion could not be determined for package at "[1mpkg1[22m": Version "x.y.z" is not a valid SemVer.[39m",
       ],
       [
-        "[33mVersion could not be determined for package at "[1mpkg2[22m": Version "x.y.z" is not a valid semantic version.[39m",
+        "[33mVersion could not be determined for package at "[1mpkg2[22m": Version "x.y.z" is not a valid SemVer.[39m",
       ],
       [
         "Status: [32mSUCCESS[39m",

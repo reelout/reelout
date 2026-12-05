@@ -14,7 +14,7 @@ import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
 import { describeCliOidcExchangeBlocker } from './hasAuth'
-import { describeMissingAuthRemedySuffix } from './describeMissingAuthRemedySuffix'
+import { formatMissingAuthRemedies } from './formatMissingAuthRemedies'
 import { hasPackageManifest } from './hasPackageManifest'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
@@ -80,7 +80,7 @@ export interface PluginOptions {
  * @returns A release plugin configured for NPM workspace management and package publication.
  */
 const npm = (options: PluginOptions = {}): ReleasePlugin => {
-  let inactive = false
+  let inactive: string | undefined
 
   let publishSkipped = false
 
@@ -99,11 +99,9 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       if (packageManager.isYarn) {
-        inactive = true
+        inactive = 'Yarn is the active package manager.'
 
-        context.logger.debug(
-          'NPM plugin is inactive: Yarn is the active package manager.'
-        )
+        context.logger.debug(`NPM plugin is inactive: ${inactive}`)
 
         return next(context)
       }
@@ -127,10 +125,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
           context.logger.warn(colors.yellow(oidcBlocker))
         }
 
-        const remedySuffix = describeMissingAuthRemedySuffix(
-          context,
-          packageManager
-        )
+        const remedySuffix = formatMissingAuthRemedies(context, packageManager)
 
         if (context.strict) {
           throw new Error(
@@ -195,9 +190,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
     },
     publish: async (context, next) => {
       if (inactive) {
-        context.logger.debug(
-          'NPM plugin is inactive: Yarn is the active package manager.'
-        )
+        context.logger.debug(`NPM plugin is inactive: ${inactive}`)
 
         return next(context)
       }

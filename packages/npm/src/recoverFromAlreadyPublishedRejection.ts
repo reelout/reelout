@@ -11,8 +11,8 @@ import { proveSamePublication } from './proveSamePublication'
 import { syncDistTag } from './syncDistTag'
 
 /**
- * Recover from a publish-over conflict by verifying the concurrently
- * published version.
+ * Recover from an already-published rejection by verifying the
+ * concurrently published version.
  *
  * Re-probes the registry and compares the published content with the local
  * package: an identical version completes the plan with its dist-tag synced,
@@ -26,7 +26,7 @@ import { syncDistTag } from './syncDistTag'
  * @throws The original publish error when the concurrent publication cannot
  * be verified as identical content
  */
-export async function recoverFromPublishOverRejection(
+export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,
   plan: CompleteReleasePlan,
   packageManager: PackageManagerInfo,

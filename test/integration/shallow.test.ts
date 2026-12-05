@@ -188,10 +188,10 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
           ],
           [
-            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
+            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid SemVer.[39m",
           ],
           [
-            "[33mPackage could not be loaded: JSON file at "[1m<cwd>/packages/pkg5/package.json[22m" could not be parsed.[39m",
+            "[33mPackage could not be loaded: JSON file at "<cwd>/packages/pkg5/package.json" could not be parsed.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",
@@ -339,10 +339,10 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
           ],
           [
-            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
+            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid SemVer.[39m",
           ],
           [
-            "[33mPackage could not be loaded: JSON file at "[1m<cwd>/packages/pkg5/package.json[22m" could not be parsed.[39m",
+            "[33mPackage could not be loaded: JSON file at "<cwd>/packages/pkg5/package.json" could not be parsed.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",
@@ -508,10 +508,10 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
           ],
           [
-            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
+            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid SemVer.[39m",
           ],
           [
-            "[33mPackage could not be loaded: JSON file at "[1m<cwd>/packages/pkg5/package.json[22m" could not be parsed.[39m",
+            "[33mPackage could not be loaded: JSON file at "<cwd>/packages/pkg5/package.json" could not be parsed.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",
@@ -687,10 +687,10 @@ test('releases packages in shallow clone across varying manifests', async () => 
             "[33mPackage could not be loaded: Package in "packages/pkg3" is missing a name.[39m",
           ],
           [
-            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid semantic version.[39m",
+            "[33mPackage could not be loaded: Package version "undefined" in "packages/pkg4" is not a valid SemVer.[39m",
           ],
           [
-            "[33mPackage could not be loaded: JSON file at "[1m<cwd>/packages/pkg5/package.json[22m" could not be parsed.[39m",
+            "[33mPackage could not be loaded: JSON file at "<cwd>/packages/pkg5/package.json" could not be parsed.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",

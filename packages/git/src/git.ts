@@ -48,7 +48,7 @@ const deleteLocalTags = async (
  * @remarks
  * **Lifecycle Stages:**
  * - `configure`: Ensures local Git user identity (`git config user.name`/`user.email`) is configured (skipped in dry-run).
- * - `commit`: Creates a consolidated Git release commit for planned package changes (skipped in dry-run).
+ * - `write`: Creates a consolidated Git release commit for planned package changes (skipped in dry-run).
  * - `publish`: Creates Git tags for each release plan and pushes commits and tags to the remote repository.
  *   Provides automated rollback tag deletion if downstream publishing steps fail.
  *

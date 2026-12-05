@@ -38,7 +38,7 @@ const NOTABLE_TYPES: readonly GitCommitType[] = [
  * - feat(pkg-a): support custom plugin entrypoints (#210)
  * - fix(pkg-b): correct minor typography bug in help text (#212)
  *
- * Release-Mode: Deferred
+ * Release-Agent: ReelOut/2.1.0
  * ```
  */
 export async function generateReleaseCommitMessage(
@@ -46,7 +46,7 @@ export async function generateReleaseCommitMessage(
   plans: readonly ReleasePlan[],
   trailers: Readonly<Record<string, string | number | null | undefined>> = {}
 ): Promise<string | null> {
-  const standalone = plans.length === 1
+  const isSinglePlan = plans.length === 1
 
   trailers = {
     [GIT_TRAILER_RELEASE_AGENT]: `ReelOut/${import.meta.env.MODE === 'test' ? '0.0.0' : /* istanbul ignore next */ version}`,
@@ -66,7 +66,7 @@ export async function generateReleaseCommitMessage(
   let subject: string | null | undefined
 
   if (plans.length === 1) {
-    subject = standalone
+    subject = isSinglePlan
       ? plans[0]?.release?.version
       : plans[0]?.release?.tag?.name
   } else if (plans.length >= 2 && plans.length <= 3) {
