@@ -119,5 +119,6 @@ The re-exported packages expose the workflow's building blocks, which you can us
 - **Git** — `parseGitCommit`, `pushGitChanges`, `restoreFullGitHistory`, `readGitHistory`
 - **Plugin system** — `HookDispatcher`, `Interceptor`, `Priority`, `RELEASE_HOOK_NAMES`, `createPlugin`, `createHostReleasePlugin`
 - **npm** (from `@reelout/npm`) — `readPackageJson`, `writePackageJson`, `resolveWorkspaceMembers`, `prepareAuth`, `publishPackage`
+- **Cargo** (from `@reelout/cargo`) — `readCargoToml`, `bumpCargoManifests`, `loadCargoPackages`, `resolveCargoToken`, `publishCrate`
 
 Browse the full surface in the [API reference](https://reelout.overview.vercel.app/).

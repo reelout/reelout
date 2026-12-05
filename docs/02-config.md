@@ -188,16 +188,16 @@ replaces the full default plugin list, so include any built-ins you still need.
 
 CLI options override the corresponding release settings for a run:
 
-| Flag                                 | Effect                                                                                       |
-| ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `--filter <pattern>`                 | Release only packages whose names match the glob patterns; repeatable, `!` excludes matches  |
-| `--type <auto\|major\|minor\|patch>` | Choose a release type; `auto` derives it from commits                                        |
-| `--qualifier <id\|true\|false>`      | Set the SemVer prerelease identifier, use the matching branch rule, or disable the qualifier |
-| `--channel <name\|true\|false>`      | Set the release channel, use the matching branch rule, or disable the channel                |
-| `--allow-empty`                      | Run the workflow even when no releasable changes are detected                                |
-| `--dry-run`                          | Preview the release without writing files or creating or publishing release assets           |
-| `--strict`                           | Turn missing-credential skipping into errors, for pipelines that must publish everything     |
-| `--debug`                            | Enable verbose logging and stream command output                                             |
+| Flag                                 | Effect                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `--filter <pattern>`                 | Release only packages whose names match the glob patterns; repeatable, `!` excludes matches             |
+| `--type <auto\|major\|minor\|patch>` | Choose a release type; `auto` derives it from commits                                                   |
+| `--qualifier <id\|true\|false>`      | Set the SemVer prerelease identifier, use the matching branch rule, or disable the qualifier            |
+| `--channel <name\|true\|false>`      | Set the release channel, use the matching branch rule, or disable the channel                           |
+| `--allow-empty`                      | Run the workflow even when no releasable changes are detected                                           |
+| `--dry-run`                          | Preview the release without writing files, creating commits or tags, or publishing packages or releases |
+| `--strict`                           | Turn missing-credential skipping into errors, for pipelines that must publish everything                |
+| `--debug`                            | Enable verbose logging and stream command output                                                        |
 
 For `--qualifier` and `--channel`, `true` uses the matching rule's value when
 one is defined. Without a rule value, `--qualifier true` creates a prerelease

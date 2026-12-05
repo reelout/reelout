@@ -96,14 +96,14 @@ warning, and still exits `0`:
 
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC)? Packages are not published.
-- No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
-  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`, a relative value
-  resolved against the release's working directory), a `[registry]`
-  token in a cargo configuration file such as `~/.cargo/config.toml` or
-  the project's `.cargo/config.toml`, a cargo credential provider, or
-  trusted publishing? Crates are not published.
+- No Cargo registry credentials (`CARGO_REGISTRY_TOKEN`, ambient
+  credentials, a credential provider, or trusted publishing)? Crates are
+  not published.
 - No `GITHUB_TOKEN` or `GITLAB_TOKEN`? The matching hosting releases are not
   created.
+
+The [troubleshooting guide](./06-troubleshooting.md#missing-credentials)
+lists every credential source per ecosystem.
 
 Tags, changelogs, and the release commit still complete. Pass `--strict` to
 fail instead when a credential is missing, for pipelines that must publish

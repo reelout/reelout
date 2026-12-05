@@ -29,6 +29,7 @@ the plugin's behavior.
      remote APIs and tokens
    - `packages/core/src/changelog.ts` or `packages/npm/src/npm.ts` for file
      and package operations
+   - `packages/cargo/src/cargo.ts` for workspace and registry publishes
    - `packages/core/src/analyzer.ts` for release planning
 
 3. **Implement** the plugin using the contract and side-effect rules below.
