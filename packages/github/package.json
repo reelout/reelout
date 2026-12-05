@@ -1,6 +1,6 @@
 {
   "name": "@reelout/github",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "description": "ReelOut plugin that creates a GitHub release for every release tag and restores or removes it when a later step fails.",
   "keywords": [
     "release",

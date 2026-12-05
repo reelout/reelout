@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.16.4...%40reelout%2Fcore%400.17.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+- align API names, runtime messages, and documentation ([#52](https://github.com/reelout/reelout/issues/52))
+
+### Code Refactoring
+
+- align API names, runtime messages, and documentation ([#52](https://github.com/reelout/reelout/issues/52)) ([dcd6135](https://github.com/reelout/reelout/commit/dcd6135d12b41f39deef700608845c943a9b021e))
+
 ## [0.16.4](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.16.3...%40reelout%2Fcore%400.16.4) (2026-12-04)
 
 ### Bug Fixes
