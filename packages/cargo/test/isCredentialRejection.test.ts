@@ -130,7 +130,7 @@ test('rejects statuses embedded in longer numbers', () => {
   ).toBe(false)
 })
 
-test('rejects publish-over conflicts', () => {
+test('rejects already-published rejections', () => {
   expect(
     isCredentialRejection(
       new Error('crate version `1.2.3` is already uploaded')

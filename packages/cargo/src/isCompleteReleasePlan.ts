@@ -19,14 +19,16 @@ export type CompleteReleasePlan = ReleasePlan & {
  * crates.io publish needs a real crate name.
  *
  * @param plan The release plan to inspect
- * @returns True when the plan is cargo-provided, public, named, and
+ * @param pluginName Name of the plugin whose plans qualify, defaulting to the cargo plugin
+ * @returns True when the plan is plugin-provided, public, named, and
  * versioned
  */
 export function isCompleteReleasePlan(
-  plan: ReleasePlan
+  plan: ReleasePlan,
+  pluginName: string = PLUGIN_NAME
 ): plan is CompleteReleasePlan {
   return (
-    plan.package.provider === PLUGIN_NAME &&
+    plan.package.provider === pluginName &&
     !plan.package.private &&
     !!plan.package.name &&
     typeof plan.release?.version === 'string'

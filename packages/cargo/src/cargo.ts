@@ -270,7 +270,9 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       const index = createSparseIndexClient({ signal: context.signal })
 
-      const publishable = context.plans.filter(isCompleteReleasePlan)
+      const publishable = context.plans.filter((plan) =>
+        isCompleteReleasePlan(plan)
+      )
 
       const skipped = new Set<ReleasePlan>()
 

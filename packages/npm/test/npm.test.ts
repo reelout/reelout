@@ -2601,7 +2601,7 @@ test('previews identical-version skips in dry-run without publishing or syncing 
   expect(context.outcome?.status).toBe('success')
 })
 
-test('treats a mid-publish publish-over rejection with identical content as published', async () => {
+test('treats a mid-publish already-published rejection with identical content as published', async () => {
   provideOIDCAuth()
 
   context.releaseChannel = 'next'
