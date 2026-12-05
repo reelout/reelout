@@ -80,7 +80,7 @@ export interface PluginOptions {
  * @returns A release plugin configured for NPM workspace management and package publication.
  */
 const npm = (options: PluginOptions = {}): ReleasePlugin => {
-  let inactive: string | undefined
+  let inactiveReason: string | undefined
 
   let publishSkipped = false
 
@@ -99,9 +99,9 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       if (packageManager.isYarn) {
-        inactive = 'Yarn is the active package manager.'
+        inactiveReason = 'Yarn is the active package manager.'
 
-        context.logger.debug(`NPM plugin is inactive: ${inactive}`)
+        context.logger.debug(`NPM plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }
@@ -145,7 +145,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     discover: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -173,7 +173,7 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     write: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -189,8 +189,8 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     publish: async (context, next) => {
-      if (inactive) {
-        context.logger.debug(`NPM plugin is inactive: ${inactive}`)
+      if (inactiveReason) {
+        context.logger.debug(`NPM plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }

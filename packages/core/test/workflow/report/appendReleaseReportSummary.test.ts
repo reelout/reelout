@@ -267,7 +267,7 @@ test('logs a warning when the summary file cannot be written', async () => {
 
     expect(
       warning?.[0].startsWith(
-        '[33mGitHub Actions job summary could not be written to "'
+        '\x1b[33mGitHub Actions job summary could not be written to "'
       )
     ).toBe(true)
     expect(warning?.[0]).toContain('": ENOENT')

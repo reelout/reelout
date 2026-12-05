@@ -59,6 +59,7 @@ export async function resolvePackageStableTag(
   for (const version of iterateChangelogVersions(changelogContent)) {
     const currentVersion = semver.parse(version)
 
+    /* istanbul ignore if: iterateChangelogVersions only yields valid SemVer strings */
     if (!currentVersion) {
       throw new Error(`Version "${version}" is not a valid SemVer.`)
     }

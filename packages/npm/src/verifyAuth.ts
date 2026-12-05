@@ -3,7 +3,7 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
-import { credentialsRejectedError } from './credentialsRejectedError'
+import { credentialRejectionError } from './credentialRejectionError'
 import {
   hasAuth,
   prefersConfiguredYarnAuth,
@@ -180,7 +180,7 @@ async function assertRegistryAuth(
     })
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
-      throw await credentialsRejectedError(
+      throw await credentialRejectionError(
         context,
         registry,
         error,

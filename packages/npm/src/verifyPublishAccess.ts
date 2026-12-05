@@ -4,7 +4,7 @@
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { execCommand, formatError, isJsonObject } from '@reelout/core'
 import { colors } from 'consola/utils'
-import { credentialsRejectedError } from './credentialsRejectedError'
+import { credentialRejectionError } from './credentialRejectionError'
 import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import {
@@ -74,7 +74,7 @@ async function assertCredentialsAccepted(
   packageManager?: PackageManagerInfo
 ): Promise<void> {
   if (isCredentialRejection(error)) {
-    throw await credentialsRejectedError(
+    throw await credentialRejectionError(
       context,
       registry,
       error,
@@ -549,7 +549,7 @@ async function resolveIdentity(
       candidate.length > 0 && !/\s/.test(candidate) ? candidate : undefined
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
-      throw await credentialsRejectedError(
+      throw await credentialRejectionError(
         context,
         registry,
         error,

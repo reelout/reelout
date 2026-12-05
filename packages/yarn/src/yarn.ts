@@ -84,7 +84,7 @@ export interface PluginOptions {
  * @returns A release plugin configured for Yarn workspace management and package publication.
  */
 const yarn = (options: PluginOptions = {}): ReleasePlugin => {
-  let inactive: string | undefined
+  let inactiveReason: string | undefined
 
   let publishSkipped = false
 
@@ -103,9 +103,9 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       const packageManager = await inspectVersionedPackageManager(context)
 
       if (!packageManager.isYarn) {
-        inactive = `"${packageManager.name}" is the active package manager.`
+        inactiveReason = `"${packageManager.name}" is the active package manager.`
 
-        context.logger.debug(`Yarn plugin is inactive: ${inactive}`)
+        context.logger.debug(`Yarn plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }
@@ -156,7 +156,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     discover: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -184,7 +184,7 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     write: async (context, next) => {
-      if (inactive || !(await hasPackageManifest(context.cwd))) {
+      if (inactiveReason || !(await hasPackageManifest(context.cwd))) {
         return next(context)
       }
 
@@ -200,8 +200,8 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     publish: async (context, next) => {
-      if (inactive) {
-        context.logger.debug(`Yarn plugin is inactive: ${inactive}`)
+      if (inactiveReason) {
+        context.logger.debug(`Yarn plugin is inactive: ${inactiveReason}`)
 
         return next(context)
       }
