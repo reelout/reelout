@@ -108,7 +108,9 @@ test('renders formatted help output when options are configured', async () => {
                                        skipping the step, for pipelines that must
                                        publish everything.
       --debug                          Enable verbose logging and stream publish
-                                       command output. (default: false)
+                                       command output. Defaults to true when
+                                       \`RUNNER_DEBUG\` or \`ACTIONS_STEP_DEBUG\` is
+                                       truthy. (default: false)
       -v, --version                    Print the version number.
       -h, --help                       Print command usage and options.
     "
@@ -170,7 +172,7 @@ test('registers default release options when program is created', async () => {
       ],
       [
         "--debug",
-        "Enable verbose logging and stream publish command output.",
+        "Enable verbose logging and stream publish command output. Defaults to true when \`RUNNER_DEBUG\` or \`ACTIONS_STEP_DEBUG\` is truthy.",
         undefined,
       ],
     ]

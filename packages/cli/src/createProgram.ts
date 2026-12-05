@@ -96,7 +96,7 @@ export async function createProgram(
     )
     .option(
       '--debug',
-      'Enable verbose logging and stream publish command output.',
+      'Enable verbose logging and stream publish command output. Defaults to true when `RUNNER_DEBUG` or `ACTIONS_STEP_DEBUG` is truthy.',
       isTruthyString(env.RUNNER_DEBUG) || isTruthyString(env.ACTIONS_STEP_DEBUG)
     )
     .action(async (flags: Flags) => {

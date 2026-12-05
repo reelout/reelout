@@ -11,8 +11,10 @@ Install ReelOut, preview the release, publish when it looks right.
   (for example, `feat: ...` or `fix: ...`).
 - A **GitHub** or **GitLab** remote — the Git plugin pushes tags, and the
   matching hosting plugin creates releases.
-- An **npm account and token** to publish packages to npm.
-- A **crates.io account and token** to publish crates to crates.io.
+- **npm publish access**, plus an `NPM_TOKEN` or an OIDC trusted-publishing
+  setup.
+- **crates.io publish access**, plus a `CARGO_REGISTRY_TOKEN` or an OIDC
+  trusted-publishing setup.
 
 ## Installation
 
