@@ -2,6 +2,7 @@
 *.pem
 *.tsbuildinfo
 .DS_Store
+.agents
 .claude
 .codeartsdoer
 .codex
