@@ -33,7 +33,7 @@ interface SectionVersionEdit {
 }
 
 /**
- * Update crate versions and internal dependency requirements across a
+ * Update crate versions and internal dependency ranges across a
  * Cargo workspace.
  *
  * Builds a map of crates that have a new release version, then applies
@@ -215,7 +215,7 @@ function setSectionVersion(
 }
 
 /**
- * Update internal dependency requirements across all dependency sections
+ * Update internal dependency ranges across all dependency sections
  * of a manifest.
  *
  * Walks the manifest lines, tracking section headers, and rewrites every

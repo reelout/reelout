@@ -87,7 +87,7 @@ export interface PluginOptions {
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
- *   crate versions and internal dependency requirements in `Cargo.toml`
+ *   crate versions and internal dependency ranges in `Cargo.toml`
  *   files (skipped in dry-run) and refreshes `Cargo.lock` with
  *   `cargo update --workspace` when a manifest changed.
  * - `publish`: Checks each planned crate against the sparse index and

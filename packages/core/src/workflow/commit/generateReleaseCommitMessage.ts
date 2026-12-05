@@ -46,6 +46,8 @@ export async function generateReleaseCommitMessage(
   plans: readonly ReleasePlan[],
   trailers: Readonly<Record<string, string | number | null | undefined>> = {}
 ): Promise<string | null> {
+  // Captured before the tag filter: a release that began with multiple
+  // plans keeps tag-name subjects even when only one plan survives it.
   const isSinglePlan = plans.length === 1
 
   trailers = {

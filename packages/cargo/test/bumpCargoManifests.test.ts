@@ -350,7 +350,7 @@ test('bumps the shared workspace version once for inheriting crates planned at t
   })
 })
 
-test('updates dependency requirements while preserving prefixes', async () => {
+test('updates dependency ranges while preserving prefixes', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await writeManifest(cwd, [
       '[package]',
