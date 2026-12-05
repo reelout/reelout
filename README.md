@@ -3,23 +3,23 @@
 [![NPM Version](https://img.shields.io/npm/v/reelout)](https://www.npmjs.com/package/reelout)
 [![Codecov](https://img.shields.io/codecov/c/github/reelout/reelout?token=FSP5JC9E16)](https://app.codecov.io/github/reelout/reelout)
 
-ReelOut automates releases for monorepos, with built-in support for npm
-and Cargo. It analyzes
-[Conventional Commits](https://conventionalcommits.org) to calculate
-package version changes, update manifests and changelogs, create Git tags, and
-publish packages through an extensible plugin system.
+ReelOut automates releases for monorepos, with built-in npm, Cargo, Git,
+GitHub, and GitLab support. It analyzes
+[Conventional Commits](https://conventionalcommits.org) to calculate package
+version changes, update manifests and changelogs, create Git tags, and publish
+packages through an extensible plugin system.
 
 ## Features
 
 - Calculates independent release plans for workspace packages.
-- Uses Conventional Commits to determine `major`, `minor`, and `patch` releases.
+- Derives `major`, `minor`, and `patch` releases from Conventional Commits.
+- Updates manifests and changelogs, and generates release notes.
 - Supports prerelease branches and configurable release channels.
-- Zero-config: every default plugin is enabled by default and activates
-  automatically — npm and Cargo by root manifest, GitHub or GitLab releases by
+- Zero-config: built-in plugins activate automatically — npm and Cargo when
+  the workspace root has a matching manifest, GitHub or GitLab releases by
   repository host. Yarn workspaces publish through the opt-in `@reelout/yarn`
   plugin.
-- Extends the workflow with plugins for changelogs, npm and Yarn publishing,
-  crates.io publishing, Git tags, and GitHub or GitLab releases.
+- Extends the release lifecycle with custom plugins.
 - Provides a dry run so you can inspect a release before publishing.
 
 ## Installation
@@ -66,17 +66,17 @@ npx reelout --help
 ```text
 Usage: reelout [options]
 
-Plugin-driven release automation for monorepos, with built-in npm and Cargo support.
+Plugin-driven release automation for monorepos, with built-in npm, Cargo, Git, GitHub, and GitLab support.
 
 Options:
   --filter <pattern>               Release only packages whose names match the glob patterns (for example, `@scope/pkg-*`); repeat the flag to combine patterns or prefix with `!` to exclude matches.
   --type <string>                  Choose a release type instead of deriving it from commits; use `auto` to analyze commits. (choices: "auto", "major", "minor", "patch")
   --qualifier <boolean or string>  Set the SemVer prerelease identifier (for example, `beta`); use `false` to disable it or `true` to follow branch rules.
-  --channel <boolean or string>    Set the release channel, applied as the npm dist-tag (for example, `beta`); use `false` to disable it or `true` to follow branch rules.
+  --channel <boolean or string>    Set the release channel (for example, `beta`); use `false` to disable it or `true` to follow branch rules.
   --allow-empty                    Run the release workflow even when no releasable changes are detected.
   --dry-run                        Preview the release without writing files, creating commits or tags, or publishing packages or releases.
   --strict                         Turn missing-credential skipping into errors, for pipelines that must publish everything.
-  --debug                          Enable verbose logging for troubleshooting. (default: false, or true when the RUNNER_DEBUG or ACTIONS_STEP_DEBUG variable is set)
+  --debug                          Enable verbose logging for troubleshooting. (default: false)
   -v, --version                    Display the version number.
   -h, --help                       Display command usage and options.
 ```

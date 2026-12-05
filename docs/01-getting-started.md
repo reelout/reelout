@@ -84,8 +84,9 @@ Running without `--dry-run` performs the release. With the default plugins, Reel
    `<name>@<version>` for workspace packages), and release notes.
 3. **Write** changelogs, update package versions and internal dependency ranges,
    and create a release commit.
-4. **Publish** eligible packages to npm, push tags, and create a GitHub release
-   for each tag. Steps whose credentials are missing are skipped with a
+4. **Publish** eligible packages to their registries, push tags, and create a
+   GitHub or GitLab release for each tag, matching the repository host. Steps
+   whose credentials are missing are skipped with a
    warning (see [Missing credentials](#missing-credentials)).
 
 ## Missing credentials

@@ -2,7 +2,7 @@
 
 Cargo integration for [ReelOut](https://github.com/reelout/reelout). The
 plugin discovers Cargo workspaces, updates crate manifests and internal
-dependency requirements, refreshes the lockfile, and publishes crates to
+dependency ranges, refreshes the lockfile, and publishes crates to
 crates.io. The package also exports manifest, workspace, sparse-index, and
 publishing utilities for standalone use.
 
@@ -61,7 +61,7 @@ content completes without failing.
 Key exports include:
 
 - **Plugin** — `cargo` (default export).
-- **Publishing** — `publishCrate`, `packLocalCrate`, `probeCrateReleasePlan`, and `recoverFromCratePublishOverRejection`.
+- **Publishing** — `publishCrate`, `packLocalCrate`, `probeCrateReleasePlan`, and `recoverFromAlreadyPublishedRejection`.
 - **Manifests** — `readCargoToml`, `bumpCargoManifests`, and `loadCargoPackages`.
 - **Lockfile** — `refreshCargoLock`.
 - **Registry** — `resolveCargoToken`, `assertCratesIoDefaultRegistry`, `assertExistingCrates`, `verifyTrustedPublishing`, `createTrustedPublishingSession`, `verifyPublishAccess`, and `createSparseIndexClient`.
