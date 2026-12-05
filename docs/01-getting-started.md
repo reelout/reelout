@@ -5,16 +5,21 @@ Install ReelOut, preview the release, publish when it looks right.
 ## Prerequisites
 
 - **Node.js >= 24.15** — check with `node --version`.
-- A **Git repository** with at least one commit, checked out on a branch.
-- Commits that follow the
-  [Conventional Commits](https://conventionalcommits.org) specification
-  (for example, `feat: ...` or `fix: ...`).
-- A **GitHub** or **GitLab** remote — the Git plugin pushes tags, and the
-  matching hosting plugin creates releases.
-- **npm publish access**, plus an `NPM_TOKEN` or an OIDC trusted-publishing
-  setup.
-- **crates.io publish access**, plus a `CARGO_REGISTRY_TOKEN` or an OIDC
-  trusted-publishing setup.
+- A **Git repository** with at least one commit on a checked-out branch.
+  Configure an `origin` remote so the Git plugin can push release tags.
+- [Conventional Commits](https://conventionalcommits.org) for automatic
+  release-type detection (for example, `feat: ...` or `fix: ...`). Use
+  `--type` to choose a release type directly.
+- To publish npm packages, **npm publish access** and either registry
+  credentials (such as `NPM_TOKEN`, `.npmrc`, or `.yarnrc.yml`) or an
+  [OIDC trusted-publishing setup](./03-ci.md#npm-trusted-publishing).
+- To publish crates, **crates.io publish access** and either Cargo
+  credentials (such as `CARGO_REGISTRY_TOKEN`, a credentials file, or a
+  credential provider) or an
+  [OIDC trusted-publishing setup](./03-ci.md#cargo-trusted-publishing).
+- To create hosted releases, set `GITHUB_TOKEN` or `GITLAB_TOKEN` for the
+  matching Git host. GitHub Actions provides `GITHUB_TOKEN`; without a token,
+  the hosting step is skipped unless `--strict` is set.
 
 ## Installation
 

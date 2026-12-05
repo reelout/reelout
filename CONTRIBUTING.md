@@ -30,9 +30,9 @@ packages/<scope>/
   ```bash
   pnpm test
   ```
-- **Full test suite:** Run all tests once:
+- **Focused tests:** Run the affected test file or pattern once:
   ```bash
-  pnpm test run
+  pnpm test run <file-or-pattern>
   ```
 - **Update snapshots:** Regenerate snapshots after changing a package's public
   exports in `src/index.ts`:
@@ -85,15 +85,14 @@ declarations or parameter properties.
 Run the smallest relevant checks during development:
 
 ```bash
-pnpm test run <file-or-pattern>
 pnpm lint
 pnpm build
 ```
 
-CI runs `pnpm validate` on every pull request. It installs dependencies,
-removes generated output, runs linting, generates the API reference, builds
-the workspace, and runs the test suite with coverage — the full pipeline does
-not need to run locally.
+Run focused tests as shown above. CI runs `pnpm validate` on every pull
+request. It installs dependencies, removes generated output, runs linting,
+generates the API reference, builds the workspace, and runs the full test
+suite with coverage. Do not run this full pipeline locally.
 
 ## Documentation
 
