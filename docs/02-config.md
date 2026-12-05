@@ -108,8 +108,9 @@ is a glob, or when the qualifier or channel should differ from it:
 rules: [{ pattern: 'release/*', qualifier: 'rc', channel: 'candidate' }]
 ```
 
-Object rules use qualifier and channel values exactly as provided — no
-sanitization.
+Object rules use explicit `qualifier` and `channel` strings exactly as
+provided — no sanitization. A `true` value resolves to the sanitized
+`pattern` instead.
 
 Qualifier and channel strings support `{date}` and `{time}` templates, for
 example `alpha-{date}`. Rules without a `pattern`, and `false`, `null`, or

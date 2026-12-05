@@ -45,10 +45,11 @@ npm plugin stays inactive when Yarn is the active package manager.
 
 Hosting plugins read the repository from the `origin` remote; a `repository`
 field declared in the root manifest takes precedence. Plugins that do not
-apply stay inactive: they log at debug level, verify no tokens, and make no
-requests, so a GitLab-hosted repository runs the GitLab plugin with zero
-configuration. See [Plugins](./04-plugins.md#automatic-activation) for
-details and for overriding the defaults.
+apply stay inactive: they log at debug level, verify no credentials, and
+make no network requests or file changes, so a GitLab-hosted repository
+runs the GitLab plugin with zero configuration. See
+[Plugins](./04-plugins.md#automatic-activation) for details and for
+overriding the defaults.
 
 ## Preview a release
 

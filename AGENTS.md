@@ -3,11 +3,11 @@
 ## Project
 
 ReelOut turns Conventional Commits into monorepo releases: it plans
-versions, writes changelogs, and publishes to npm, Cargo, GitHub, and
-GitLab. The repository is an ESM-only TypeScript monorepo managed with pnpm
-workspaces: the root package exposes the public API and the `reelout` CLI,
-and the workspace packages hold the implementation. Node.js `>=24.15` is
-required.
+versions, writes changelogs, publishes packages to npm and crates.io, and
+creates GitHub or GitLab releases. The repository is an ESM-only TypeScript
+monorepo managed with pnpm workspaces: the root package exposes the public
+API and the `reelout` CLI, and the workspace packages hold the
+implementation. Node.js `>=24.15` is required.
 
 | Package                                           | Responsibility                                      |
 | ------------------------------------------------- | --------------------------------------------------- |

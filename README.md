@@ -5,9 +5,9 @@
 
 ReelOut turns [Conventional Commits](https://conventionalcommits.org) into
 releases. One command analyzes the history behind every workspace package,
-bumps versions, rewrites manifests and changelogs, tags the release, and
-publishes to npm, crates.io, GitHub, or GitLab — through a plugin pipeline
-you can extend or replace.
+bumps versions, rewrites manifests and changelogs, tags the release,
+publishes packages to npm and crates.io, and creates GitHub or GitLab
+releases — through a plugin pipeline you can extend or replace.
 
 ## Features
 

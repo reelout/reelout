@@ -40,7 +40,7 @@ interface SectionVersionEdit {
  * targeted text edits to the workspace manifests so comments and
  * formatting survive: each released crate's literal `[package] version`,
  * the root `[workspace.package] version` shared by crates inheriting their
- * version, and every internal dependency requirement, preserving the
+ * version, and every internal dependency range, preserving the
  * original `^`, `~`, or `=` prefix. Workspace-inherited dependency
  * references (`name.workspace = true`) are left untouched, as Cargo
  * resolves them from `[workspace.dependencies]`, whose literal
@@ -342,7 +342,7 @@ function updateInlineDependencyLine(
 }
 
 /**
- * Rebuild a dependency requirement for a new version, preserving the
+ * Rebuild a dependency range for a new version, preserving the
  * original `^`, `~`, or `=` prefix.
  *
  * @param oldRequirement The requirement being replaced

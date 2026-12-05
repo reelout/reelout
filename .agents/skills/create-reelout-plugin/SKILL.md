@@ -132,7 +132,7 @@ const middleware = async (context, next) => {
   still runs. Repeated calls are no-ops; do not rely on them.
 - Higher priority values run first. Bare middleware uses `Priority.Normal`
   (`0`); use `{ priority, middleware }` for another priority. Middleware
-  that create files stay at normal priority in `write`; the Git plugin
+  that creates files stays at normal priority in `write`; the Git plugin
   commits at `Priority.Low` (`-50`) so earlier middleware's changes are
   included. `Priority.High` is `50`.
 - Throw an actionable error naming the missing prerequisite when the plugin
