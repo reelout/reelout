@@ -3,7 +3,7 @@
 
 import type { ExecCommandOptions } from '@reelout/core'
 import type { ConsolaInstance } from 'consola/core'
-import { getPackageManagerVersion } from './getPackageManagerVersion'
+import { getPackageManagerMajorVersion } from './getPackageManagerMajorVersion'
 import type { PackageManager } from './resolvePackageManager'
 import { resolvePackageManager } from './resolvePackageManager'
 
@@ -50,7 +50,11 @@ export async function inspectPackageManager(
   let isYarnBerry = false
 
   if (packageManager === 'yarn') {
-    const majorVersion = await getPackageManagerVersion(cwd, 'yarn', options)
+    const majorVersion = await getPackageManagerMajorVersion(
+      cwd,
+      'yarn',
+      options
+    )
 
     if (majorVersion == null) {
       throw new Error(

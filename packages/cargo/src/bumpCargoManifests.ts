@@ -33,14 +33,14 @@ interface SectionVersionEdit {
 }
 
 /**
- * Update crate versions and internal dependency requirements across a
+ * Update crate versions and internal dependency ranges across a
  * Cargo workspace.
  *
  * Builds a map of crates that have a new release version, then applies
  * targeted text edits to the workspace manifests so comments and
  * formatting survive: each released crate's literal `[package] version`,
  * the root `[workspace.package] version` shared by crates inheriting their
- * version, and every internal dependency requirement, preserving the
+ * version, and every internal dependency range, preserving the
  * original `^`, `~`, or `=` prefix. Workspace-inherited dependency
  * references (`name.workspace = true`) are left untouched, as Cargo
  * resolves them from `[workspace.dependencies]`, whose literal
@@ -215,7 +215,7 @@ function setSectionVersion(
 }
 
 /**
- * Update internal dependency requirements across all dependency sections
+ * Update internal dependency ranges across all dependency sections
  * of a manifest.
  *
  * Walks the manifest lines, tracking section headers, and rewrites every
@@ -342,7 +342,7 @@ function updateInlineDependencyLine(
 }
 
 /**
- * Rebuild a dependency requirement for a new version, preserving the
+ * Rebuild a dependency range for a new version, preserving the
  * original `^`, `~`, or `=` prefix.
  *
  * @param oldRequirement The requirement being replaced

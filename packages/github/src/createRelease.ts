@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { GitRepository, ReleaseContext, ReleasePlan } from '@reelout/core'
+import type {
+  GitRepository,
+  ReleaseContext,
+  ReleasePlan,
+  ReleaseRollback,
+} from '@reelout/core'
+import { colors } from 'consola/utils'
 import { createOctokit } from './createOctokit'
 import { deleteRelease } from './deleteRelease'
 import { fetchRelease } from './fetchRelease'
 
-/**
- * Rollback callback returned after a release was created or overwritten.
- */
-export type ReleaseRollback = () => Promise<void>
+export type { ReleaseRollback } from '@reelout/core'
 
 /**
  * Create a GitHub release for a package tag, overwriting an existing one.
@@ -52,7 +55,9 @@ export async function createRelease(
     })
 
     context.logger.warn(
-      `GitHub release for tag "${tagName}" already exists: its name and notes were overwritten with the freshly generated content.`
+      colors.yellow(
+        `GitHub release for tag "${tagName}" already exists: its name and notes were overwritten with the freshly generated content.`
+      )
     )
 
     return async () => {

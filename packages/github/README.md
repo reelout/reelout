@@ -1,9 +1,10 @@
 # @reelout/github
 
-GitHub Releases integration for [ReelOut](https://github.com/reelout/reelout).
-The plugin creates a GitHub release for each release tag, overwrites an
-existing release for a planned tag with the freshly generated name and notes,
-and restores or removes what it changed if a later step fails.
+GitHub Releases integration for
+[ReelOut](https://github.com/reelout/reelout). The plugin creates a GitHub
+release for each release tag, overwrites an existing release for a planned
+tag with the freshly generated name and notes, and restores or removes what
+it changed when a later step fails.
 
 ## Installation
 
@@ -39,8 +40,8 @@ export default {
 }
 ```
 
-Set the `GITHUB_TOKEN` environment variable to authenticate with GitHub.
-The plugin verifies the token during the `configure` stage: without it, the
+Set the `GITHUB_TOKEN` environment variable to authenticate with GitHub. The
+plugin verifies the token during the `configure` stage: without it, the
 GitHub publishing step is skipped (or fails the release in strict mode), and
 a token GitHub rejects fails the release before any release is created.
 

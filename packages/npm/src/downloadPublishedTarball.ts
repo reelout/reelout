@@ -59,12 +59,12 @@ export async function downloadPublishedTarball(
 
   const response = await fetch(tarballUrl, {
     headers: authorization ? { authorization } : {},
-    signal: requestSignal(context, DOWNLOAD_TIMEOUT_MS),
+    signal: requestSignal(context.signal, DOWNLOAD_TIMEOUT_MS),
   })
 
   if (!response.ok) {
     throw new Error(
-      `Published tarball at "${tarballUrl}" could not be downloaded: HTTP ${response.status}`
+      `Published tarball at "${tarballUrl}" could not be downloaded: HTTP ${response.status}.`
     )
   }
 

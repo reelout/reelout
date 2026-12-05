@@ -45,7 +45,7 @@ const PNPM_CREDENTIAL_READING_HINT =
  * @returns A promise resolving to the error reporting the rejected
  * credentials
  */
-export async function credentialsRejectedError(
+export async function credentialRejectionError(
   context: ReleaseContext,
   registry: string,
   error: unknown,

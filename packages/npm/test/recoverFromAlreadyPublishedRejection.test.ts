@@ -4,7 +4,7 @@
 import '../../../test/mock/env'
 
 import type { CompleteReleasePlan, PackageManagerInfo } from '@reelout/npm'
-import { recoverFromPublishOverRejection } from '@reelout/npm'
+import { recoverFromAlreadyPublishedRejection } from '@reelout/npm'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, logger } from '../../../test/mock/context'
 
@@ -55,7 +55,12 @@ test('rethrows the publish error when the version cannot be re-probed', async ()
   const publishError = new Error('publish failed')
 
   await expect(
-    recoverFromPublishOverRejection(context, plan, packageManager, publishError)
+    recoverFromAlreadyPublishedRejection(
+      context,
+      plan,
+      packageManager,
+      publishError
+    )
   ).rejects.toBe(publishError)
 
   expect(proveSamePublication).not.toHaveBeenCalled()
@@ -67,7 +72,12 @@ test('rethrows the publish error when the re-probed version is absent', async ()
   const publishError = new Error('publish failed')
 
   await expect(
-    recoverFromPublishOverRejection(context, plan, packageManager, publishError)
+    recoverFromAlreadyPublishedRejection(
+      context,
+      plan,
+      packageManager,
+      publishError
+    )
   ).rejects.toBe(publishError)
 
   expect(proveSamePublication).not.toHaveBeenCalled()
@@ -85,7 +95,12 @@ test('rethrows the publish error when the concurrently published version differs
   const publishError = new Error('publish failed')
 
   await expect(
-    recoverFromPublishOverRejection(context, plan, packageManager, publishError)
+    recoverFromAlreadyPublishedRejection(
+      context,
+      plan,
+      packageManager,
+      publishError
+    )
   ).rejects.toBe(publishError)
 
   expect(syncDistTag).not.toHaveBeenCalled()
@@ -103,7 +118,12 @@ test('completes the plan and syncs the dist-tag when the concurrent publication 
   const publishError = new Error('publish failed')
 
   await expect(
-    recoverFromPublishOverRejection(context, plan, packageManager, publishError)
+    recoverFromAlreadyPublishedRejection(
+      context,
+      plan,
+      packageManager,
+      publishError
+    )
   ).resolves.toBeUndefined()
 
   expect(syncDistTag).toHaveBeenCalledWith(context, plan, packageManager, {

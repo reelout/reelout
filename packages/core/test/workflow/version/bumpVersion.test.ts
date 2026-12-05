@@ -8,13 +8,13 @@ test('throws error when version is not valid semver', () => {
   expect(() =>
     bumpVersion({ version: '1.0', release: 'patch' })
   ).toThrowErrorMatchingInlineSnapshot(
-    `[Error: Version "1.0" is not a valid semantic version.]`
+    `[Error: Version "1.0" is not a valid SemVer.]`
   )
 
   expect(() =>
     bumpVersion({ version: 'a.b.c', release: 'patch' })
   ).toThrowErrorMatchingInlineSnapshot(
-    `[Error: Version "a.b.c" is not a valid semantic version.]`
+    `[Error: Version "a.b.c" is not a valid SemVer.]`
   )
 })
 

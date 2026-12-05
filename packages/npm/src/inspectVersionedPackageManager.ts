@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { hasOIDCAuth, hasOidcPlatform } from './hasAuth'
+import { hasTrustedPublishingAuth, hasOidcPlatform } from './hasAuth'
 import {
   inspectPackageManager,
   type PackageManagerInfo,
@@ -35,7 +35,7 @@ export async function inspectVersionedPackageManager(
   })
 
   const needsFullVersion =
-    hasOIDCAuth(context.env) &&
+    hasTrustedPublishingAuth(context.env) &&
     ((packageManager.isYarnBerry && hasOidcPlatform(context.env)) ||
       packageManager.isNpm ||
       packageManager.isPnpm)

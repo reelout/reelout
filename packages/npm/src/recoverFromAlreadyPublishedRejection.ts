@@ -11,22 +11,22 @@ import { proveSamePublication } from './proveSamePublication'
 import { syncDistTag } from './syncDistTag'
 
 /**
- * Recover from a publish-over conflict by verifying the concurrently
- * published version.
+ * Recover from an already-published rejection by verifying the
+ * concurrently published version.
  *
  * Re-probes the registry and compares the published content with the local
  * package: an identical version completes the plan with its dist-tag synced,
  * while any other outcome rethrows the original publish error.
  *
  * @param context Release context containing environment, plans, and logger
- * @param plan The publishable plan whose publish hit the conflict
+ * @param plan The publishable plan whose publish was rejected as already published
  * @param packageManager Information about the active package manager
- * @param originalError The publish error reporting the conflict
+ * @param originalError The publish error reporting the already-published version
  * @returns A promise that resolves when the concurrent publication is verified
  * @throws The original publish error when the concurrent publication cannot
  * be verified as identical content
  */
-export async function recoverFromPublishOverRejection(
+export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,
   plan: CompleteReleasePlan,
   packageManager: PackageManagerInfo,
@@ -40,7 +40,7 @@ export async function recoverFromPublishOverRejection(
     packageManager
   ).catch((error: unknown) => {
     context.logger.debug(
-      `Version "${target}" could not be re-probed after a publish conflict: ${formatError(error)}`
+      `Version "${target}" could not be re-probed after an already-published rejection: ${formatError(error)}`
     )
 
     return null

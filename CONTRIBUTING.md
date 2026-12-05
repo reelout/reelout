@@ -2,14 +2,15 @@
 
 ## Set up the project
 
-ReelOut requires Node.js `>=24.15` and pnpm. Install the workspace dependencies:
+ReelOut requires Node.js `>=24.15` and pnpm. Install the workspace
+dependencies:
 
 ```bash
 pnpm install
 ```
 
-Run focused checks while developing. Run the full validation pipeline before
-submitting a pull request.
+Develop with the focused checks below; CI runs the full validation pipeline
+on every pull request.
 
 ## Code and tests
 
@@ -29,9 +30,9 @@ packages/<scope>/
   ```bash
   pnpm test
   ```
-- **Full test suite:** Run all tests once:
+- **Focused tests:** Run the affected test file or pattern once:
   ```bash
-  pnpm test run
+  pnpm test run <file-or-pattern>
   ```
 - **Update snapshots:** Regenerate snapshots after changing a package's public
   exports in `src/index.ts`:
@@ -41,8 +42,8 @@ packages/<scope>/
 
 ## Run the CLI locally
 
-Choose direct TypeScript execution for quick iteration, or build first to test
-the compiled CLI.
+Choose direct TypeScript execution for quick iteration, or build first to
+test the compiled CLI.
 
 ### Run from TypeScript
 
@@ -84,21 +85,21 @@ declarations or parameter properties.
 Run the smallest relevant checks during development:
 
 ```bash
-pnpm test run <file-or-pattern>
 pnpm lint
 pnpm build
 ```
 
-CI runs `pnpm validate` on every pull request. It installs dependencies,
-removes generated output, runs linting, generates the API reference, builds
-the workspace, and runs the test suite with coverage, so the full pipeline
-does not need to run locally.
+Run focused tests as shown above. CI runs `pnpm validate` on every pull
+request. It installs dependencies, removes generated output, runs linting,
+generates the API reference, builds the workspace, and runs the full test
+suite with coverage. Do not run this full pipeline locally.
 
 ## Documentation
 
 User guides live in [`docs/`](./docs). TypeDoc includes the Markdown files in
-that directory through the `projectDocuments` setting in [`typedoc.json`](./typedoc.json).
-Add new guides there to include them in the API reference.
+that directory through the `projectDocuments` setting in
+[`typedoc.json`](./typedoc.json). Add new guides there to include them in the
+API reference.
 
 - **Build locally:** Generate the API reference in `generated/`, then open
   `generated/index.html` in a browser:
@@ -112,18 +113,20 @@ Add new guides there to include them in the API reference.
   <https://reelout.overview.vercel.app/> on every push. See
   [`vercel.json`](./vercel.json) for the build settings.
 
-## Submitting a Pull Request
+## Submitting a pull request
 
 ### Guidelines
 
 - **Branch naming:** Branch from `main` and use a descriptive prefix, such as
-  `feature/<description>` for a new capability or `fix/<description>` for a bug
-  fix.
-- **Commit messages:** Follow the [Conventional Commits specification](https://www.conventionalcommits.org/) (for example, `feat(scope): add new feature` or `fix(scope): resolve issue`).
+  `feature/<description>` for a new capability or `fix/<description>` for a
+  bug fix.
+- **Commit messages:** Follow the [Conventional Commits
+  specification](https://www.conventionalcommits.org/) — for example,
+  `feat(scope): add new feature` or `fix(scope): resolve issue`.
 
-### Pull Request Checklist
+### Checklist
 
-Ensure your changes meet all of the following criteria before requesting a review:
+Confirm the following before requesting a review:
 
 - [ ] The change has a focused scope and contains no unrelated changes.
 - [ ] Public API changes are documented in the PR description.

@@ -1,19 +1,29 @@
 # Getting Started
 
-Install ReelOut, preview the proposed changes, then publish when you're ready.
+Install ReelOut, preview the release, publish when it looks right.
 
 ## Prerequisites
 
 - **Node.js >= 24.15** — check with `node --version`.
-- A **Git repository** with at least one commit, checked out on a branch.
-- Commits that follow the [Conventional Commits](https://conventionalcommits.org) specification (for example `feat: ...` or `fix: ...`).
-- A **GitHub** or **GitLab** remote — the Git plugin pushes tags, and the matching hosting plugin creates releases.
-- An **npm account and token** if you publish packages to npm.
-- A **crates.io account and token** if you publish crates to crates.io.
+- A **Git repository** with at least one commit on a checked-out branch.
+  Configure an `origin` remote so the Git plugin can push release tags.
+- [Conventional Commits](https://conventionalcommits.org) for automatic
+  release-type detection (for example, `feat: ...` or `fix: ...`). Use
+  `--type` to choose a release type directly.
+- To publish npm packages, **npm publish access** and either registry
+  credentials (such as `NPM_TOKEN`, `.npmrc`, or `.yarnrc.yml`) or an
+  [OIDC trusted-publishing setup](./03-ci.md#npm-trusted-publishing).
+- To publish crates, **crates.io publish access** and either Cargo
+  credentials (such as `CARGO_REGISTRY_TOKEN`, a credentials file, or a
+  credential provider) or an
+  [OIDC trusted-publishing setup](./03-ci.md#cargo-trusted-publishing).
+- To create hosted releases, set `GITHUB_TOKEN` or `GITLAB_TOKEN` for the
+  matching Git host. GitHub Actions provides `GITHUB_TOKEN`; without a token,
+  the hosting step is skipped unless `--strict` is set.
 
 ## Installation
 
-ReelOut is an ESM-only package:
+ReelOut is ESM-only:
 
 ```sh
 npm install -D reelout
@@ -23,9 +33,9 @@ pnpm add -D reelout
 yarn add -D reelout
 ```
 
-The CLI installs these integrations as dependencies of `@reelout/config`. The
-default configuration enables every built-in plugin except the Yarn plugin, and
-each integration activates only when the repository matches:
+The CLI ships these integrations as dependencies of `@reelout/config`. The
+default configuration enables every built-in plugin except Yarn, and each
+integration activates only when the repository matches:
 
 | Package           | Purpose                                                               | Activates when                                                                      |
 | ----------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -35,37 +45,37 @@ each integration activates only when the repository matches:
 | `@reelout/github` | Creates GitHub releases                                               | The repository is hosted on GitHub                                                  |
 | `@reelout/gitlab` | Creates GitLab releases                                               | The repository is hosted on GitLab                                                  |
 
-Yarn workspaces are supported through the opt-in `@reelout/yarn` plugin:
-install it, add `'@reelout/yarn'` to the `plugins` array in your
+Yarn workspaces publish through the opt-in `@reelout/yarn` plugin: install
+it, add `'@reelout/yarn'` to the `plugins` array of your
 [configuration](./02-config.md#plugins), and it takes over publishing — the
 npm plugin stays inactive when Yarn is the active package manager.
 
 Hosting plugins read the repository from the `origin` remote; a `repository`
-field declared in the root manifest takes precedence. Inapplicable plugins
-stay inactive: they log at debug level, verify no tokens, and make no
-requests, so a GitLab-hosted repository runs the GitLab plugin without any
-configuration. See [Plugins](./04-plugins.md#automatic-activation) for
-details and for overriding the defaults.
+field declared in the root manifest takes precedence. Plugins that do not
+apply stay inactive: they log at debug level, verify no credentials, and
+make no network requests or file changes, so a GitLab-hosted repository
+runs the GitLab plugin with zero configuration. See
+[Plugins](./04-plugins.md#automatic-activation) for details and for
+overriding the defaults.
 
 ## Preview a release
-
-Simulate the release workflow before allowing its built-in plugins to write
-release files, create the release commit or tags, or publish packages:
 
 ```sh
 npx reelout --dry-run
 ```
 
-ReelOut prints a report showing each package it would release, its current and
-proposed versions, and the detected change type. The built-in plugins mark
-skipped side effects with `[DRY RUN]`. npm and pnpm publish through their
-native dry-run mode, while Yarn Classic has none, so its publish step is
-skipped with a warning. Dry runs still verify credentials and publish access
-against the real registries, and their token exchanges consume pre-issued
-identity tokens (`NPM_ID_TOKEN`, `CARGO_ID_TOKEN`, or `CRATES_IO_ID_TOKEN`;
-the latter two are ReelOut's own variable names, which neither cargo nor
-crates.io reads); GitHub Actions mints a fresh identity token per request,
-so it is unaffected.
+The dry run simulates the workflow: no files are written, no commit or tags
+are created, nothing is published. ReelOut prints a report showing each
+package it would release, its current and proposed versions, and the detected
+change type. Built-in plugins mark skipped side effects with `[DRY RUN]`.
+npm and pnpm publish through their native dry-run mode; Yarn Classic has
+none, so its publish step is skipped with a warning.
+
+Dry runs still verify credentials and publish access against the real
+registries, and their token exchanges consume pre-issued identity tokens
+(`NPM_ID_TOKEN`, `CARGO_ID_TOKEN`, or `CRATES_IO_ID_TOKEN`; the latter two
+are ReelOut's own variable names, which neither cargo nor crates.io reads).
+GitHub Actions mints a fresh identity token per request, so it is unaffected.
 
 ## Ship a release
 
@@ -73,39 +83,33 @@ so it is unaffected.
 npx reelout
 ```
 
-Running without `--dry-run` performs the release. With the default plugins, ReelOut:
+With the default plugins, the real run:
 
-1. **Analyze** commits since each package's last tag. Breaking changes trigger a
-   `major` bump, `feat` triggers `minor`, and `fix`, `perf`, or `revert` triggers
-   `patch` (see [Configuration](./02-config.md#classifier)). On `0.x` versions a
-   breaking change bumps `minor` instead, since SemVer treats `0.y.z` as
-   initial development.
-2. **Build** new versions, tag names (`v<version>` for the workspace root and
-   `<name>@<version>` for workspace packages), and release notes.
-3. **Write** changelogs, update package versions and internal dependency ranges,
-   and create a release commit.
-4. **Publish** eligible packages to npm, push tags, and create a GitHub release
-   for each tag. Steps whose credentials are missing are skipped with a
-   warning (see [Missing credentials](#missing-credentials)).
+1. **Analyzes** commits since each package's last tag. Breaking changes
+   trigger a `major` bump, `feat` a `minor`, and `fix`, `perf`, or `revert` a
+   `patch` (see [Configuration](./02-config.md#classifier)). On `0.x`
+   versions a breaking change bumps `minor` instead, since SemVer treats
+   `0.y.z` as initial development.
+2. **Builds** new versions, tag names (`v<version>` for the workspace root
+   and `<name>@<version>` for workspace packages), and release notes.
+3. **Writes** changelogs, updates package versions and internal dependency
+   ranges, and creates the release commit.
+4. **Publishes** eligible packages to their registries, pushes tags, and
+   creates a GitHub or GitLab release for each tag, matching the repository
+   host. Steps whose credentials are missing are skipped with a warning (see
+   [Missing credentials](#missing-credentials)).
 
 ## Missing credentials
 
-When a credential is missing, ReelOut skips the step that needs it, logs a
-warning, and still exits `0`:
-
-- No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
-  OIDC)? Packages are not published.
-- No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
-  `~/.cargo/credentials.toml` (honoring `CARGO_HOME`, a relative value
-  resolved against the release's working directory), a `[registry]`
-  token in a cargo configuration file such as `~/.cargo/config.toml` or
-  the project's `.cargo/config.toml`, a cargo credential provider, or
-  trusted publishing? Crates are not published.
-- No `GITHUB_TOKEN` or `GITLAB_TOKEN`? The matching hosting releases are not
-  created.
+A missing credential skips the step that needs it: ReelOut logs a warning and
+still exits `0`. Packages are not published without registry credentials,
+crates without Cargo registry credentials, and hosting releases without
+`GITHUB_TOKEN` or `GITLAB_TOKEN`. The
+[troubleshooting guide](./06-troubleshooting.md#missing-credentials) lists
+every credential source per ecosystem.
 
 Tags, changelogs, and the release commit still complete. Pass `--strict` to
-fail instead when a credential is missing, for pipelines that must publish
+fail instead when a credential is missing — for pipelines that must publish
 everything.
 
 Versions the registry already holds are skipped too: ReelOut compares the
@@ -117,9 +121,9 @@ crates, it compares the packed crate checksum against the sparse index.
 
 On a branch named `alpha`, `beta`, or `next`, ReelOut creates a prerelease
 (for example, `1.2.0-beta.1`) and publishes it under the matching release
-channel (the npm dist-tag for npm packages).
-Override these values with `--qualifier` and `--channel`, or define custom
-branch rules (see [Configuration](./02-config.md#rules)):
+channel (the npm dist-tag for npm packages). Override with `--qualifier` and
+`--channel`, or define custom branch rules (see
+[Configuration](./02-config.md#rules)):
 
 ```sh
 npx reelout --qualifier beta --channel beta
@@ -127,7 +131,9 @@ npx reelout --qualifier beta --channel beta
 
 ## Next steps
 
-- [Configuration](./02-config.md) — config files, release rules, and plugin options.
-- [Continuous Integration](./03-ci.md) — automate releases when changes reach `main`.
+- [Configuration](./02-config.md) — config files, release rules, and plugin
+  options.
+- [Continuous Integration](./03-ci.md) — automate releases when changes reach
+  `main`.
 - [Plugins](./04-plugins.md) — extend the release lifecycle.
 - [Troubleshooting](./06-troubleshooting.md) — when something goes wrong.

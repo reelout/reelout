@@ -272,11 +272,13 @@ export async function executeReleaseWorkflow(
     if (failure.error === context.outcome.error) continue
 
     context.logger.warn(
-      `Plugin "${failure.plugin}" could not finalize: ${
-        failure.error instanceof Error
-          ? failure.error.message
-          : String(failure.error)
-      }`
+      colors.yellow(
+        `Plugin "${failure.plugin}" could not finalize: ${
+          failure.error instanceof Error
+            ? failure.error.message
+            : String(failure.error)
+        }`
+      )
     )
   }
 

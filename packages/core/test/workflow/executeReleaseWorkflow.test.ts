@@ -780,7 +780,7 @@ test('runs remaining finalize middleware and warns when a finalize middleware th
 
   expect(finalized).toEqual(['notify-1', 'notify-2'])
   expect(logger.mock.calls.at(-1)).toEqual([
-    'Plugin "notify-1" could not finalize: Webhook timed out',
+    '[33mPlugin "notify-1" could not finalize: Webhook timed out[39m',
   ])
 })
 
@@ -801,7 +801,7 @@ test('stringifies the thrown value when a finalize middleware throws a non-Error
   ).rejects.toThrow('Publish failed')
 
   expect(logger.mock.calls.at(-1)).toEqual([
-    'Plugin "notify" could not finalize: Webhook endpoint is unreachable',
+    '[33mPlugin "notify" could not finalize: Webhook endpoint is unreachable[39m',
   ])
 })
 
@@ -835,7 +835,7 @@ test('warns and keeps the release successful when a finalize middleware throws o
     phase: null,
   })
   expect(logger.mock.calls.at(-1)).toEqual([
-    'Plugin "notify" could not finalize: Webhook timed out',
+    '[33mPlugin "notify" could not finalize: Webhook timed out[39m',
   ])
 })
 

@@ -28,7 +28,7 @@ export type PublishedCrateStatus =
  * Reads the crate's records through the shared index client and reports
  * whether the target version is published, along with its recorded
  * checksum. A fresh probe bypasses the client's cache, for recovery after
- * a publish-over conflict.
+ * an already-published rejection.
  *
  * @param name The crate name to probe
  * @param version The crate version to probe

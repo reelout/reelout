@@ -7,7 +7,7 @@ import type {
   ReleaseContext,
   Workspace,
 } from '@reelout/core'
-import { normalizeCommitFilter } from '@reelout/core/config/normalizeCommitFilter'
+import { normalizeCommitClassifier } from '@reelout/core/config/normalizeCommitClassifier'
 import { createConsola, LogLevels } from 'consola/core'
 import { Writable } from 'node:stream'
 import { beforeEach, vi, type Mock } from 'vitest'
@@ -24,7 +24,7 @@ export const createMockContext = (): ReleaseContext => ({
   ref: { type: 'branch', name: 'main' },
   commit: { hash: 'abc123' } as GitCommit,
   author: { name: 'Test User', email: 'test@example.com' },
-  classifier: normalizeCommitFilter({
+  classifier: normalizeCommitClassifier({
     major: [],
     minor: ['feat'],
     patch: ['fix', 'perf', 'revert'],

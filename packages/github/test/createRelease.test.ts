@@ -147,7 +147,7 @@ test('overwrites an existing release and returns a rollback that restores it', a
   })
   expect(createReleaseMock).not.toHaveBeenCalled()
   expect(logger.mock.calls).toContainEqual([
-    'GitHub release for tag "v1.2.3" already exists: its name and notes were overwritten with the freshly generated content.',
+    '[33mGitHub release for tag "v1.2.3" already exists: its name and notes were overwritten with the freshly generated content.[39m',
   ])
 
   await rollback()

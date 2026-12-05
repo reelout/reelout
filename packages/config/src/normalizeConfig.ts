@@ -3,7 +3,7 @@
 
 import {
   compact,
-  normalizeCommitFilter,
+  normalizeCommitClassifier,
   normalizeReleaseRule,
   resolvePlugin,
   type GitAuthor,
@@ -32,7 +32,7 @@ export async function normalizeConfig(
       ? { name: config.author.name, email: config.author.email }
       : { ...defaultConfig.author }
 
-  const classifier = normalizeCommitFilter(config.classifier)
+  const classifier = normalizeCommitClassifier(config.classifier)
 
   const rules = compact(config.rules.map((rule) => normalizeReleaseRule(rule)))
 

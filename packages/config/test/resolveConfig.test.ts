@@ -139,3 +139,17 @@ test('rejects a configuration file whose rules value is not an array', async () 
     )
   })
 })
+
+test('wraps configuration file parse failures in a descriptive error', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await writeFile(path.join(cwd, '.reeloutrc.json'), '{ invalid json')
+
+    const error: unknown = await resolveConfig(cwd).catch((err) => err)
+
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe(
+      `A configuration file discovered from "${cwd}" could not be read or parsed.`
+    )
+    expect((error as Error).cause).toBeInstanceOf(Error)
+  })
+})

@@ -4,17 +4,17 @@
 import '../../../test/mock/env'
 
 import {
-  credentialsRejectedError,
+  credentialRejectionError,
   INVALID_CREDENTIALS_MESSAGE,
   type PackageManagerInfo,
 } from '@reelout/npm'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext } from '../../../test/mock/context'
 
-const getPackageManagerFullVersion = vi.hoisted(() => vi.fn())
+const getPackageManagerVersion = vi.hoisted(() => vi.fn())
 
-vi.mock(import('@reelout/npm/getPackageManagerFullVersion'), () => ({
-  getPackageManagerFullVersion,
+vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
+  getPackageManagerVersion,
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
@@ -48,7 +48,7 @@ beforeEach(() => {
 test('appends the pnpm configuration-reading hint for a pnpm 11 release without an NPM_TOKEN', async () => {
   const cause = new Error('registry rejected the credentials')
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     context,
     NPMJS,
     cause,
@@ -63,7 +63,7 @@ test('appends the pnpm configuration-reading hint for a pnpm 11 release without 
 test('reports the plain invalid-credentials message for an npm release', async () => {
   const cause = new Error('registry rejected the credentials')
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     context,
     NPMJS,
     cause,
@@ -75,7 +75,7 @@ test('reports the plain invalid-credentials message for an npm release', async (
 })
 
 test('reports the plain invalid-credentials message for a pnpm release older than 11', async () => {
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     context,
     NPMJS,
     new Error('registry rejected the credentials'),
@@ -88,7 +88,7 @@ test('reports the plain invalid-credentials message for a pnpm release older tha
 test('reports the plain invalid-credentials message for a pnpm 11 release carrying an NPM_TOKEN', async () => {
   context.env = { NPM_TOKEN: 'mock-registry-token' }
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     context,
     NPMJS,
     new Error('registry rejected the credentials'),
@@ -101,7 +101,7 @@ test('reports the plain invalid-credentials message for a pnpm 11 release carryi
 test('appends the hint for a pnpm 11 release with a whitespace-only NPM_TOKEN', async () => {
   context.env = { NPM_TOKEN: '   ' }
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     context,
     NPMJS,
     new Error('registry rejected the credentials'),
@@ -114,34 +114,34 @@ test('appends the hint for a pnpm 11 release with a whitespace-only NPM_TOKEN', 
 test('reports the plain invalid-credentials message without package manager information', async () => {
   const cause = new Error('registry rejected the credentials')
 
-  const error = await credentialsRejectedError(context, NPMJS, cause)
+  const error = await credentialRejectionError(context, NPMJS, cause)
 
   expect(error.message).toBe(INVALID_CREDENTIALS_MESSAGE)
   expect(error.cause).toBe(cause)
 })
 
 test('resolves the pnpm version to append the hint', async () => {
-  getPackageManagerFullVersion.mockResolvedValue('11.1.0')
+  getPackageManagerVersion.mockResolvedValue('11.1.0')
 
   const local = createMockContext()
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     local,
     NPMJS,
     new Error('registry rejected the credentials'),
     pnpmPackageManager()
   )
 
-  expect(getPackageManagerFullVersion).toHaveBeenCalledTimes(1)
+  expect(getPackageManagerVersion).toHaveBeenCalledTimes(1)
   expect(error.message).toContain(HINT_MARKER)
 })
 
 test('reports the plain invalid-credentials message when the pnpm version cannot be resolved', async () => {
-  getPackageManagerFullVersion.mockResolvedValue(undefined)
+  getPackageManagerVersion.mockResolvedValue(undefined)
 
   const local = createMockContext()
 
-  const error = await credentialsRejectedError(
+  const error = await credentialRejectionError(
     local,
     NPMJS,
     new Error('registry rejected the credentials'),

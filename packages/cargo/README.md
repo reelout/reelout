@@ -2,7 +2,7 @@
 
 Cargo integration for [ReelOut](https://github.com/reelout/reelout). The
 plugin discovers Cargo workspaces, updates crate manifests and internal
-dependency requirements, refreshes the lockfile, and publishes crates to
+dependency ranges, refreshes the lockfile, and publishes crates to
 crates.io. The package also exports manifest, workspace, sparse-index, and
 publishing utilities for standalone use.
 
@@ -20,9 +20,9 @@ This ESM-only package requires Node.js `>=24.15`.
 ## Usage
 
 The default configuration includes this plugin. It activates only when the
-workspace root has a `Cargo.toml` and stays inactive otherwise, so
-non-Rust repositories run it without side effects. Pass options as a tuple
-when needed:
+workspace root has a `Cargo.toml` and stays inactive otherwise, so non-Rust
+repositories run it without side effects. Pass options as a tuple when
+needed:
 
 ```ts
 export default {
@@ -61,7 +61,7 @@ content completes without failing.
 Key exports include:
 
 - **Plugin** — `cargo` (default export).
-- **Publishing** — `publishCrate`, `packLocalCrate`, `probeCrateReleasePlan`, and `recoverFromCratePublishOverRejection`.
+- **Publishing** — `publishCrate`, `packLocalCrate`, `probeCrateReleasePlan`, and `recoverFromAlreadyPublishedRejection`.
 - **Manifests** — `readCargoToml`, `bumpCargoManifests`, and `loadCargoPackages`.
 - **Lockfile** — `refreshCargoLock`.
 - **Registry** — `resolveCargoToken`, `assertCratesIoDefaultRegistry`, `assertExistingCrates`, `verifyTrustedPublishing`, `createTrustedPublishingSession`, `verifyPublishAccess`, and `createSparseIndexClient`.

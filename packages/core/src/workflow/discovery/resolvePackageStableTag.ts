@@ -24,7 +24,7 @@ import { verifyPackageTag } from './verifyPackageTag'
  *
  * @param cwd Absolute path to the root working directory
  * @param pkg Package configuration object
- * @param options Dry-run and logging guards for the local tag cleanup
+ * @param options Optional cleanup guards, see {@link EnsureGitTagOptions}
  * @returns Verified tag metadata object or `null` if no stable tag is resolved
  * @throws If a version is invalid, versions are not in strict descending
  * order, or the corresponding Git tag is missing
@@ -59,8 +59,9 @@ export async function resolvePackageStableTag(
   for (const version of iterateChangelogVersions(changelogContent)) {
     const currentVersion = semver.parse(version)
 
+    /* istanbul ignore if: iterateChangelogVersions only yields valid SemVer strings */
     if (!currentVersion) {
-      throw new Error(`Version "${version}" is not a valid semantic version.`)
+      throw new Error(`Version "${version}" is not a valid SemVer.`)
     }
 
     if (precedingVersion && semver.gte(currentVersion, precedingVersion)) {

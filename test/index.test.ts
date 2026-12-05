@@ -4,7 +4,7 @@
 import * as module from 'reelout'
 import { expect, test } from 'vitest'
 
-test('exposes the correct API contract', () => {
+test('exposes the public API surface', () => {
   expect(Object.keys(module).sort()).toMatchInlineSnapshot(`
     [
       "ALL_FILES",
@@ -92,7 +92,7 @@ test('exposes the correct API contract', () => {
       "iterateChangelogVersions",
       "mergeConfig",
       "mergeGitHistory",
-      "normalizeCommitFilter",
+      "normalizeCommitClassifier",
       "normalizeConfig",
       "normalizeReleaseRule",
       "normalizeWorkspace",

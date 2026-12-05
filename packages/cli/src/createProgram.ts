@@ -37,12 +37,12 @@ interface Flags {
 }
 
 /**
- * Create and configure a command-line program instance.
+ * Create the Commander program that runs a release workflow.
  *
- * Resolves project configuration settings, registers command-line options,
- * and sets up execution handlers alongside version and help flags.
+ * Resolves the project configuration, registers the release options and their
+ * action handler, and wires up the version and help flags.
  *
- * @param options Options for configuring the command-line execution context
+ * @param options Options for the command-line execution context
  * @returns A promise that resolves to the configured `Command` instance
  */
 export async function createProgram(
@@ -63,40 +63,40 @@ export async function createProgram(
   program
     .option(
       '--filter <pattern>',
-      'Release only packages whose names match the glob patterns (for example, `@scope/pkg-*`); repeat the flag to combine patterns or prefix with `!` to exclude matches.',
+      'Release only the packages matching the glob patterns (for example, `@scope/pkg-*`). Repeat the flag to combine patterns; prefix one with `!` to exclude matches.',
       (value: string, previous: string[] = []) => previous.concat(value)
     )
     .addOption(
       new Option(
         '--type <string>',
-        'Choose a release type instead of deriving it from commits; use `auto` to analyze commits.'
+        'Force a release type instead of deriving it from commits; `auto` analyzes commits.'
       ).choices(['auto', 'major', 'minor', 'patch'] satisfies ReleaseTypeHint[])
     )
     .option(
       '--qualifier <boolean or string>',
-      'Set the SemVer prerelease identifier (for example, `beta`); use `false` to disable it or `true` to follow branch rules.',
+      'Set the SemVer prerelease identifier (for example, `beta`); `false` disables it and `true` follows branch rules.',
       (value) => (value === 'true' ? true : value === 'false' ? false : value)
     )
     .option(
       '--channel <boolean or string>',
-      'Set the release channel, applied as the npm dist-tag (for example, `beta`); use `false` to disable it or `true` to follow branch rules.',
+      'Set the release channel, applied as the npm dist-tag (for example, `beta`); `false` disables it and `true` follows branch rules.',
       (value) => (value === 'true' ? true : value === 'false' ? false : value)
     )
     .option(
       '--allow-empty',
-      'Run the release workflow even when no releasable changes are detected.'
+      'Release even when no releasable changes are detected.'
     )
     .option(
       '--dry-run',
-      'Preview the release without writing files, creating commits or tags, or publishing packages or releases.'
+      'Preview the release without writing files, creating commits or tags, or publishing anything.'
     )
     .option(
       '--strict',
-      'Turn missing-credential skipping into errors, for pipelines that must publish everything.'
+      'Fail on missing credentials instead of skipping the step, for pipelines that must publish everything.'
     )
     .option(
       '--debug',
-      'Enable verbose logging for troubleshooting.',
+      'Enable verbose logging and stream publish command output. Defaults to true when `RUNNER_DEBUG` or `ACTIONS_STEP_DEBUG` is truthy.',
       isTruthyString(env.RUNNER_DEBUG) || isTruthyString(env.ACTIONS_STEP_DEBUG)
     )
     .action(async (flags: Flags) => {
@@ -107,10 +107,10 @@ export async function createProgram(
     })
 
   if (version) {
-    program.version(version, '-v, --version', 'Display the version number.')
+    program.version(version, '-v, --version', 'Print the version number.')
   }
 
-  program.helpOption('-h, --help', 'Display command usage and options.')
+  program.helpOption('-h, --help', 'Print command usage and options.')
 
   return program
 }

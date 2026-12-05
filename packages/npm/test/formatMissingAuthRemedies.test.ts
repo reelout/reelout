@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { describeMissingAuthRemedySuffix } from '@reelout/npm'
+import { formatMissingAuthRemedies } from '@reelout/npm'
 import { expect, test } from 'vitest'
 
 test('formats the missing-credentials remedies with a leading space', () => {
   expect(
-    describeMissingAuthRemedySuffix(
+    formatMissingAuthRemedies(
       { env: { NODE_AUTH_TOKEN: 'mock-node-auth-token' } },
       { isNpm: true }
     )
@@ -16,5 +16,5 @@ test('formats the missing-credentials remedies with a leading space', () => {
 })
 
 test('formats an empty suffix when no missing-credentials remedies apply', () => {
-  expect(describeMissingAuthRemedySuffix({ env: {} }, { isNpm: true })).toBe('')
+  expect(formatMissingAuthRemedies({ env: {} }, { isNpm: true })).toBe('')
 })

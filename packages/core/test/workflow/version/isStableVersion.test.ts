@@ -32,12 +32,12 @@ test('treats build metadata as stable when other conditions are met', () => {
 
 test('throws an error for invalid SemVer strings', () => {
   expect(() => isStableVersion('invalid')).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The version "[1minvalid[22m" is not a valid SemVer.]`
+    `[Error: The version "invalid" is not a valid SemVer.]`
   )
   expect(() => isStableVersion('1.0')).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The version "[1m1.0[22m" is not a valid SemVer.]`
+    `[Error: The version "1.0" is not a valid SemVer.]`
   )
   expect(() => isStableVersion('1.x.x')).toThrowErrorMatchingInlineSnapshot(
-    `[Error: The version "[1m1.x.x[22m" is not a valid SemVer.]`
+    `[Error: The version "1.x.x" is not a valid SemVer.]`
   )
 })

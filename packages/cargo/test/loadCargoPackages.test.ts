@@ -172,7 +172,7 @@ test('loads the root crate and the workspace members in directory order', async 
 
     expect(results[1]?.status).toBe('rejected')
     expect(rejectionMessage(results[1])).toBe(
-      'Package version "not-semver" in "crates/bad-version" is not a valid semantic version.'
+      'Package version "not-semver" in "crates/bad-version" is not a valid SemVer.'
     )
 
     expect(fulfilledPackage(results[2])).toEqual({
@@ -500,7 +500,7 @@ test('rejects crates without a version', async () => {
 
     expect(results).toHaveLength(1)
     expect(rejectionMessage(results[0])).toBe(
-      'Package version "undefined" in "." is not a valid semantic version.'
+      'Package version "undefined" in "." is not a valid SemVer.'
     )
   })
 })
@@ -518,7 +518,7 @@ test('rejects members that inherit a version the workspace does not define', asy
 
     expect(results).toHaveLength(1)
     expect(rejectionMessage(results[0])).toBe(
-      'Package version "undefined" in "crates/child" is not a valid semantic version.'
+      'Package version "undefined" in "crates/child" is not a valid SemVer.'
     )
   })
 })

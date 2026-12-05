@@ -8,8 +8,9 @@ import { isNotFoundError } from './isNotFoundError'
 /**
  * Delete a GitLab release associated with a package tag.
  *
- * Skips deletion if the plan does not contain a valid tag name. Resolves gracefully
- * if the release does not exist on GitLab (e.g., 404 status).
+ * Skips deletion if the plan does not contain a valid tag name. Resolves
+ * without error when GitLab reports the release as missing (a 404
+ * response).
  *
  * @param plan Release plan containing the tag associated with the release to delete
  * @param token GitLab authentication token

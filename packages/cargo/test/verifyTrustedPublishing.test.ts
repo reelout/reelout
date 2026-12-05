@@ -299,7 +299,43 @@ test('fails the release when the token exchange is rejected', async () => {
   )
 
   expect(error).toMatchInlineSnapshot(
-    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
+    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.]`
+  )
+
+  expect((error as Error).cause).toBeUndefined()
+})
+
+test('fails the release when the exchange rejection detail carries trailing periods', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange(403, {
+    errors: [{ detail: 'crate is not configured for trusted publishing...' }],
+  })
+
+  const error: unknown = await verifyTrustedPublishing(context).catch(
+    (err) => err
+  )
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Trusted publishing could not be verified: HTTP 403: crate is not configured for trusted publishing.]`
+  )
+
+  expect((error as Error).cause).toBeUndefined()
+})
+
+test('fails the release when the exchange rejection detail ends with other terminal punctuation', async () => {
+  context.env = { CARGO_ID_TOKEN: 'mock-id-token' }
+
+  mockExchange(403, {
+    errors: [{ detail: 'crate is not configured for trusted publishing!' }],
+  })
+
+  const error: unknown = await verifyTrustedPublishing(context).catch(
+    (err) => err
+  )
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Trusted publishing could not be verified: HTTP 403: crate is not configured for trusted publishing.]`
   )
 
   expect((error as Error).cause).toBeUndefined()
@@ -315,7 +351,7 @@ test('fails the release when the exchange rejection carries no detail', async ()
   )
 
   expect(error).toMatchInlineSnapshot(
-    `[Error: Trusted publishing could not be verified: HTTP 403]`
+    `[Error: Trusted publishing could not be verified: HTTP 403.]`
   )
 })
 
@@ -335,7 +371,7 @@ test('fails the release when the exchange rejection is unparseable', async () =>
   )
 
   expect(error).toMatchInlineSnapshot(
-    `[Error: Trusted publishing could not be verified: HTTP 502]`
+    `[Error: Trusted publishing could not be verified: HTTP 502.]`
   )
 })
 
@@ -568,7 +604,7 @@ test('shares one failed in-flight exchange across concurrent session calls', asy
       status: 'rejected',
       reason: expect.objectContaining({
         message:
-          'Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing',
+          'Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.',
       }),
     })
   }
@@ -676,7 +712,7 @@ test('fails the aged-out renewal when the exchange is rejected', async () => {
     const error: unknown = await session.token().catch((err) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
+      `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.]`
     )
 
     expect((error as Error).cause).toBeUndefined()
@@ -857,6 +893,6 @@ test('fails the forced renewal when the exchange is rejected', async () => {
   const error: unknown = await session.renew().catch((err) => err)
 
   expect(error).toMatchInlineSnapshot(
-    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing]`
+    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.]`
   )
 })

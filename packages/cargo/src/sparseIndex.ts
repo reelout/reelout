@@ -47,8 +47,8 @@ export interface SparseIndexClientOptions {
  * Reads crate version records over the sparse index protocol, caching
  * each crate's result so the publish-access check and the
  * published-version probe share a single request. `reload` bypasses
- * the cache for recovery after a publish-over conflict, when the index
- * may have changed since the first read. Each request aborts after
+ * the cache for recovery after an already-published rejection, when
+ * the index may have changed since the first read. Each request aborts after
  * the sparse index request timeout or when the release aborts.
  * Failed reads are not cached, so a retry starts clean.
  *

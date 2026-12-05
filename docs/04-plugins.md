@@ -1,7 +1,8 @@
 # Plugins
 
-Plugins handle release analysis, changelogs, publishing, tags, and release
-notes. This guide explains the lifecycle and how to create a custom plugin.
+Plugins do the work of a release: analysis, changelogs, publishing, tags,
+release notes. This guide walks the lifecycle and shows how to build a
+custom plugin.
 
 ## The release lifecycle
 
@@ -21,20 +22,20 @@ configure → discover → analyze → build → write → publish → finalize
 | `publish`   | Publish packages, push tags, and create hosting releases         | cargo, npm, yarn, git, github, gitlab |
 | `finalize`  | Send notifications or clean up                                   | —                                     |
 
-Every hook is optional. A plugin typically implements only the hooks it needs.
+Every hook is optional — a plugin typically implements only what it needs.
 
-The `finalize` hook is terminal: it runs on every workflow outcome. When a
-phase hook throws, plugin rollbacks run while the error unwinds, then every
-`finalize` middleware still runs with the failure recorded on
-`context.outcome`. The same applies when the workflow is cancelled between
-phases. Middleware can use this to notify on both success and failure. When a
-`finalize` middleware itself throws, the remaining middleware still runs and
-the error is reported as a warning after the release report; a failing
+`finalize` is terminal: it runs on every workflow outcome. When a phase hook
+throws, plugin rollbacks run while the error unwinds, then every `finalize`
+middleware still runs with the failure recorded on `context.outcome`. The
+same applies when the workflow is cancelled between phases. Use this to
+notify on success and failure alike. A `finalize` middleware that itself
+throws does not stop the others: the remaining middleware still runs, and
+the error is reported as a warning after the release report — a failing
 `finalize` middleware never changes the workflow outcome.
 
 ## Skipping steps
 
-A plugin that cannot perform its work — most commonly because a credential is
+A plugin that cannot perform its work — usually because a credential is
 missing — logs a warning and skips the work instead of failing:
 
 ```ts
@@ -53,16 +54,16 @@ async publish(context, next) {
 }
 ```
 
-Log one warning per skipped step. Skips never change the release outcome: the
-workflow completes, the exit code stays `0`, and the warnings appear in the
-console output. Throw instead of skipping when `context.strict` is `true`, so
-pipelines that require every step fail fast.
+Log one warning per skipped step. Skips never change the release outcome:
+the workflow completes, the exit code stays `0`, and the warnings appear in
+the console output. Throw instead of skipping when `context.strict` is
+`true`, so pipelines that require every step fail fast.
 
 ## Automatic activation
 
 The default configuration includes every built-in plugin except the Yarn
-plugin, and each integration decides at `configure` time whether it applies to
-the repository:
+plugin, and each integration decides at `configure` time whether it applies
+to the repository:
 
 | Plugin                            | Activates when                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------------- |
@@ -75,8 +76,8 @@ the repository:
 The Yarn plugin is built-in but **opt-in**: it is not part of the default
 configuration. Install `@reelout/yarn` and list `'@reelout/yarn'` in
 [`plugins`](./02-config.md#plugins); it activates when the workspace's active
-package manager is Yarn (Classic or Berry). On Yarn workspaces the npm plugin
-stays inactive, so packages publish through Yarn instead.
+package manager is Yarn (Classic or Berry). On Yarn workspaces the npm
+plugin stays inactive, so packages publish through Yarn instead.
 
 Hosting plugins read the repository from the `origin` remote; a `repository`
 field declared in the root manifest takes precedence. A plugin that does not
@@ -85,11 +86,11 @@ level, verifies no credentials, and makes no network requests or file
 changes. Inactivity is enablement, not a skipped step, so `--strict` does
 not turn it into an error.
 
-Mixed repositories activate more than one integration: a JavaScript workspace
-that also keeps a `Cargo.toml` publishes npm packages and crates, so a missing
-`CARGO_REGISTRY_TOKEN` warns — or fails under `--strict` — even when the
-crates are incidental. Override [`plugins`](./02-config.md#plugins) to remove
-the unwanted integration in that case.
+Mixed repositories activate more than one integration: a JavaScript
+workspace that also keeps a `Cargo.toml` publishes npm packages and crates,
+so a missing `CARGO_REGISTRY_TOKEN` warns — or fails under `--strict` — even
+when the crates are incidental. Override [`plugins`](./02-config.md#plugins)
+to remove the unwanted integration in that case.
 
 Credential skipping is different: an **active** plugin that lacks its token
 skips its step, and `--strict` fails the run instead (see
@@ -99,7 +100,7 @@ warning; the github and gitlab hosting plugins log it at `debug` level.
 ## Priorities
 
 Within each hook, middleware run from higher priority to lower priority.
-Middleware with equal priority retain their registration order.
+Middleware with equal priority keep their registration order.
 
 ```ts
 Priority.High // 50
@@ -107,14 +108,14 @@ Priority.Normal // 0
 Priority.Low // -50
 ```
 
-For example, the changelog and npm plugins run at `Normal` priority in `write`,
-while the Git plugin creates the release commit at `Low` priority. This lets
-the release commit include changes made by earlier middleware.
+The changelog and npm plugins, for example, run at `Normal` priority in
+`write`, while the Git plugin creates the release commit at `Low` priority —
+so the release commit includes the changes made by earlier middleware.
 
 ## Authoring a plugin
 
-A plugin is an object with a `name`, a `version`, and any hooks it needs. Each
-middleware receives `(context, next)`. Perform the plugin's work, then call
+A plugin is an object with a `name`, a `version`, and any hooks it needs.
+Each middleware receives `(context, next)`. Do the plugin's work, then call
 `next(context)` to continue the workflow.
 
 ```ts
@@ -140,7 +141,7 @@ export default notifyPlugin
 ```
 
 Middleware may also be plain functions. The `context` is the `ReleaseContext`
-created by `createContext`; it contains the working directory, environment,
+created by `createContext`; it carries the working directory, environment,
 repository and commit information, logger, resolved packages, and release
 plans.
 
@@ -166,7 +167,8 @@ export function createNotifyPlugin(options: {
 
 ## Registering plugins
 
-Reference your plugin in the `plugins` array of your [configuration](./02-config.md#plugins):
+Reference your plugin in the `plugins` array of your
+[configuration](./02-config.md#plugins):
 
 ```ts
 // reelout.config.ts
@@ -187,41 +189,42 @@ export default {
 }
 ```
 
-ReelOut resolves string specifiers from the working directory first, so local
-paths are supported. It then searches from `@reelout/config`, where the default
+ReelOut resolves string specifiers from the working directory first, so
+local paths work. It then searches from `@reelout/config`, where the default
 integration plugins are installed. The opt-in `@reelout/yarn` plugin is not
-installed through `@reelout/config`; install it in your project before
-referencing it. Entries set to `false` or `null` are discarded. A module whose
-default export is neither a function nor an object with a string `name` is
-ignored as well, so a plugin with an invalid shape is silently dropped rather
-than failing the run.
+installed through `@reelout/config`: install it in your project before
+referencing it. Entries set to `false` or `null` are discarded, and a module
+whose default export is neither a function nor an object with a string
+`name` is ignored as well — a plugin with an invalid shape is silently
+dropped rather than failing the run.
 
 ## Agent skill
 
-This repository includes an agent skill for creating, extending, and reviewing
-ReelOut plugins. It covers the plugin contract, lifecycle, priorities,
-dry-run and rollback safety, registration, and testing. Install it into your
-project with the [`skills`](https://skills.sh) CLI:
+This repository ships an agent skill for creating, extending, and reviewing
+ReelOut plugins — the plugin contract, lifecycle, priorities, dry-run and
+rollback safety, registration, and testing. Install it into your project
+with the [`skills`](https://skills.sh) CLI:
 
 ```sh
 npx skills add reelout/reelout --skill create-reelout-plugin
 ```
 
-The skill source lives at [`.agents/skills/create-reelout-plugin/SKILL.md`](https://github.com/reelout/reelout/blob/main/.agents/skills/create-reelout-plugin/SKILL.md).
+The skill source lives at
+[`.agents/skills/create-reelout-plugin/SKILL.md`](https://github.com/reelout/reelout/blob/main/.agents/skills/create-reelout-plugin/SKILL.md).
 
 ## Built-in plugins
 
-| Plugin    | Package                   | What it does                                                                                                                                                                          |
-| --------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| analyzer  | `@reelout/core/analyzer`  | Classifies commits, plans package releases, and propagates dependency updates                                                                                                         |
-| builder   | `@reelout/core/builder`   | Computes versions, tag names, and release notes                                                                                                                                       |
-| changelog | `@reelout/core/changelog` | Resolves package tags and generates changelogs                                                                                                                                        |
-| npm       | `@reelout/npm`            | Resolves the workspace, updates manifests and dependency ranges, and publishes packages, skipping versions already published with identical content                                   |
-| yarn      | `@reelout/yarn`           | Resolves Yarn workspaces (Classic and Berry), updates manifests and dependency ranges, and publishes packages with staged-publishing support; **opt-in**                              |
-| cargo     | `@reelout/cargo`          | Resolves the Cargo workspace, updates manifests and dependency requirements, refreshes `Cargo.lock`, and publishes crates, skipping versions already published with identical content |
-| git       | `@reelout/git`            | Creates the release commit, pushes tags, and rolls back tags on failure                                                                                                               |
-| github    | `@reelout/github`         | Creates GitHub releases, overwriting existing ones, and restores or removes them if a later step fails                                                                                |
-| gitlab    | `@reelout/gitlab`         | Creates GitLab releases, overwriting existing ones, and restores or removes them if a later step fails                                                                                |
+| Plugin    | Package                   | What it does                                                                                                                                                                    |
+| --------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| analyzer  | `@reelout/core/analyzer`  | Classifies commits, plans package releases, and propagates dependency updates                                                                                                   |
+| builder   | `@reelout/core/builder`   | Computes versions, tag names, and release notes                                                                                                                                 |
+| changelog | `@reelout/core/changelog` | Resolves package tags and generates changelogs                                                                                                                                  |
+| npm       | `@reelout/npm`            | Resolves the workspace, updates manifests and dependency ranges, and publishes packages, skipping versions already published with identical content                             |
+| yarn      | `@reelout/yarn`           | Resolves Yarn workspaces (Classic and Berry), updates manifests and dependency ranges, and publishes packages with staged-publishing support; **opt-in**                        |
+| cargo     | `@reelout/cargo`          | Resolves the Cargo workspace, updates manifests and dependency ranges, refreshes `Cargo.lock`, and publishes crates, skipping versions already published with identical content |
+| git       | `@reelout/git`            | Creates the release commit, pushes tags, and rolls back tags on failure                                                                                                         |
+| github    | `@reelout/github`         | Creates GitHub releases, overwriting existing ones, and restores or removes them if a later step fails                                                                          |
+| gitlab    | `@reelout/gitlab`         | Creates GitLab releases, overwriting existing ones, and restores or removes them if a later step fails                                                                          |
 
 ## Programmatic utilities
 
@@ -233,8 +236,7 @@ For programmatic use, `reelout` exports `createPlugin`, `HookDispatcher`,
 `@reelout/core` also exports `createHostReleasePlugin`, the shared skeleton
 behind the `github` and `gitlab` plugins. It handles host detection, token
 reading and verification, dry-run behavior, publish ordering, and rollback
-wiring, so a plugin for another git host only needs to provide the host
-client calls:
+wiring, so a plugin for another git host only needs the host client calls:
 
 ```ts
 import { createHostReleasePlugin } from '@reelout/core'

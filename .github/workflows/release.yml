@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       type:
-        description: 'Choose a release type instead of deriving it from commits; use auto to analyze commits.'
+        description: 'Force a release type instead of deriving it from commits; auto analyzes commits.'
         type: choice
         options:
           - auto
@@ -15,17 +15,17 @@ on:
           - patch
         default: auto
       qualifier:
-        description: 'Set the SemVer prerelease identifier; use false to disable it or true to follow branch rules.'
+        description: 'Set the SemVer prerelease identifier; false disables it and true follows branch rules.'
         type: string
       channel:
-        description: 'Set the npm dist-tag; use false to disable it or true to follow branch rules.'
+        description: 'Set the release channel, applied as the npm dist-tag; false disables it and true follows branch rules.'
         type: string
       allow-empty:
-        description: 'Run the release workflow even when no releasable changes are detected.'
+        description: 'Release even when no releasable changes are detected.'
         type: boolean
         default: false
       dry-run:
-        description: 'Preview the release without writing files, creating commits or tags, or publishing packages or releases.'
+        description: 'Preview the release without writing files, creating commits or tags, or publishing anything.'
         type: boolean
         default: false
 concurrency:

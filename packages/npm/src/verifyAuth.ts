@@ -3,7 +3,7 @@
 
 import type { Package, ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
-import { credentialsRejectedError } from './credentialsRejectedError'
+import { credentialRejectionError } from './credentialRejectionError'
 import {
   hasAuth,
   prefersConfiguredYarnAuth,
@@ -12,8 +12,8 @@ import {
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
-import { isAuthenticatedRequestRejected } from './isCredentialsRejected'
-import { prepareAuth, type Env } from './prepareAuth'
+import { isAuthenticatedRequestRejected } from './isCredentialRejection'
+import { prepareAuth, type PrepareAuthEnv } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
 
@@ -150,7 +150,7 @@ async function assertRegistryAuth(
   context: ReleaseContext,
   pkg: Pick<Package, 'location' | 'name'>,
   packageManager: Partial<PackageManagerInfo>,
-  env?: Env
+  env?: PrepareAuthEnv
 ): Promise<void> {
   const registry = await resolvePublishRegistry(context, pkg, packageManager)
 
@@ -180,7 +180,7 @@ async function assertRegistryAuth(
     })
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
-      throw await credentialsRejectedError(
+      throw await credentialRejectionError(
         context,
         registry,
         error,

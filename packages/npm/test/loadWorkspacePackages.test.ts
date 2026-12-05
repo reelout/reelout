@@ -96,11 +96,11 @@ test('rejects workspace packages with invalid manifests', async () => {
           "status": "rejected",
         },
         {
-          "reason": [Error: Package version "undefined" in "packages/pkg2" is not a valid semantic version.],
+          "reason": [Error: Package version "undefined" in "packages/pkg2" is not a valid SemVer.],
           "status": "rejected",
         },
         {
-          "reason": [Error: JSON file at "[1m/repo/packages/pkg3/package.json[22m" could not be parsed.],
+          "reason": [Error: JSON file at "/repo/packages/pkg3/package.json" could not be parsed.],
           "status": "rejected",
         },
       ]
