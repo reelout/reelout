@@ -192,7 +192,7 @@ CLI flags override the resolved settings for one run:
 | `--filter <pattern>`                 | Release only the packages matching the glob patterns; repeatable, `!` excludes matches      |
 | `--type <auto\|major\|minor\|patch>` | Force a release type; `auto` derives it from commits                                        |
 | `--qualifier <id\|true\|false>`      | Set the prerelease identifier, follow branch rules, or disable it                           |
-| `--channel <name\|true\|false>`      | Set the release channel, follow branch rules, or disable it                                 |
+| `--channel <name\|true\|false>`      | Set the release channel, applied as the npm dist-tag, follow branch rules, or disable it    |
 | `--allow-empty`                      | Release even when no releasable changes are detected                                        |
 | `--dry-run`                          | Preview the release without writing files, creating commits or tags, or publishing anything |
 | `--strict`                           | Fail on missing credentials instead of skipping the step                                    |

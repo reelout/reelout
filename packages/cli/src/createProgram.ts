@@ -79,7 +79,7 @@ export async function createProgram(
     )
     .option(
       '--channel <boolean or string>',
-      'Set the release channel (for example, `beta`); `false` disables it and `true` follows branch rules.',
+      'Set the release channel, applied as the npm dist-tag (for example, `beta`); `false` disables it and `true` follows branch rules.',
       (value) => (value === 'true' ? true : value === 'false' ? false : value)
     )
     .option(
