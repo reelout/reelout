@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.10.0...%40reelout%2Fcontext%400.10.1) (2026-12-06)
+
+### Bug Fixes
+
+- make channel and registry wording ecosystem-neutral ([#53](https://github.com/reelout/reelout/issues/53)) ([327588b](https://github.com/reelout/reelout/commit/327588b7886b9a49d79e2d9e6a63c662cc9fba14))
+
 ## [0.10.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.9.11...%40reelout%2Fcontext%400.10.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
