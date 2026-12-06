@@ -15,7 +15,7 @@ import { resolveGitRepositoryFromPackage } from './resolveGitRepositoryFromPacka
  * from the root package manifest's repository: when it is valid, matches
  * the context repository, and its host reports it as public through
  * `GITHUB_TOKEN` or `GITLAB_TOKEN`, provenance is enabled, a repository
- * the host reports as private disables it, and unmatched or
+ * the host reports as non-public disables it, and unmatched or
  * unverifiable repositories leave it unset.
  *
  * @param context Release context containing environment, repository, and
