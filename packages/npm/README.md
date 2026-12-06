@@ -46,8 +46,9 @@ valid `repository` that matches the current Git remote and the repository is
 public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for
 this check. When `provenance` is `true`, npm also requires a `repository`
 field in the published `package.json` to generate provenance attestations.
-Set `provenance: false` to publish without provenance attestations
-regardless of the default.
+Set `provenance: false` to publish without the `--provenance` flag; npm
+11.5.1 and newer still enables provenance by default for OIDC
+trusted-publishing publishes.
 
 The `stage` option controls npm staged publishing: `true` stages every
 package for later approval instead of publishing it immediately, `false`
