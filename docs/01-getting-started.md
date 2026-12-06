@@ -13,9 +13,9 @@ Install ReelOut, preview the release, publish when it looks right.
 - To publish npm packages, **npm publish access** and either registry
   credentials (such as `NPM_TOKEN`, `.npmrc`, or `.yarnrc.yml`) or an
   [OIDC trusted-publishing setup](./03-ci.md#npm-trusted-publishing).
-- To publish crates, **crates.io publish access** and either Cargo
-  credentials (such as `CARGO_REGISTRY_TOKEN`, a credentials file, or a
-  credential provider) or an
+- To publish crates, a **Rust toolchain** (`cargo`), **crates.io publish
+  access**, and either Cargo credentials (such as `CARGO_REGISTRY_TOKEN`, a
+  credentials file, or a credential provider) or an
   [OIDC trusted-publishing setup](./03-ci.md#cargo-trusted-publishing).
 - To create hosted releases, set `GITHUB_TOKEN` or `GITLAB_TOKEN` for the
   matching Git host. GitHub Actions provides `GITHUB_TOKEN`; without a token,
