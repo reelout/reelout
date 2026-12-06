@@ -14,7 +14,7 @@ import {
   writePackageJson,
 } from '@reelout/npm'
 import { fromAsync } from 'from-async'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
@@ -688,6 +688,31 @@ test('safely returns an empty collection when given an unresolvable or invalid e
       expect(await readCommits(cwd, 'HEAD', 'non-existent')).toEqual([])
       expect(await readCommits(cwd, 'HEAD', '--invalid-flag')).toEqual([])
     })
+  })
+})
+
+test('rejects with the underlying git failure when the repository breaks mid-iteration instead of ending silently', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd)
+
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Second commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Third commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Fourth commit'])
+
+    const iterator = readGitHistory(cwd, { pageSize: 1 })[
+      Symbol.asyncIterator
+    ]()
+
+    const first = await iterator.next()
+
+    expect(first.done).toBe(false)
+
+    expect(first.value).toMatch(/^[0-9a-f]{40}$/)
+
+    await rm(path.join(cwd, '.git'), { recursive: true, force: true })
+
+    await expect(iterator.next()).rejects.toThrow('failed (exit code 128)')
   })
 })
 
