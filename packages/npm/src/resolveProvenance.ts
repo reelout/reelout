@@ -14,13 +14,15 @@ import { resolveGitRepositoryFromPackage } from './resolveGitRepositoryFromPacka
  * Returns the explicit option unchanged and otherwise detects provenance
  * from the root package manifest's repository: when it is valid, matches
  * the context repository, and its host reports it as public through
- * `GITHUB_TOKEN` or `GITLAB_TOKEN`, provenance is enabled, while private,
- * unmatched, or unverifiable repositories leave it unset.
+ * `GITHUB_TOKEN` or `GITLAB_TOKEN`, provenance is enabled, a repository
+ * the host reports as non-public disables it, and unmatched or
+ * unverifiable repositories leave it unset.
  *
  * @param context Release context containing environment, repository, and
  * working directory
  * @param explicit The explicit `provenance` plugin option, when configured
- * @returns Whether provenance is enabled, or undefined when it stays unset
+ * @returns Whether provenance is enabled or disabled, or undefined when it
+ * stays unset
  */
 export async function resolveProvenance(
   context: ReleaseContext,

@@ -1321,6 +1321,68 @@ test('enables provenance automatically when publishing to a public GitLab reposi
   `)
 })
 
+test('disables provenance automatically when publishing to a private GitHub repository', async () => {
+  await provideAmbientAuth()
+
+  context.env = {
+    'GITHUB_TOKEN': 'mock-github-token',
+  }
+
+  isGitHubRepositoryPublic.mockResolvedValueOnce(false)
+
+  context.repository = repository
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({
+      name: 'root',
+      repository: {
+        type: 'git',
+        url: 'https://github.com/mock-owner/mock-repo.git',
+      },
+    }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '0.0.0' }),
+  })
+
+  context.plans = [
+    {
+      package: { provider: PLUGIN_NAME, location: 'a' },
+      history: [] as GitCommit[],
+      release: { version: '1.2.3' },
+    },
+  ] as ReleasePlan[]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(isGitHubRepositoryPublic).toHaveBeenCalledWith(
+    'mock-github-token',
+    context.repository
+  )
+  expect(publishPackage.mock.calls).toMatchInlineSnapshot(`
+    [
+      [
+        "/repo",
+        {
+          "history": [],
+          "package": {
+            "location": "a",
+            "provider": "@reelout/npm",
+          },
+          "release": {
+            "version": "1.2.3",
+          },
+        },
+        {
+          "access": undefined,
+          "dryRun": false,
+          "provenance": false,
+          "stage": undefined,
+          "tag": undefined,
+        },
+      ],
+    ]
+  `)
+})
+
 test('leaves provenance undefined when repository visibility check fails', async () => {
   await provideAmbientAuth()
 
