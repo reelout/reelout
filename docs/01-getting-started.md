@@ -120,9 +120,10 @@ crate checksum against the sparse index.
 ## Prereleases and channels
 
 On a branch named `alpha`, `beta`, or `next`, ReelOut creates a prerelease
-(for example, `1.2.0-beta.1`) and publishes it under the matching release
-channel. Override with `--qualifier` and `--channel`, or define custom branch
-rules (see [Configuration](./02-config.md#rules)):
+(for example, `1.2.0-beta.1`) and sets the matching release channel; each
+publishing plugin's README documents how its registry applies the channel.
+Override with `--qualifier` and `--channel`, or define custom branch rules
+(see [Configuration](./02-config.md#rules)):
 
 ```sh
 npx reelout --qualifier beta --channel beta

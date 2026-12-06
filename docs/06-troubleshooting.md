@@ -95,9 +95,10 @@ Skips never change the exit code. Pass `--strict` to fail the run instead
 when a credential is missing.
 
 Versions already published with identical content are skipped too, so
-re-running a release is safe: for npm packages ReelOut verifies the registry
-tarball against the local package; for crates it compares the sparse-index
-checksum against a locally packed crate.
+re-running a release is safe: for packages published by the npm and Yarn
+plugins, ReelOut verifies the registry tarball against the local package;
+for crates, it compares the sparse-index checksum against a locally packed
+crate.
 
 ## Publish permission pre-flight
 
