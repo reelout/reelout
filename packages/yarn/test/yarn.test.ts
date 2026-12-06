@@ -593,6 +593,35 @@ test('enables provenance when the manifest repository is public', async () => {
   expect(publishPackage.mock.calls[0]?.[2]).toMatchObject({ provenance: true })
 })
 
+test('disables provenance when the manifest repository is private', async () => {
+  provideNpmTokenAuth()
+
+  context.env = { ...context.env, GITHUB_TOKEN: 'mock-github-token' }
+
+  context.repository = createMockRepository('github')
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({
+      name: 'root',
+      version: '0.0.0',
+      repository: {
+        type: 'git',
+        url: 'https://github.com/mock-owner/mock-repo.git',
+      },
+    }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '1.2.2' }),
+  })
+
+  isGitHubRepositoryPublic.mockResolvedValue(false)
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+  expect(publishPackage.mock.calls[0]?.[2]).toMatchObject({ provenance: false })
+})
+
 test('names the yarn npm stage commands in the staged summary', async () => {
   provideNpmTokenAuth()
 

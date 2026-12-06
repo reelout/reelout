@@ -487,7 +487,7 @@ test('passes --no-provenance when pnpm provenance is explicitly disabled', async
   `)
 })
 
-test('passes --no-provenance to legacy pnpm alongside the git checks environment fallback', async () => {
+test('passes --no-provenance to legacy pnpm 10.18.0 alongside the git checks environment fallback', async () => {
   const context = createMockContext()
 
   context.env = { NPM_TOKEN: 'mock-npm-token' }
