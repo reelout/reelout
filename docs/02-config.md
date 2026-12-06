@@ -201,4 +201,6 @@ CLI flags override the resolved settings for one run:
 For `--qualifier` and `--channel`, `true` uses the matching rule's value when
 one is defined. Without a rule value, `--qualifier true` creates a prerelease
 without an explicit identifier, while `--channel true` uses the sanitized
-current branch name. `false` disables only the corresponding setting.
+current branch name. `false` disables only the corresponding setting. Each
+registry plugin's README documents how the channel is applied to its
+packages.
