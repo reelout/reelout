@@ -47,13 +47,17 @@ export const MINIMUM_YARN_OIDC_VERSION = '4.11.0'
 export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
 
 /**
- * The first npm release that publishes with OIDC trusted publishing.
+ * The minimum npm release this library accepts for OIDC trusted publishing.
  *
  * npm 11.5.0 added the OIDC publish support of
  * https://github.com/npm/cli/pull/8336, which detects the supported CI
  * environments — GitHub Actions and GitLab CI — and 11.5.1 followed
  * the same day with https://github.com/npm/cli/pull/8457, which keeps
- * provenance defaulting scoped to OIDC publishes.
+ * provenance defaulting scoped to OIDC publishes. The bound takes
+ * that same-day fix rather than 11.5.0, whose provenance default
+ * also reached publishes that fell back from the OIDC exchange. It
+ * tracks trusted publishing, not the provenance self-enablement that
+ * `publishPackage` documents from 11.5.0.
  */
 export const MINIMUM_NPM_OIDC_VERSION = '11.5.1'
 

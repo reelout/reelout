@@ -68,13 +68,14 @@ export interface PluginOptions {
  *   versions the registry already holds with identical content (syncing
  *   their dist-tags) and failing on different or unverifiable content.
  *   Publishes non-private packages to NPM, enabling provenance when the
- *   manifest repository is valid, matches the context repository, and is
- *   public. Falls back to staged publishing when the registry rejects a
- *   direct publish with a staged-publishing requirement and the `stage`
- *   option does not disable the fallback, summarizing the staged
- *   publications at the end. Skips entirely when no NPM workspace was
- *   found, Yarn is the active package manager, or configure-stage
- *   verification found no registry authentication.
+ *   manifest repository is valid, matches the context repository, and
+ *   is public; disabling it when the host reports the same repository
+ *   as non-public. Falls back to staged publishing when the registry
+ *   rejects a direct publish with a staged-publishing requirement and
+ *   the `stage` option does not disable the fallback, summarizing the
+ *   staged publications at the end. Skips entirely when no NPM
+ *   workspace was found, Yarn is the active package manager, or
+ *   configure-stage verification found no registry authentication.
  *
  * @param options Configuration options for NPM workspace discovery and publishing behavior.
  * @returns A release plugin configured for NPM workspace management and package publication.

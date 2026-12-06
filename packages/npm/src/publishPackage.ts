@@ -158,8 +158,7 @@ async function assertStageCapablePackageManager(
  * @param options Publishing flags including dry-run status, tags, and provenance
  * @returns The captured publish output, or undefined when the publish
  * was skipped
- * @throws If staged publishing is requested while Yarn Classic is active or
- * the active CLI predates staged publishing support
+ * @throws If staged publishing is requested while Yarn Classic is active, or the publish command fails
  */
 export async function publishPackage(
   context: ReleaseContext,

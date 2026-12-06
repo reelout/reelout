@@ -346,7 +346,7 @@ test('aggregates rejected exchanges across packages', async () => {
   })
 })
 
-test('skips verification when the npm release predates OIDC publishing support', async () => {
+test('skips verification when the npm release predates the trusted-publishing minimum', async () => {
   context.env = {
     NPM_ID_TOKEN: 'mock-id-token',
     GITHUB_ACTIONS: 'true',
