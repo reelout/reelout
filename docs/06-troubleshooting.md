@@ -369,8 +369,6 @@ These warnings are non-fatal but usually worth investigating:
 - `[DRY RUN] Skipping publish of "<name>@<version>": the dry run packs the crate without its version bump, so the content comparison against the published version is not meaningful. The real release compares the bumped crate and skips only identical content.` — the dry run packs the unbumped crate, so its content comparison against the published version was skipped.
 - `[DRY RUN] The pre-issued identity token was consumed by the verification exchange: crates.io accepts each identity token once, so the real release needs a fresh identity token or a CARGO_REGISTRY_TOKEN.` — the dry run's verification exchange consumed the single-use pre-issued identity token.
 - `The registry rejected the trusted-publishing token while publishing "<name>": exchanging a fresh token and retrying the publish.` — crates.io rejected the publish token mid-release, so a fresh trusted-publishing token was exchanged and the crate publish retried once.
-- `GitHub releases will not be created: GITHUB_TOKEN is not set.` — GitHub releases were skipped for a missing token.
-- `GitLab releases will not be created: GITLAB_TOKEN is not set.` — GitLab releases were skipped for a missing token.
 - `Skipping publish of "<name>@<version>": already published with identical content.` — the registry already holds this exact version.
 - `Could not verify publish permission for "<name>@<version>": the registry will reject the publish if access is missing.` — publish permission could not be determined; the publish itself still runs.
 - `The publish registry answered the metadata request for "…" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.` / `The publish registry answered the version probe for "…" with an authentication error, but the credentials were already validated in this release, so the version is treated as absent.` / `The publish registry answered the packument request for "…" with HTTP 401 or 403, but the credentials were already validated in this release, so the version is treated as absent.` — the registry answered a read with an authentication error after the same run already validated the credentials, so the read is treated as a missing package or version instead of failing the release; GitHub Packages and the GitLab npm registry answer requests for packages a valid token cannot see this way.
@@ -378,3 +376,9 @@ These warnings are non-fatal but usually worth investigating:
 - `Falling back to staged publish of "<name>@<version>": the registry requires staged publishing.` — the registry rejected the direct publish with `E_STAGE_REQUIRED`, so the package was staged for approval instead.
 - `Staged publish fallback for "<name>@<version>" is disabled by the "stage" option, but the registry requires staged publishing. Set "stage" to true or remove the option to enable staged publishing.` — a stage-required rejection surfaced while the fallback was disabled; the release failed with the original error. The warning is emitted only when enabling the fallback would deliver staged publishing (npm, pnpm, or Yarn Berry on the public npm registry).
 - `Packages were staged instead of published: <targets>. Review the staged publications with "<stageCommand> list" and finish the release with "<stageCommand> approve <stage-id>".` — the run finished, but the listed packages wait for approval.
+
+A missing `GITHUB_TOKEN` or `GITLAB_TOKEN` skips the matching hosting releases
+without a warning: the plugin logs `GitHub releases will not be created:
+GITHUB_TOKEN is not set.` / `GitLab releases will not be created: GITLAB_TOKEN
+is not set.` at debug level, visible with `--debug`; `--strict` fails the run
+instead.
