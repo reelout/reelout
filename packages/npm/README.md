@@ -44,8 +44,10 @@ The plugin accepts `workspace`, `access`, `provenance`, and `stage` options.
 By default, the plugin enables provenance only when `package.json` defines a
 valid `repository` that matches the current Git remote and the repository is
 public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for
-this check. When `provenance` is `true`, npm also requires a `repository`
-field in the published `package.json` to generate provenance attestations.
+this check. A repository the host reports as non-public resolves provenance
+to `false`, while an unmatched or unverifiable repository leaves it unset.
+When `provenance` is `true`, npm also requires a `repository` field in the
+published `package.json` to generate provenance attestations.
 Set `provenance: false` to publish without provenance attestations: npm and
 pnpm publishes pass `--no-provenance`, which also suppresses the provenance
 npm 11.5.0 and newer and pnpm 11 and newer enable on their own for OIDC
