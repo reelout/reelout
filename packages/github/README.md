@@ -50,6 +50,7 @@ a token GitHub rejects fails the release before any release is created.
 - `github` (default export) — the release plugin.
 - `createRelease(...)` — create or overwrite a GitHub release for a tag.
 - `deleteRelease(...)` — delete a release by tag.
+- `fetchRelease(...)` — fetch an existing GitHub release by tag.
 - `isRepositoryPublic(...)` — check repository visibility via the GitHub API.
 - `verifyToken(...)` — verify a GitHub token is accepted for the release repository.
 

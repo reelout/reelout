@@ -10,7 +10,6 @@ import {
   type CommitKnownProps,
   type FinalTemplateContext,
   type Options,
-  type TemplateContext,
 } from 'conventional-changelog-writer'
 import path from 'node:path'
 
@@ -77,24 +76,28 @@ export async function buildChangelog(
     options.changelogFile || DEFAULT_CHANGELOG_FILE
   )
 
-  const headerPartial = (context: FinalTemplateContext) => {
-    return context.version ? preset.writer.headerPartial?.(context) : undefined
+  const headerPartial = (context: FinalTemplateContext): string => {
+    if (context.version) {
+      return preset.writer.headerPartial?.(context) ?? ''
+    }
+
+    return ''
   }
 
   const content = await writeChangelogString<CommitKnownProps>(
     history,
     {
       date: context.today,
-      version,
-      previousTag,
-      currentTag,
       linkCompare: !!repository && !!previousTag && !!currentTag,
       linkReferences: !!repository,
-      repoUrl: repository,
       commit: 'commit',
       issue: 'issues',
       headerPartial,
-    } as TemplateContext,
+      ...(version !== undefined && { version }),
+      ...(previousTag !== undefined && { previousTag }),
+      ...(currentTag !== undefined && { currentTag }),
+      ...(repository !== undefined && { repoUrl: repository }),
+    },
     preset.writer
   )
 
