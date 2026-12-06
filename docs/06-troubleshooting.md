@@ -95,9 +95,10 @@ Skips never change the exit code. Pass `--strict` to fail the run instead
 when a credential is missing.
 
 Versions already published with identical content are skipped too, so
-re-running a release is safe: for npm packages ReelOut verifies the registry
-tarball against the local package and syncs the release-channel dist-tag; for
-crates it compares the sparse-index checksum against a locally packed crate.
+re-running a release is safe: for packages published by the npm and Yarn
+plugins, ReelOut verifies the registry tarball against the local package;
+for crates, it compares the sparse-index checksum against a locally packed
+crate.
 
 ## Publish permission pre-flight
 
@@ -369,7 +370,7 @@ These warnings are non-fatal but usually worth investigating:
 - `The registry rejected the trusted-publishing token while publishing "<name>": exchanging a fresh token and retrying the publish.` — crates.io rejected the publish token mid-release, so a fresh trusted-publishing token was exchanged and the crate publish retried once.
 - `GitHub releases will not be created: GITHUB_TOKEN is not set.` — GitHub releases were skipped for a missing token.
 - `GitLab releases will not be created: GITLAB_TOKEN is not set.` — GitLab releases were skipped for a missing token.
-- `Skipping publish of "<name>@<version>": already published with identical content.` — the registry already holds this exact version; npm also syncs the release-channel dist-tag.
+- `Skipping publish of "<name>@<version>": already published with identical content.` — the registry already holds this exact version.
 - `Could not verify publish permission for "<name>@<version>": the registry will reject the publish if access is missing.` — publish permission could not be determined; the publish itself still runs.
 - `The publish registry answered the metadata request for "…" with an authentication error, but the credentials were already validated in this release, so the package is treated as missing.` / `The publish registry answered the version probe for "…" with an authentication error, but the credentials were already validated in this release, so the version is treated as absent.` / `The publish registry answered the packument request for "…" with HTTP 401 or 403, but the credentials were already validated in this release, so the version is treated as absent.` — the registry answered a read with an authentication error after the same run already validated the credentials, so the read is treated as a missing package or version instead of failing the release; GitHub Packages and the GitLab npm registry answer requests for packages a valid token cannot see this way.
 - `Trusted publishing could not be verified for <targets>: the release will publish with NPM_TOKEN or ambient registry credentials instead.` — the npm registry rejected the OIDC token exchange, but `NPM_TOKEN` or ambient registry credentials exist, so npm, pnpm, and Yarn Berry releases publish with those.

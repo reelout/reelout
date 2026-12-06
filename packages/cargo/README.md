@@ -56,6 +56,9 @@ already holds are skipped when a local pack matches the published
 checksum, and a publish that races a concurrent publication of identical
 content completes without failing.
 
+crates.io has no release-channel mechanism: crate publishes ignore the
+channel, and only the prerelease qualifier affects crate versions.
+
 ## API
 
 Key exports include:

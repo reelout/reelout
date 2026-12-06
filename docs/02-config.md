@@ -192,7 +192,7 @@ CLI flags override the resolved settings for one run:
 | `--filter <pattern>`                 | Release only the packages matching the glob patterns; repeatable, `!` excludes matches      |
 | `--type <auto\|major\|minor\|patch>` | Force a release type; `auto` derives it from commits                                        |
 | `--qualifier <id\|true\|false>`      | Set the prerelease identifier, follow branch rules, or disable it                           |
-| `--channel <name\|true\|false>`      | Set the release channel, applied as the npm dist-tag, follow branch rules, or disable it    |
+| `--channel <name\|true\|false>`      | Set the release channel, follow branch rules, or disable it                                 |
 | `--allow-empty`                      | Release even when no releasable changes are detected                                        |
 | `--dry-run`                          | Preview the release without writing files, creating commits or tags, or publishing anything |
 | `--strict`                           | Fail on missing credentials instead of skipping the step                                    |
@@ -201,4 +201,6 @@ CLI flags override the resolved settings for one run:
 For `--qualifier` and `--channel`, `true` uses the matching rule's value when
 one is defined. Without a rule value, `--qualifier true` creates a prerelease
 without an explicit identifier, while `--channel true` uses the sanitized
-current branch name. `false` disables only the corresponding setting.
+current branch name. `false` disables only the corresponding setting. Each
+registry plugin's README documents how the channel is applied to its
+packages.
