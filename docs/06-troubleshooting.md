@@ -76,8 +76,9 @@ step that needs it, logs a warning, and continues:
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC): packages are not published.
 - No Yarn registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication
-  for Yarn Classic, or `.yarnrc.yml` for Yarn Berry): Yarn packages are not
-  published.
+  for Yarn Classic, `.yarnrc.yml` for Yarn Berry, or OIDC trusted publishing
+  on Yarn Berry 4.11.0 or newer, 4.15.0 or newer on CircleCI): Yarn packages
+  are not published.
 - No `CARGO_REGISTRY_TOKEN`, ambient `~/.cargo/credentials` or
   `~/.cargo/credentials.toml` (honoring `CARGO_HOME`, a relative value
   resolved against the release's working directory), a `[registry]`
