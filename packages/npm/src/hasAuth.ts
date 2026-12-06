@@ -47,7 +47,7 @@ export const MINIMUM_YARN_OIDC_VERSION = '4.11.0'
 export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
 
 /**
- * The minimum npm release for OIDC trusted publishing.
+ * The minimum npm release this library accepts for OIDC trusted publishing.
  *
  * npm 11.5.0 added the OIDC publish support of
  * https://github.com/npm/cli/pull/8336, which detects the supported CI
