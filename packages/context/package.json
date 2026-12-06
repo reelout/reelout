@@ -1,6 +1,6 @@
 {
   "name": "@reelout/context",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Builds the release execution context: repository and commit state, branch rules, the logger, and release plans.",
   "keywords": [
     "release",

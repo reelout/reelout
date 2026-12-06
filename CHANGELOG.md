@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.2](https://github.com/reelout/reelout/compare/v0.18.1...v0.18.2) (2026-12-06)
+
+### Bug Fixes
+
+- pass --no-provenance to npm and pnpm when provenance is disabled ([#55](https://github.com/reelout/reelout/issues/55)) ([90adf97](https://github.com/reelout/reelout/commit/90adf975ec23ee3c304cdc194d0bb2112def8f28)), references [npm/cli#8336](https://github.com/reelout/reelout/issues/8336) [npm/cli#8457](https://github.com/reelout/reelout/issues/8457) [pnpm/pnpm#16721](https://github.com/reelout/reelout/issues/16721)
+
 ## [0.18.1](https://github.com/reelout/reelout/compare/v0.18.0...v0.18.1) (2026-12-06)
 
 ### Bug Fixes
