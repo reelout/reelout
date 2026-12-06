@@ -69,8 +69,8 @@ export interface PluginOptions {
  *   their dist-tags) and failing on different or unverifiable content.
  *   Publishes non-private packages to NPM, enabling provenance when the
  *   manifest repository is valid, matches the context repository, and
- *   is public, and disabling it when the host reports the repository as
- *   non-public. Falls back to staged publishing when the registry
+ *   is public; disabling it when the host reports the same repository
+ *   as non-public. Falls back to staged publishing when the registry
  *   rejects a direct publish with a staged-publishing requirement and
  *   the `stage` option does not disable the fallback, summarizing the
  *   staged publications at the end. Skips entirely when no NPM

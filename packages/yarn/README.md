@@ -64,8 +64,11 @@ Yarn Classic cannot stage and fails when staging is requested.
 
 By default, the plugin enables provenance only when `package.json` defines
 a valid `repository` that matches the current Git remote and the repository
-is public. Provenance attestations require Yarn Berry; Yarn Classic
-publishes without them. Set `provenance: false` to publish without
+is public. It uses `GITHUB_TOKEN` on GitHub or `GITLAB_TOKEN` on GitLab for
+this check. A repository the host reports as non-public resolves provenance
+to `false`, while an unmatched or unverifiable repository leaves it unset.
+Provenance attestations require Yarn Berry; Yarn Classic publishes without
+them. Set `provenance: false` to publish without
 provenance attestations regardless of the default.
 
 Before publishing, the plugin verifies that the registry credentials grant

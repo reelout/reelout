@@ -54,7 +54,7 @@ export const MINIMUM_YARN_CIRCLECI_OIDC_VERSION = '4.15.0'
  * environments — GitHub Actions and GitLab CI — and 11.5.1 followed
  * the same day with https://github.com/npm/cli/pull/8457, which keeps
  * provenance defaulting scoped to OIDC publishes. This bound tracks
- * trusted publishing, not the provenance self-enablement
+ * trusted publishing, not the provenance self-enablement that
  * `publishPackage` documents from 11.5.0.
  */
 export const MINIMUM_NPM_OIDC_VERSION = '11.5.1'
