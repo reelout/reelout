@@ -113,17 +113,16 @@ fail instead when a credential is missing — for pipelines that must publish
 everything.
 
 Versions the registry already holds are skipped too: ReelOut compares the
-published tarball with the local package, skips the publish when the content
-is identical, and syncs the release-channel dist-tag for npm packages; for
-crates, it compares the packed crate checksum against the sparse index.
+published tarball with the local package and skips the publish when the
+content is identical; for crates, it compares the packed crate checksum
+against the sparse index.
 
 ## Prereleases and channels
 
 On a branch named `alpha`, `beta`, or `next`, ReelOut creates a prerelease
 (for example, `1.2.0-beta.1`) and publishes it under the matching release
-channel (the npm dist-tag for npm packages). Override with `--qualifier` and
-`--channel`, or define custom branch rules (see
-[Configuration](./02-config.md#rules)):
+channel. Override with `--qualifier` and `--channel`, or define custom branch
+rules (see [Configuration](./02-config.md#rules)):
 
 ```sh
 npx reelout --qualifier beta --channel beta

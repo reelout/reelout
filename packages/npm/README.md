@@ -67,6 +67,12 @@ before anything is published; checks that cannot reach a verdict, such as
 registries without npm's access endpoints, only warn. OIDC trusted
 publishing is verified beforehand through the registry's token exchange.
 
+The release channel is applied as the npm dist-tag: publishing passes the
+configured channel to the package manager's `--tag` flag, and a version
+skipped as already published with identical content has its channel
+dist-tag — `latest` when no channel is configured — synced to the released
+version.
+
 ## API
 
 Key exports include:
