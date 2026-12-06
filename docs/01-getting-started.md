@@ -102,9 +102,9 @@ With the default plugins, the real run:
 ## Missing credentials
 
 A missing credential skips the step that needs it: ReelOut logs a warning and
-still exits `0`. Packages are not published without registry credentials,
-crates without Cargo registry credentials, and hosting releases without
-`GITHUB_TOKEN` or `GITLAB_TOKEN`. The
+still exits `0`. npm packages are not published without registry
+credentials, crates without Cargo registry credentials, and hosting releases
+without `GITHUB_TOKEN` or `GITLAB_TOKEN`. The
 [troubleshooting guide](./06-troubleshooting.md#missing-credentials) lists
 every credential source per ecosystem.
 
@@ -112,10 +112,10 @@ Tags, changelogs, and the release commit still complete. Pass `--strict` to
 fail instead when a credential is missing — for pipelines that must publish
 everything.
 
-Versions the registry already holds are skipped too: ReelOut compares the
-published tarball with the local package and skips the publish when the
-content is identical; for crates, it compares the packed crate checksum
-against the sparse index.
+Versions the registry already holds are skipped too: for npm packages,
+ReelOut compares the published tarball with the local package and skips the
+publish when the content is identical; for crates, it compares the packed
+crate checksum against the sparse index.
 
 ## Prereleases and channels
 
