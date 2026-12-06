@@ -144,11 +144,13 @@ async function assertStageCapablePackageManager(
  * `npm_config_git_checks` environment fallback; an unknown pnpm version
  * conservatively receives the flag. Yarn Classic releases skip dry-run
  * publishes and drop the provenance flag, warning once per release about
- * each unsupported capability. An explicitly disabled provenance passes
- * `--no-provenance` on npm publishes, which also suppresses the provenance
- * npm 11.5.1 and newer enables on its own for OIDC trusted-publishing
- * publishes; pnpm and Yarn never enable provenance on their own and
- * receive no flag.
+ * each unsupported capability. A disabled provenance passes
+ * `--no-provenance` on npm and pnpm publishes, which also suppresses the
+ * provenance npm 11.5.1 and newer and pnpm 11 and newer enable on their
+ * own for OIDC trusted-publishing publishes and that pnpm releases
+ * before 11 reach through their npm publish delegate; pnpm 12.0.0
+ * through 12.10.x ignore the flag upstream (fixed in 12.11.0), and Yarn
+ * never enables provenance on its own and receives no flag.
  *
  * @param context Release context containing environment, streams, and directory
  * @param plan Release plan describing the target package and release version
@@ -228,7 +230,7 @@ export async function publishPackage(
     } else {
       commandArgs.push('--provenance')
     }
-  } else if (options.provenance === false && isNpm) {
+  } else if (options.provenance === false && (isNpm || isPnpm)) {
     commandArgs.push('--no-provenance')
   }
 

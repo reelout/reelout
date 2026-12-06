@@ -404,6 +404,7 @@ test('passes --no-provenance when npm provenance is explicitly disabled', async 
   getPackageManagerVersion.mockResolvedValue('12.1.0')
 
   await publishPackage(context, plan, { provenance: false })
+  await publishPackage(context, plan, { provenance: false, stage: true })
 
   expect(execCommand.mock.calls).toMatchInlineSnapshot(`
     [
@@ -421,21 +422,31 @@ test('passes --no-provenance when npm provenance is explicitly disabled', async 
           },
         },
       ],
+      [
+        "npm",
+        [
+          "stage",
+          "publish",
+          "--no-provenance",
+        ],
+        {
+          "cwd": "/repo",
+          "env": {
+            "NPM_TOKEN": "mock-npm-token",
+            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+          },
+        },
+      ],
     ]
   `)
 })
 
-test('omits provenance flags when provenance is explicitly disabled on pnpm and yarn', async () => {
+test('passes --no-provenance when pnpm provenance is explicitly disabled', async () => {
   resolvePackageManager.mockResolvedValue('pnpm')
   getPackageManagerVersion.mockResolvedValue('11.6.0')
 
   await publishPackage(context, plan, { provenance: false })
-
-  resolvePackageManager.mockResolvedValue('yarn')
-  getPackageManagerMajorVersion.mockResolvedValue(2)
-  getPackageManagerVersion.mockResolvedValue('4.16.0')
-
-  await publishPackage(context, plan, { provenance: false })
+  await publishPackage(context, plan, { provenance: false, stage: true })
 
   expect(execCommand.mock.calls).toMatchInlineSnapshot(`
     [
@@ -443,6 +454,7 @@ test('omits provenance flags when provenance is explicitly disabled on pnpm and 
         "pnpm",
         [
           "publish",
+          "--no-provenance",
           "--no-git-checks",
         ],
         {
@@ -455,6 +467,72 @@ test('omits provenance flags when provenance is explicitly disabled on pnpm and 
         },
       ],
       [
+        "pnpm",
+        [
+          "stage",
+          "publish",
+          "--no-provenance",
+          "--no-git-checks",
+        ],
+        {
+          "cwd": "/repo",
+          "env": {
+            "NPM_TOKEN": "mock-npm-token",
+            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+          },
+        },
+      ],
+    ]
+  `)
+})
+
+test('passes --no-provenance to legacy pnpm alongside the git checks environment fallback', async () => {
+  const context = createMockContext()
+
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+  getPackageManagerVersion.mockResolvedValue('10.18.0')
+
+  await publishPackage(context, plan, { provenance: false })
+
+  expect(execCommand.mock.calls).toMatchInlineSnapshot(`
+    [
+      [
+        "pnpm",
+        [
+          "publish",
+          "--no-provenance",
+        ],
+        {
+          "cwd": "/repo",
+          "env": {
+            "NPM_TOKEN": "mock-npm-token",
+            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "npm_config_git_checks": "false",
+            "pnpm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+          },
+        },
+      ],
+    ]
+  `)
+})
+
+test('omits provenance flags when provenance is explicitly disabled on yarn', async () => {
+  resolvePackageManager.mockResolvedValue('yarn')
+  getPackageManagerMajorVersion.mockResolvedValue(2)
+  getPackageManagerVersion.mockResolvedValue('4.16.0')
+
+  await publishPackage(context, plan, { provenance: false })
+
+  getPackageManagerMajorVersion.mockResolvedValue(1)
+
+  await publishPackage(context, plan, { provenance: false })
+
+  expect(execCommand.mock.calls).toMatchInlineSnapshot(`
+    [
+      [
         "yarn",
         [
           "npm",
@@ -465,6 +543,20 @@ test('omits provenance flags when provenance is explicitly disabled on pnpm and 
           "env": {
             "NPM_TOKEN": "mock-npm-token",
             "YARN_NPM_AUTH_TOKEN": "mock-npm-token",
+          },
+        },
+      ],
+      [
+        "yarn",
+        [
+          "publish",
+        ],
+        {
+          "cwd": "/repo",
+          "env": {
+            "NPM_AUTH_TOKEN": "mock-npm-token",
+            "NPM_TOKEN": "mock-npm-token",
+            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
           },
         },
       ],
