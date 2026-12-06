@@ -48,9 +48,10 @@ this check. When `provenance` is `true`, npm also requires a `repository`
 field in the published `package.json` to generate provenance attestations.
 Set `provenance: false` to publish without provenance attestations: npm and
 pnpm publishes pass `--no-provenance`, which also suppresses the provenance
-npm 11.5.1 and newer and pnpm enable on their own for OIDC
-trusted-publishing publishes. pnpm 12.0.0 through 12.10.x ignore the flag
-and still attest (fixed in pnpm 12.11.0).
+npm 11.5.1 and newer and pnpm 11 and newer enable on their own for OIDC
+trusted-publishing publishes; older pnpm releases reach it through their npm
+publish delegate. pnpm 12.0.0 through 12.10.x ignore the flag and still
+attest (fixed in pnpm 12.11.0).
 
 The `stage` option controls npm staged publishing: `true` stages every
 package for later approval instead of publishing it immediately, `false`
