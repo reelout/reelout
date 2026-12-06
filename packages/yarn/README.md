@@ -76,6 +76,11 @@ before anything is published; inconclusive checks only warn. Releases
 publishing through OIDC trusted publishing carry no static registry
 credentials, so their access checks stay inconclusive and only warn.
 
+The release channel is applied as the npm dist-tag: publishing passes the
+configured channel to Yarn's `--tag` flag, and a version skipped as already
+published with identical content has its channel dist-tag — `latest` when
+no channel is configured — synced to the released version.
+
 Yarn Classic's credential and publish-permission pre-flights run through the
 npm CLI, against the registry resolved from `publishConfig` and the `.npmrc`
 configuration; `.yarnrc`'s registry setting is not part of that resolution,
