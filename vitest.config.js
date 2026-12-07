@@ -6,6 +6,7 @@ export default defineConfig({
     pool: 'threads',
     coverage: { provider: 'istanbul', skipFull: true },
     unstubEnvs: true,
+    env: { FORCE_COLOR: '1' },
     projects: [
       {
         extends: true,
