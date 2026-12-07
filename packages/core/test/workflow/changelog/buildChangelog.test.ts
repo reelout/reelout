@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import { buildChangelog, formatFile } from '@reelout/core'
-import type createPreset from 'conventional-changelog-conventionalcommits'
+import createPreset from 'conventional-changelog-conventionalcommits'
 import { vol } from 'memfs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context, repository } from '../../../../../test/mock/context'
@@ -11,6 +11,13 @@ import { createMockCommit } from '../../../../../test/mock/git'
 vi.mock(import('@reelout/core/util/formatFile'), async (importActual) => ({
   formatFile: vi.fn((await importActual()).formatFile),
 }))
+
+vi.mock(
+  import('conventional-changelog-conventionalcommits'),
+  async (importActual) => ({
+    default: vi.fn((await importActual()).default),
+  })
+)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -264,16 +271,11 @@ test('resolves target file path using package directory and custom changelog fil
 })
 
 test('omits the version header when the preset ships no header partial', async () => {
-  vi.doMock(
-    import('conventional-changelog-conventionalcommits'),
-    async (importActual) => ({
-      default: (async () => {
-        const { writer } = await (await importActual()).default()
+  const { writer } = await createPreset()
 
-        return { writer: { ...writer, headerPartial: undefined } }
-      }) as unknown as typeof createPreset,
-    })
-  )
+  vi.mocked(createPreset).mockImplementationOnce((() => ({
+    writer: { ...writer, headerPartial: undefined },
+  })) as unknown as typeof createPreset)
 
   vi.resetModules()
 
