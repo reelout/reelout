@@ -40,6 +40,7 @@ export interface EnsureGitTagOptions {
  * @param tag Tag name (for example `v1.2.0`)
  * @param options Dry-run and logging guards for the local tag deletion
  * @returns `true` if the tag is present or was fetched; otherwise `false`
+ * @throws If git fails to delete a stale local tag
  */
 export function ensureGitTag(
   cwd: string,
