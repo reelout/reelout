@@ -279,10 +279,10 @@ test('omits the version header when the preset ships no header partial', async (
 
   vi.resetModules()
 
-  const { buildChangelog: buildChangelogWithBarePreset } =
+  const { buildChangelog } =
     await import('@reelout/core/workflow/changelog/buildChangelog')
 
-  const result = await buildChangelogWithBarePreset(
+  const result = await buildChangelog(
     context,
     [
       await createMockCommit(
