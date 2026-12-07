@@ -14,7 +14,7 @@ import plugin from '@reelout/git'
 import { writePackageJson } from '@reelout/npm'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context, logger, repository } from '../../../test/mock/context'
 import {
   cloneGitRepository,
@@ -38,6 +38,10 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 test('preserves existing git history depth without full history restoration', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
@@ -51,7 +55,7 @@ test('preserves existing git history depth without full history restoration', as
     })
 
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       await cloneGitRepository(cwd, remote)
 
@@ -73,7 +77,7 @@ test('preserves existing git history depth without full history restoration', as
 test('configures git user identity and creates release commit', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       await initializeGitRepository(cwd, remote, undefined, false)
       expect(await getGitConfigValue(cwd, 'user.name')).toBeUndefined()
@@ -114,8 +118,8 @@ test('configures git user identity and creates release commit', async () => {
 
 test('skips creating release commit during dry-run mode', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
-    using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
     await initializeGitRepository(cwd)
 
@@ -140,7 +144,7 @@ test('skips creating release commit during dry-run mode', async () => {
 
 test('fails workflow execution when git remote is not configured', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -195,8 +199,8 @@ test('fails workflow execution when git remote is not configured', async () => {
 test('skips user identity configuration and release commit creation during dry-run mode', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
-      using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
       await initializeGitRepository(cwd, remote, undefined, false)
 
@@ -230,8 +234,8 @@ test('skips user identity configuration and release commit creation during dry-r
 test('skips tag creation and pushing during dry-run mode', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
-      using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
       await initializeGitRepository(cwd, remote)
 
@@ -258,7 +262,7 @@ test('skips tag creation and pushing during dry-run mode', async () => {
 test('creates local git tags and pushes them to remote repository', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       await initializeGitRepository(cwd, remote)
 
@@ -297,7 +301,7 @@ test('creates local git tags and pushes them to remote repository', async () => 
 test('removes local tags when pushing to remote repository fails', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       vi.mocked(pushGitChanges).mockImplementation(async () => {
         expect(await getGitTags(cwd)).toEqual(['bar@2.0.0', 'foo@1.0.0'])
@@ -346,7 +350,7 @@ test('removes local tags when pushing to remote repository fails', async () => {
 test('rolls back local and remote tags when a subsequent plugin fails', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       await initializeGitRepository(cwd, remote)
 
@@ -401,7 +405,7 @@ test('keeps the original error when remote tag deletion fails during rollback', 
 
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       vi.mocked(pushGitChanges).mockImplementation(
         async (cwd: string, branch: string | null, ...refs: string[]) => {
@@ -460,7 +464,7 @@ test('keeps the original error when remote tag deletion fails during rollback', 
 test('logs individual local tag deletion failures during rollback', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       vi.mocked(pushGitChanges).mockImplementation(async () => {
         throw new Error('Failed to push Git tags')
@@ -518,7 +522,7 @@ test('logs individual local tag deletion failures during rollback', async () => 
 test('skips tag creation when no release plans specify a tag', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
-      using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+      vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
       await initializeGitRepository(cwd, remote)
 

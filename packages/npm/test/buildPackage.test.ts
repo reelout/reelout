@@ -6,12 +6,16 @@ import '../../../test/mock/fs'
 import type { Workspace } from '@reelout/core'
 import { buildPackage } from '@reelout/npm'
 import { vol } from 'memfs'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 let workspace: Workspace
 
 beforeEach(() => {
   workspace = { entry: '.', members: null }
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 test('throws Error when package version is not valid semver', async () => {
@@ -141,12 +145,8 @@ test('combines and sorts package dependencies when manifest includes dependency 
 })
 
 test('marks package as entry when package directory matches workspace entry', async () => {
-  using _entry = vi
-    .spyOn(workspace, 'entry', 'get')
-    .mockReturnValue('packages/foo')
-  using _workspace = vi
-    .spyOn(workspace, 'members', 'get')
-    .mockReturnValue(['packages/*'])
+  vi.spyOn(workspace, 'entry', 'get').mockReturnValue('packages/foo')
+  vi.spyOn(workspace, 'members', 'get').mockReturnValue(['packages/*'])
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({
@@ -202,9 +202,7 @@ test('marks package as entry when package directory matches workspace entry', as
 })
 
 test('computes file exclusion patterns when package is at workspace entry', async () => {
-  using _workspace = vi
-    .spyOn(workspace, 'members', 'get')
-    .mockReturnValue(['packages/*'])
+  vi.spyOn(workspace, 'members', 'get').mockReturnValue(['packages/*'])
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ version: '1.0.0' }),

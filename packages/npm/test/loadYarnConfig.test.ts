@@ -7,15 +7,19 @@ import { npath } from '@yarnpkg/fslib'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { stringify } from 'yaml'
 import { HOME_DIR } from '../../../test/mock/env'
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 test('resolves merged Yarn config from project and user sources', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi
-      .spyOn(folderUtils, 'getHomeFolder')
-      .mockReturnValue(npath.toPortablePath(HOME_DIR))
+    vi.spyOn(folderUtils, 'getHomeFolder').mockReturnValue(
+      npath.toPortablePath(HOME_DIR)
+    )
 
     const yarnrc1 = path.join(HOME_DIR, '.yarnrc.yml')
     const yarnrc2 = path.join(cwd, '.yarnrc.yml')
@@ -47,9 +51,9 @@ test('resolves merged Yarn config from project and user sources', async () => {
 
 test('parses handwritten Yarn configuration files with comments and quoted values', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi
-      .spyOn(folderUtils, 'getHomeFolder')
-      .mockReturnValue(npath.toPortablePath(HOME_DIR))
+    vi.spyOn(folderUtils, 'getHomeFolder').mockReturnValue(
+      npath.toPortablePath(HOME_DIR)
+    )
 
     await writeFile(
       path.join(HOME_DIR, '.yarnrc.yml'),

@@ -5,7 +5,6 @@ export default defineConfig({
     globals: true,
     pool: 'threads',
     coverage: { provider: 'istanbul', skipFull: true },
-    restoreMocks: true,
     unstubEnvs: true,
     projects: [
       {

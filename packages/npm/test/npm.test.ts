@@ -24,7 +24,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { c as tarCreate } from 'tar'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   context,
   createMockContext,
@@ -335,6 +335,10 @@ beforeEach(() => {
   downloadPublishedTarball.mockRejectedValue(
     new Error('downloadPublishedTarball was not configured for this test')
   )
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 test('preserves null repository context when omitted from package manifest and git remote', async () => {
@@ -802,7 +806,7 @@ test('updates dependency versions in package manifests when release plans are pr
 test('does not modify package manifests when dry-run mode is enabled', async () => {
   await provideAmbientAuth()
 
-  using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+  vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -1022,7 +1026,7 @@ test('skips authentication and publishing when packages are private', async () =
 test('forwards dryRun flag to publisher when dry-run mode is enabled', async () => {
   await provideAmbientAuth()
 
-  using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+  vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -1112,7 +1116,7 @@ test('forwards dryRun flag to publisher when dry-run mode is enabled', async () 
 test('forwards access, provenance, and stage options to publisher when explicitly configured', async () => {
   await provideAmbientAuth()
 
-  using _ = vi.spyOn(context, 'releaseChannel', 'get').mockReturnValue('beta')
+  vi.spyOn(context, 'releaseChannel', 'get').mockReturnValue('beta')
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
@@ -2015,7 +2019,7 @@ test('verifies trusted publishing before probing publishable plans', async () =>
 })
 
 test('verifies trusted publishing in dry-run mode', async () => {
-  using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+  vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
   provideOidcEnvironmentTokens()
 
@@ -2191,7 +2195,7 @@ test('publishes with the pre-issued NPM_ID_TOKEN when pnpm reaches 11.0.7', asyn
 })
 
 test('previews the authentication skip identically in dry-run mode', async () => {
-  using _dryRun = vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
+  vi.spyOn(context, 'dryRun', 'get').mockReturnValue(true)
 
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),

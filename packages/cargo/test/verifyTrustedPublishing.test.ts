@@ -44,6 +44,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -636,26 +637,20 @@ test('renews the publish token after it ages out', async () => {
 
   await expect(session.token()).resolves.toBe('mock-publish-token')
 
-  const now = vi.spyOn(Date, 'now')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 26 * 60 * 1000)
 
-  try {
-    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+  mockIdentityToken('mock-id-token')
 
-    mockIdentityToken('mock-id-token')
+  mockExchange(200, { token: 'mock-renewed-token' })
 
-    mockExchange(200, { token: 'mock-renewed-token' })
+  await expect(session.token()).resolves.toBe('mock-renewed-token')
 
-    await expect(session.token()).resolves.toBe('mock-renewed-token')
+  expect(fetchMock).toHaveBeenCalledTimes(4)
 
-    expect(fetchMock).toHaveBeenCalledTimes(4)
-
-    expect(infoMessages()).toEqual([
-      'Trusted publishing verified for this repository.',
-      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
-    ])
-  } finally {
-    now.mockRestore()
-  }
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+    'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
+  ])
 })
 
 test('fails the aged-out renewal without the GitHub Actions token pair', async () => {
@@ -667,21 +662,15 @@ test('fails the aged-out renewal without the GitHub Actions token pair', async (
 
   await expect(session.token()).resolves.toBe('mock-publish-token')
 
-  const now = vi.spyOn(Date, 'now')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 26 * 60 * 1000)
 
-  try {
-    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+  const error: unknown = await session.token().catch((err) => err)
 
-    const error: unknown = await session.token().catch((err) => err)
+  expect(error).toMatchInlineSnapshot(
+    `[Error: The trusted-publishing publish token has expired and the pre-issued identity token cannot be exchanged again, because crates.io accepts each identity token only once. Restart the release with a fresh identity token, or publish with CARGO_REGISTRY_TOKEN.]`
+  )
 
-    expect(error).toMatchInlineSnapshot(
-      `[Error: The trusted-publishing publish token has expired and the pre-issued identity token cannot be exchanged again, because crates.io accepts each identity token only once. Restart the release with a fresh identity token, or publish with CARGO_REGISTRY_TOKEN.]`
-    )
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-  } finally {
-    now.mockRestore()
-  }
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 test('fails the aged-out renewal when the exchange is rejected', async () => {
@@ -698,27 +687,21 @@ test('fails the aged-out renewal when the exchange is rejected', async () => {
 
   await expect(session.token()).resolves.toBe('mock-publish-token')
 
-  const now = vi.spyOn(Date, 'now')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 26 * 60 * 1000)
 
-  try {
-    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+  mockIdentityToken('mock-id-token')
 
-    mockIdentityToken('mock-id-token')
+  mockExchange(404, {
+    errors: [{ detail: 'crate is not configured for trusted publishing' }],
+  })
 
-    mockExchange(404, {
-      errors: [{ detail: 'crate is not configured for trusted publishing' }],
-    })
+  const error: unknown = await session.token().catch((err) => err)
 
-    const error: unknown = await session.token().catch((err) => err)
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.]`
+  )
 
-    expect(error).toMatchInlineSnapshot(
-      `[Error: Trusted publishing could not be verified: HTTP 404: crate is not configured for trusted publishing.]`
-    )
-
-    expect((error as Error).cause).toBeUndefined()
-  } finally {
-    now.mockRestore()
-  }
+  expect((error as Error).cause).toBeUndefined()
 })
 
 test('fails the aged-out renewal when the identity token request fails', async () => {
@@ -735,25 +718,19 @@ test('fails the aged-out renewal when the identity token request fails', async (
 
   await expect(session.token()).resolves.toBe('mock-publish-token')
 
-  const now = vi.spyOn(Date, 'now')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 26 * 60 * 1000)
 
-  try {
-    now.mockReturnValue(Date.now() + 26 * 60 * 1000)
+  const failure = new Error('network down')
 
-    const failure = new Error('network down')
+  fetchMock.mockRejectedValueOnce(failure)
 
-    fetchMock.mockRejectedValueOnce(failure)
+  const error: unknown = await session.token().catch((err) => err)
 
-    const error: unknown = await session.token().catch((err) => err)
+  expect(error).toMatchInlineSnapshot(
+    `[Error: OIDC identity token could not be retrieved from GitHub Actions: network down]`
+  )
 
-    expect(error).toMatchInlineSnapshot(
-      `[Error: OIDC identity token could not be retrieved from GitHub Actions: network down]`
-    )
-
-    expect((error as Error).cause).toBe(failure)
-  } finally {
-    now.mockRestore()
-  }
+  expect((error as Error).cause).toBe(failure)
 })
 
 test('renews the publish token at the 25-minute boundary', async () => {
@@ -770,26 +747,20 @@ test('renews the publish token at the 25-minute boundary', async () => {
 
   await expect(session.token()).resolves.toBe('mock-publish-token')
 
-  const now = vi.spyOn(Date, 'now')
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 1000)
 
-  try {
-    now.mockReturnValue(Date.now() + 25 * 60 * 1000)
+  mockIdentityToken('mock-id-token')
 
-    mockIdentityToken('mock-id-token')
+  mockExchange(200, { token: 'mock-renewed-token' })
 
-    mockExchange(200, { token: 'mock-renewed-token' })
+  await expect(session.token()).resolves.toBe('mock-renewed-token')
 
-    await expect(session.token()).resolves.toBe('mock-renewed-token')
+  expect(fetchMock).toHaveBeenCalledTimes(4)
 
-    expect(fetchMock).toHaveBeenCalledTimes(4)
-
-    expect(infoMessages()).toEqual([
-      'Trusted publishing verified for this repository.',
-      'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
-    ])
-  } finally {
-    now.mockRestore()
-  }
+  expect(infoMessages()).toEqual([
+    'Trusted publishing verified for this repository.',
+    'A fresh trusted-publishing publish token was exchanged after the previous one aged out.',
+  ])
 })
 
 test('renews the publish token on demand', async () => {

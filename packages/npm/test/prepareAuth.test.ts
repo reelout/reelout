@@ -14,7 +14,7 @@ import {
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context, createMockContext, logger } from '../../../test/mock/context'
 
 const getPackageManagerVersion = vi.hoisted(() => vi.fn())
@@ -30,6 +30,10 @@ const pkg1 = { location: '.' } as Package
 beforeEach(() => {
   vi.spyOn(Config.prototype, 'set')
   vi.spyOn(Config.prototype, 'save')
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 test('returns undefined when NPM_TOKEN environment variable is absent and authentication does not exist', async () => {
