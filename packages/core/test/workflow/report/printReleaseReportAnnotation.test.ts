@@ -2,11 +2,15 @@
 // Copyright (c) 2026 Fai
 
 import { printReleaseReportAnnotation } from '@reelout/core'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { createReport, createOutcome } from '../../../../../test/mock/report'
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 test('writes an error annotation with the escaped failure reason when the release fails on GitHub Actions', () => {
-  using write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
   printReleaseReportAnnotation(
     { GITHUB_ACTIONS: 'true' },
@@ -27,7 +31,7 @@ test('writes an error annotation with the escaped failure reason when the releas
 })
 
 test('falls back to the generic failure message when the report has no error', () => {
-  using write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
   printReleaseReportAnnotation(
     { GITHUB_ACTIONS: 'true' },
@@ -43,7 +47,7 @@ test('falls back to the generic failure message when the report has no error', (
 })
 
 test('does not write an annotation when the release succeeds', () => {
-  using write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
   printReleaseReportAnnotation(
     { GITHUB_ACTIONS: 'true' },
@@ -55,7 +59,7 @@ test('does not write an annotation when the release succeeds', () => {
 })
 
 test('does not write an annotation when not running on GitHub Actions', () => {
-  using write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
   printReleaseReportAnnotation(
     {},

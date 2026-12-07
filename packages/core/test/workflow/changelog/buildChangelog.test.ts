@@ -3,7 +3,7 @@
 
 import { buildChangelog, formatFile } from '@reelout/core'
 import { vol } from 'memfs'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context, repository } from '../../../../../test/mock/context'
 import { createMockCommit } from '../../../../../test/mock/git'
 
@@ -17,6 +17,10 @@ beforeEach(() => {
     '/repo/package.json': JSON.stringify({ version: '1.0.0' }),
     '/repo/CHANGELOG.md': '',
   })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 test('omits version header when release version is missing', async () => {
@@ -144,7 +148,7 @@ test('filters out commit footer metadata such as sign-offs and co-authors', asyn
 })
 
 test('links commit hashes to repository commit URLs when repository context is present', async () => {
-  using _ = vi.spyOn(context, 'repository', 'get').mockReturnValue(repository)
+  vi.spyOn(context, 'repository', 'get').mockReturnValue(repository)
 
   const result = await buildChangelog(
     context,
@@ -175,7 +179,7 @@ test('links commit hashes to repository commit URLs when repository context is p
 })
 
 test('links version header to comparison URL when both previous and current tags are provided', async () => {
-  using _ = vi.spyOn(context, 'repository', 'get').mockReturnValue(repository)
+  vi.spyOn(context, 'repository', 'get').mockReturnValue(repository)
 
   const result = await buildChangelog(
     context,

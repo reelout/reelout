@@ -80,6 +80,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.resetAllMocks()
 })
 
@@ -916,9 +917,7 @@ test('cancels the workflow before the first phase hook when the abort signal has
 })
 
 test('logs middleware execution durations in development mode', async () => {
-  using _ = vi
-    .spyOn(process, 'env', 'get')
-    .mockReturnValue({ MODE: 'development' })
+  vi.spyOn(process, 'env', 'get').mockReturnValue({ MODE: 'development' })
 
   const plugin: ReleasePlugin = {
     name: 'plugin',
@@ -964,9 +963,7 @@ test('logs middleware execution durations in development mode', async () => {
 })
 
 test('logs the failed middleware duration as an error when a hook throws in development mode', async () => {
-  using _ = vi
-    .spyOn(process, 'env', 'get')
-    .mockReturnValue({ MODE: 'development' })
+  vi.spyOn(process, 'env', 'get').mockReturnValue({ MODE: 'development' })
 
   const plugin: ReleasePlugin = {
     name: 'plugin',
@@ -1000,9 +997,7 @@ test('logs the failed middleware duration as an error when a hook throws in deve
 })
 
 test('logs exclusive middleware duration when a middleware calls next multiple times in development mode', async () => {
-  using _ = vi
-    .spyOn(process, 'env', 'get')
-    .mockReturnValue({ MODE: 'development' })
+  vi.spyOn(process, 'env', 'get').mockReturnValue({ MODE: 'development' })
 
   const outerPlugin: ReleasePlugin = {
     name: 'outer',

@@ -2,7 +2,11 @@
 // Copyright (c) 2026 Fai
 
 import { createProcessAbortSignal } from '@reelout/cli'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 test('returns an AbortSignal containing a controller and a disposable cleanup method in a non-aborted state', () => {
   using signal = createProcessAbortSignal()
@@ -14,8 +18,8 @@ test('returns an AbortSignal containing a controller and a disposable cleanup me
 })
 
 test('registers and cleans up process event listeners for SIGINT and SIGTERM during initialization and disposal', () => {
-  using spy1 = vi.spyOn(process, 'on')
-  using spy2 = vi.spyOn(process, 'off')
+  const spy1 = vi.spyOn(process, 'on')
+  const spy2 = vi.spyOn(process, 'off')
 
   using signal = createProcessAbortSignal()
 
