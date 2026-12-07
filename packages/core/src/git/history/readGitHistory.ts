@@ -27,7 +27,8 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  * `logger`
  * @yields Commit SHA strings in paginated order
  * @throws If a git command fails for any reason other than an unresolvable
- * `until` boundary or the root commit ending traversal
+ * `until` boundary, the root commit ending traversal, or a shallow clone
+ * ending at its graft point
  */
 export async function* readGitHistory(
   cwd: string,

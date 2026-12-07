@@ -19,11 +19,11 @@ import { verifyToken } from './verifyToken'
  *   the release repository so an invalid token fails before any mutation,
  *   including under dry-run.
  * - `publish`: Skips release creation when the plugin is inactive. Creates
- *   GitHub releases in reverse alphabetical package order (ensuring the root
- *   package release is created last), overwriting the name and notes of any
- *   existing release for a planned tag. Automatically rolls back when
- *   subsequent publishing stages fail: releases created by this run are
- *   deleted and overwritten releases are restored to their original content.
+ *   GitHub releases in reverse alphabetical package order, overwriting the
+ *   name and notes of any existing release for a planned tag. Automatically
+ *   rolls back when subsequent publishing stages fail: releases created by
+ *   this run are deleted and overwritten releases are restored to their
+ *   original content.
  *
  * @returns A release plugin configured for GitHub release creation.
  */
