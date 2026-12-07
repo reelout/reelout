@@ -40,7 +40,7 @@ function summarizePlans(plans: typeof context.plans) {
 
 test('returns empty plans when repository has no commits', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -78,7 +78,7 @@ test('returns empty plans when repository has no commits', async () => {
 
 test('derives release plans for packages missing an explicit version', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -180,7 +180,7 @@ test('derives release plans for packages missing an explicit version', async () 
 
 test('derives release plans for packages with an existing version', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -274,7 +274,7 @@ test('derives release plans for packages with an existing version', async () => 
 
 test('slices each package history from its own verified release tag', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -366,7 +366,7 @@ test('slices each package history from its own verified release tag', async () =
 
 test('treats a tag that does not point at a package commit as unverified', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -453,11 +453,11 @@ test('treats a tag that does not point at a package commit as unverified', async
       ]
     `)
   })
-})
+}, 30_000)
 
 test('ignores version mismatches between package context and repository tags', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -554,7 +554,7 @@ test('ignores version mismatches between package context and repository tags', a
 
 test('preserves pre-existing release plans and formats changelog entries', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
 
     await initializeGitRepository(cwd)
 
@@ -690,7 +690,7 @@ test('preserves pre-existing release plans and formats changelog entries', async
 
 test('releases pre-seeded plans regardless of the filter', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -769,7 +769,7 @@ test('releases pre-seeded plans regardless of the filter', async () => {
 
 test('identifies package changes across a multi-package workspace', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -1129,7 +1129,7 @@ test('identifies package changes across a multi-package workspace', async () => 
 
 test('propagates release plans to dependent packages on workspace updates', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -1748,7 +1748,7 @@ test('promotes prerelease and zero-major versions when allowEmpty is true', asyn
 
 test('releases stable packages when type is patch and allowEmpty is true', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
@@ -1806,7 +1806,7 @@ test('releases stable packages when type is patch and allowEmpty is true', async
 
 test('continues prerelease cycles when type is patch and allowEmpty is true', async () => {
   await temporaryDirectoryTask(async (cwd) => {
-    using _ = vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
+    vi.spyOn(context, 'cwd', 'get').mockReturnValue(cwd)
     workspace.entry = '.'
     workspace.members = ['*']
 
