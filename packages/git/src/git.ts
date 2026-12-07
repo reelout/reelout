@@ -28,9 +28,11 @@ const deleteLocalTags = async (
   tags: readonly Tag[]
 ): Promise<void> => {
   for (const tag of tags) {
-    if (!(await deleteGitTag(context.cwd, tag.name))) {
+    try {
+      await deleteGitTag(context.cwd, tag.name)
+    } catch (err) {
       context.logger.error(
-        `Git tag "${tag.name}" could not be deleted during rollback.`
+        `Git tag "${tag.name}" could not be deleted during rollback: ${formatError(err)}`
       )
     }
   }
