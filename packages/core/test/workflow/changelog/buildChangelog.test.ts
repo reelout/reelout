@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import { buildChangelog, formatFile } from '@reelout/core'
+import type createPreset from 'conventional-changelog-conventionalcommits'
 import { vol } from 'memfs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { context, repository } from '../../../../../test/mock/context'
@@ -259,5 +260,41 @@ test('resolves target file path using package directory and custom changelog fil
     ",
       ],
     ]
+  `)
+})
+
+test('omits the version header when the preset ships no header partial', async () => {
+  vi.doMock(
+    import('conventional-changelog-conventionalcommits'),
+    async (importActual) => ({
+      default: (async () => {
+        const { writer } = await (await importActual()).default()
+
+        return { writer: { ...writer, headerPartial: undefined } }
+      }) as unknown as typeof createPreset,
+    })
+  )
+
+  vi.resetModules()
+
+  const { buildChangelog: buildChangelogWithBarePreset } =
+    await import('@reelout/core/workflow/changelog/buildChangelog')
+
+  const result = await buildChangelogWithBarePreset(
+    context,
+    [
+      await createMockCommit(
+        'a1b2c3d',
+        'feat(auth): add OAuth2 provider support'
+      ),
+    ],
+    { version: '1.0.0' }
+  )
+
+  expect(result).toMatchInlineSnapshot(`
+    "### Features
+
+    - **auth:** add OAuth2 provider support a1b2c3d
+    "
   `)
 })
