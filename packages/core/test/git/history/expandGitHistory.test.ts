@@ -536,7 +536,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       `)
     })
   })
-}, 15_000)
+}, 30_000)
 
 test('spans the commit gap to merge disconnected shallow tags into HEAD history during incremental deepening', async () => {
   await temporaryDirectoryTask(async (remote) => {

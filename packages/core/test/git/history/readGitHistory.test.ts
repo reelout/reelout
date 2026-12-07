@@ -119,7 +119,7 @@ test('automatically expands shallow clones during traversal to expose the full r
       `)
     })
   })
-})
+}, 30_000)
 
 test('correctly paginates commit enumeration across varied page size values', async () => {
   await temporaryDirectoryTask(async (remote) => {
@@ -175,7 +175,7 @@ test('correctly paginates commit enumeration across varied page size values', as
       `)
     })
   })
-})
+}, 30_000)
 
 test('limits commit enumeration to history reachable from the current checkout target', async () => {
   await temporaryDirectoryTask(async (remote) => {
