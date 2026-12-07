@@ -735,6 +735,18 @@ test('rejects with the underlying git failure when the repository breaks before 
   })
 })
 
+test('rejects with the underlying git failure when the from boundary does not resolve', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd)
+
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+
+    await expect(
+      fromAsync(readGitHistory(cwd, { from: 'nonexistent' }))
+    ).rejects.toThrow('failed (exit code 128)')
+  })
+})
+
 test('ends at the shallow graft point while reporting the failed deepening through the logger', async () => {
   const debugLogger = vi.fn()
 
