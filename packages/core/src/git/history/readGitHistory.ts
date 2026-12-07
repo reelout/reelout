@@ -35,15 +35,13 @@ export async function* readGitHistory(
   let until = options.until || undefined
 
   if (until) {
-    try {
-      until = await resolveGitRevision(cwd, until)
-    } catch (error: unknown) {
-      if (await isGitRepositoryHealthy(cwd)) {
-        return
-      }
+    const boundary = await resolveGitRevisionForTraversal(cwd, until)
 
-      throw error
+    if (!boundary) {
+      return
     }
+
+    until = boundary
   }
 
   while (true) {
@@ -79,20 +77,47 @@ export async function* readGitHistory(
     if (tail === from) {
       yield tail
 
-      from = `${tail}^`
+      const parent = await resolveGitRevisionForTraversal(cwd, `${tail}^`)
 
-      try {
-        from = await resolveGitRevision(cwd, from)
-      } catch (error: unknown) {
-        if (await isGitRepositoryHealthy(cwd)) {
-          return
-        }
-
-        throw error
+      if (!parent) {
+        return
       }
+
+      from = parent
     } else {
       from = tail
     }
+  }
+}
+
+/**
+ * Resolve a revision that may legitimately not exist during history
+ * traversal.
+ *
+ * A failed revision lookup is ambiguous — `git rev-parse` exits non-zero
+ * both for a missing revision and for a broken repository — so a failed
+ * lookup consults the repository health probe: an unresolvable revision
+ * in a healthy repository ends the traversal (`null`), while any other
+ * failure rejects with the original error.
+ *
+ * @param cwd Repository working directory
+ * @param revision Revision to resolve
+ * @returns The resolved commit id, or `null` when the revision is
+ * unresolvable in a healthy repository
+ * @throws If the lookup fails in a repository that is no longer usable
+ */
+async function resolveGitRevisionForTraversal(
+  cwd: string,
+  revision: string
+): Promise<string | null> {
+  try {
+    return await resolveGitRevision(cwd, revision)
+  } catch (error: unknown) {
+    if (await isGitRepositoryHealthy(cwd)) {
+      return null
+    }
+
+    throw error
   }
 }
 

@@ -716,6 +716,24 @@ test('rejects with the underlying git failure when the repository breaks mid-ite
   })
 })
 
+test('rejects with the underlying git failure when the repository breaks before the until boundary resolves', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd)
+
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Second commit'])
+
+    const iterator = readGitHistory(cwd, {
+      until: 'HEAD^',
+      pageSize: 1,
+    })[Symbol.asyncIterator]()
+
+    await rm(path.join(cwd, '.git'), { recursive: true, force: true })
+
+    await expect(iterator.next()).rejects.toThrow('failed (exit code 128)')
+  })
+})
+
 test('filters history logs accurately when targeting specific file path patterns or glob exclusions', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await initializeGitRepository(cwd)
