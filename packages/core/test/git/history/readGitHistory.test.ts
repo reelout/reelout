@@ -702,6 +702,9 @@ test('yields the full history in order when it spans several multi-commit pages'
     await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit four'])
     await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit five'])
 
+    // pageSize 2 reaches the real pagination because the `@reelout/core`
+    // import resolves before the test helpers, keeping this file's
+    // readGitHistory outside the pageSize-1 forcing mock in test/mock/git.ts.
     expect(await readCommits(cwd, undefined, 2)).toEqual([
       'Commit one',
       'Commit two',

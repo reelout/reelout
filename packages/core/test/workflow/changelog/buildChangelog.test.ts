@@ -271,10 +271,11 @@ test('resolves target file path using package directory and custom changelog fil
 })
 
 test('omits the version header when the preset ships no header partial', async () => {
-  const { writer } = await createPreset()
+  const preset = await createPreset()
 
   vi.mocked(createPreset).mockImplementationOnce((() => ({
-    writer: { ...writer, headerPartial: undefined },
+    ...preset,
+    writer: { ...preset.writer, headerPartial: undefined },
   })) as unknown as typeof createPreset)
 
   vi.resetModules()

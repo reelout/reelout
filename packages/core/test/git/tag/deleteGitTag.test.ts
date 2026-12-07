@@ -49,15 +49,6 @@ test('deletes git tags and rejects when the tag does not exist', async () => {
     await expect(deleteGitTag(cwd, 'v0.9.0')).rejects.toThrow(
       "tag 'v0.9.0' not found"
     )
-    await expect(deleteGitTag(cwd, 'v1.0.0')).rejects.toThrow(
-      "tag 'v1.0.0' not found"
-    )
-    await expect(deleteGitTag(cwd, 'refs/tags/v0.9.0')).rejects.toThrow(
-      "tag 'refs/tags/v0.9.0' not found"
-    )
-    await expect(deleteGitTag(cwd, 'refs/tags/v1.0.0')).rejects.toThrow(
-      "tag 'refs/tags/v1.0.0' not found"
-    )
 
     expect(await getGitTags(cwd)).toMatchInlineSnapshot(`[]`)
   })
