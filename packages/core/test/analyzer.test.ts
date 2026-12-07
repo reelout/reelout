@@ -11,7 +11,7 @@ import { buildPackage, updatePackageJson, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { context, logger, workspace } from '../../../test/mock/context'
 import {
   createMockCommit,
@@ -37,6 +37,10 @@ function summarizePlans(plans: typeof context.plans) {
     changelog: plan.release?.changelog ?? null,
   }))
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 test('returns empty plans when repository has no commits', async () => {
   await temporaryDirectoryTask(async (cwd) => {

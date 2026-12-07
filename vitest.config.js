@@ -5,11 +5,6 @@ export default defineConfig({
     globals: true,
     pool: 'threads',
     coverage: { provider: 'istanbul', skipFull: true },
-    // Runs `vi.restoreAllMocks()` before every test, ahead of `beforeEach`
-    // hooks. Some suites (e.g. `analyzer.test.ts`) install `vi.spyOn`
-    // mocks without explicit disposal and rely on this for spy isolation,
-    // so removing this option would leak mocked state across tests.
-    restoreMocks: true,
     unstubEnvs: true,
     projects: [
       {
