@@ -13,11 +13,12 @@ import {
   updatePackageJson,
   writePackageJson,
 } from '@reelout/npm'
+import { createConsola } from 'consola/core'
 import { fromAsync } from 'from-async'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import {
   cloneGitRepository,
   getGitCommitSubjects,
@@ -731,6 +732,49 @@ test('rejects with the underlying git failure when the repository breaks before 
     await rm(path.join(cwd, '.git'), { recursive: true, force: true })
 
     await expect(iterator.next()).rejects.toThrow('failed (exit code 128)')
+  })
+})
+
+test('ends at the shallow graft point while reporting the failed deepening through the logger', async () => {
+  const debugLogger = vi.fn()
+
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (origin) => {
+      await initializeGitRepository(origin, remote)
+
+      await execGit(origin, ['commit', '--allow-empty', '-m', 'Initial commit'])
+      await execGit(origin, ['commit', '--allow-empty', '-m', 'Second commit'])
+
+      await pushGitChanges(origin, 'main')
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+
+      await execGit(cwd, [
+        'remote',
+        'set-url',
+        'origin',
+        path.join(cwd, 'missing-remote'),
+      ])
+
+      const history = await fromAsync(
+        readGitHistory(cwd, {
+          pageSize: 1,
+          logger: createConsola({
+            mockFn: (type) => (type === 'debug' ? debugLogger : () => {}),
+          }),
+        })
+      )
+
+      expect(history).toHaveLength(1)
+
+      expect(history[0]).toMatch(/^[0-9a-f]{40}$/)
+
+      expect(debugLogger).toHaveBeenCalledWith(
+        expect.stringContaining('could not be deepened by 1 commits')
+      )
+    })
   })
 })
 

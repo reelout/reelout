@@ -18,10 +18,13 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  * Ensures commits are available via `expandGitHistory`, resolves `until` to a
  * commit id, and pages from `from` toward `until`, yielding each commit SHA.
  * An unresolvable `until` boundary and the root commit both end the generator
- * silently; any other git failure rejects it.
+ * silently; any other git failure rejects it. A shallow clone whose deepening
+ * fetch fails ends silently at its graft point, reporting the failure through
+ * `options.logger` at debug level.
  *
  * @param cwd Repository working directory
- * @param options Supports `from`, `until`, `pageSize`, and `filePath`
+ * @param options Supports `from`, `until`, `pageSize`, `filePath`, and
+ * `logger`
  * @yields Commit SHA strings in paginated order
  * @throws If a git command fails for any reason other than an unresolvable
  * `until` boundary or the root commit ending traversal
@@ -45,7 +48,12 @@ export async function* readGitHistory(
   }
 
   while (true) {
-    await expandGitHistory(cwd, { from, until, pageSize })
+    await expandGitHistory(cwd, {
+      from,
+      until,
+      pageSize,
+      logger: options.logger,
+    })
 
     const args = ['rev-list', `--max-count=${pageSize}`, from]
 
