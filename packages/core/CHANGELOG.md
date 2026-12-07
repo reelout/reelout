@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.1](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.17.0...%40reelout%2Fcore%400.17.1) (2026-12-07)
+
+### Bug Fixes
+
+- address the full-codebase review findings ([#57](https://github.com/reelout/reelout/issues/57)) ([b7361f9](https://github.com/reelout/reelout/commit/b7361f98dbceb8596559b45cf129a5a825a6a4b0))
+
 ## [0.17.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.16.4...%40reelout%2Fcore%400.17.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES

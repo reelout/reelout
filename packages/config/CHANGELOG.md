@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.3](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.9.2...%40reelout%2Fconfig%400.9.3) (2026-12-07)
+
+### Bug Fixes
+
+- address the full-codebase review findings ([#57](https://github.com/reelout/reelout/issues/57)) ([b7361f9](https://github.com/reelout/reelout/commit/b7361f98dbceb8596559b45cf129a5a825a6a4b0))
+
 ## [0.9.2](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.9.1...%40reelout%2Fconfig%400.9.2) (2026-12-06)
 
 ### Bug Fixes
