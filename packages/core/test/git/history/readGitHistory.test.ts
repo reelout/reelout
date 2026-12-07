@@ -705,6 +705,8 @@ test('yields the full history in order when it spans several multi-commit pages'
     // pageSize 2 reaches the real pagination because the `@reelout/core`
     // import resolves before the test helpers, keeping this file's
     // readGitHistory outside the pageSize-1 forcing mock in test/mock/git.ts.
+    // The assertion below also holds under pageSize 1, so it pins the order
+    // and completeness while this comment is what pins the page size.
     expect(await readCommits(cwd, undefined, 2)).toEqual([
       'Commit one',
       'Commit two',
