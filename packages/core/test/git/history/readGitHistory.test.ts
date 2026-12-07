@@ -692,6 +692,26 @@ test('safely returns an empty collection when given an unresolvable or invalid e
   })
 })
 
+test('yields the full history in order when it spans several multi-commit pages', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd)
+
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit one'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit two'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit three'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit four'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Commit five'])
+
+    expect(await readCommits(cwd, undefined, 2)).toEqual([
+      'Commit one',
+      'Commit two',
+      'Commit three',
+      'Commit four',
+      'Commit five',
+    ])
+  })
+})
+
 test('rejects with the underlying git failure when the repository breaks mid-iteration instead of ending silently', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await initializeGitRepository(cwd)
