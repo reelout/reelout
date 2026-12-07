@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.12.1...%40reelout%2Fgit%400.13.0) (2026-12-07)
+
+### ⚠ BREAKING CHANGES
+
+- surface local git tag deletion failures and close coverage gaps ([#60](https://github.com/reelout/reelout/issues/60))
+
+### Bug Fixes
+
+- surface local git tag deletion failures and close coverage gaps ([#60](https://github.com/reelout/reelout/issues/60)) ([af34d81](https://github.com/reelout/reelout/commit/af34d81617389f5e63b08af5288167cb950604f2)), closes [#57](https://github.com/reelout/reelout/issues/57) [#58](https://github.com/reelout/reelout/issues/58)
+
 ## [0.12.1](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.12.0...%40reelout%2Fgit%400.12.1) (2026-12-07)
 
 ### Bug Fixes

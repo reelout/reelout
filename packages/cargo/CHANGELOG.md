@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.3](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.6.2...%40reelout%2Fcargo%400.6.3) (2026-12-07)
+
+### ⚠ BREAKING CHANGES
+
+- surface local git tag deletion failures and close coverage gaps ([#60](https://github.com/reelout/reelout/issues/60))
+
+### Bug Fixes
+
+- surface local git tag deletion failures and close coverage gaps ([#60](https://github.com/reelout/reelout/issues/60)) ([af34d81](https://github.com/reelout/reelout/commit/af34d81617389f5e63b08af5288167cb950604f2)), closes [#57](https://github.com/reelout/reelout/issues/57) [#58](https://github.com/reelout/reelout/issues/58)
+
 ## [0.6.2](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.6.1...%40reelout%2Fcargo%400.6.2) (2026-12-07)
 
 ### Bug Fixes
