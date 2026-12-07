@@ -23,6 +23,7 @@ import { packageContainsCommit } from '../analysis/packageContainsCommit'
  * @param tagName Name of the Git tag to verify
  * @param options Optional cleanup guards, see {@link EnsureGitTagOptions}
  * @returns True if the tag is valid and connected; otherwise, false
+ * @throws If the underlying {@link ensureGitTag} call rejects
  */
 export async function verifyPackageTag(
   cwd: string,

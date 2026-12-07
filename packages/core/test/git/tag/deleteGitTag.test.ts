@@ -9,7 +9,7 @@ import {
   initializeGitRepository,
 } from '../../../../../test/mock/git'
 
-test('deletes git tags and returns false for non-existent tags', async () => {
+test('deletes git tags and rejects when the tag does not exist', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     await initializeGitRepository(cwd)
 
@@ -24,7 +24,7 @@ test('deletes git tags and returns false for non-existent tags', async () => {
       ]
     `)
 
-    expect(await deleteGitTag(cwd, 'v1.0.0')).toBe(true)
+    await deleteGitTag(cwd, 'v1.0.0')
 
     expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
       [
@@ -32,7 +32,9 @@ test('deletes git tags and returns false for non-existent tags', async () => {
       ]
     `)
 
-    expect(await deleteGitTag(cwd, 'refs/tags/v2.0.0')).toBe(false)
+    await expect(deleteGitTag(cwd, 'refs/tags/v2.0.0')).rejects.toThrow(
+      "tag 'refs/tags/v2.0.0' not found"
+    )
 
     expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
       [
@@ -40,14 +42,13 @@ test('deletes git tags and returns false for non-existent tags', async () => {
       ]
     `)
 
-    expect(await deleteGitTag(cwd, 'v2.0.0')).toBe(true)
+    await deleteGitTag(cwd, 'v2.0.0')
 
     expect(await getGitTags(cwd)).toMatchInlineSnapshot(`[]`)
 
-    expect(await deleteGitTag(cwd, 'v0.9.0')).toBe(false)
-    expect(await deleteGitTag(cwd, 'v1.0.0')).toBe(false)
-    expect(await deleteGitTag(cwd, 'refs/tags/v0.9.0')).toBe(false)
-    expect(await deleteGitTag(cwd, 'refs/tags/v1.0.0')).toBe(false)
+    await expect(deleteGitTag(cwd, 'v0.9.0')).rejects.toThrow(
+      "tag 'v0.9.0' not found"
+    )
 
     expect(await getGitTags(cwd)).toMatchInlineSnapshot(`[]`)
   })

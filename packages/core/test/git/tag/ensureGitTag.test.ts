@@ -24,6 +24,10 @@ vi.mock(import('@reelout/core/util/execGit'), async (importActual) => ({
   execGit: vi.fn((await importActual()).execGit),
 }))
 
+vi.mock(import('@reelout/core/git/tag/deleteGitTag'), async (importActual) => ({
+  deleteGitTag: vi.fn((await importActual()).deleteGitTag),
+}))
+
 beforeEach(() => {
   vi.resetAllMocks()
 })
@@ -356,6 +360,35 @@ test('warns before deleting a stale local tag, keeps it in dry-run mode, and del
             '[33mLocal tag "v1" is being deleted because the remote no longer reports it.[39m'
         )
       ).toBe(true)
+    })
+  })
+})
+
+test('propagates stale local tag deletion failures', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeGitRepository(cwd, remote)
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+      await execGit(cwd, ['tag', 'v1', '-a', '-m', 'v1'])
+
+      await pushGitChanges(cwd, 'main', '--tags')
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+
+      await deleteGitTag(remote, 'v1')
+
+      vi.mocked(deleteGitTag).mockRejectedValue(new Error('Tag is locked'))
+
+      await expect(ensureGitTag(cwd, 'v1')).rejects.toThrow('Tag is locked')
+
+      expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
+        [
+          "v1 v1",
+        ]
+      `)
     })
   })
 })

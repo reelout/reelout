@@ -470,7 +470,7 @@ test('logs individual local tag deletion failures during rollback', async () => 
         throw new Error('Failed to push Git tags')
       })
 
-      vi.mocked(deleteGitTag).mockResolvedValue(false)
+      vi.mocked(deleteGitTag).mockRejectedValue(new Error('Tag is locked'))
 
       await initializeGitRepository(cwd, remote)
 
@@ -503,7 +503,7 @@ test('logs individual local tag deletion failures during rollback', async () => 
       expect(
         logger.mock.calls.some(([message]) =>
           String(message).includes(
-            'Git tag "foo@1.0.0" could not be deleted during rollback.'
+            'Git tag "foo@1.0.0" could not be deleted during rollback: Tag is locked'
           )
         )
       ).toBe(true)
@@ -511,7 +511,7 @@ test('logs individual local tag deletion failures during rollback', async () => 
       expect(
         logger.mock.calls.some(([message]) =>
           String(message).includes(
-            'Git tag "bar@2.0.0" could not be deleted during rollback.'
+            'Git tag "bar@2.0.0" could not be deleted during rollback: Tag is locked'
           )
         )
       ).toBe(true)

@@ -8,10 +8,9 @@ import { execGit } from '#util'
  *
  * @param cwd Repository working directory
  * @param tag Tag name to delete
- * @returns `true` when deletion succeeded, otherwise `false`
+ * @returns Promise that resolves when the tag is deleted
+ * @throws If git fails to delete the tag, for example when the tag does not exist
  */
-export function deleteGitTag(cwd: string, tag: string): Promise<boolean> {
-  return execGit(cwd, ['tag', '-d', tag])
-    .then(() => true)
-    .catch(() => false)
+export async function deleteGitTag(cwd: string, tag: string): Promise<void> {
+  await execGit(cwd, ['tag', '-d', tag])
 }
