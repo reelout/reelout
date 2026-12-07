@@ -134,7 +134,10 @@ async function resolveGitRevisionForTraversal(
  *
  * A failed revision lookup is ambiguous — `git rev-parse` exits non-zero both
  * for a missing revision and for a broken repository — so callers consult
- * this probe to tell the two cases apart before swallowing the error.
+ * this probe to tell the two cases apart before swallowing the error. The
+ * probe only checks that the repository layout still resolves
+ * (`git rev-parse --git-dir`); it cannot see a corrupted object store, so a
+ * repository whose objects are damaged may still pass as healthy.
  *
  * @param cwd Repository working directory
  * @returns Whether the directory still resolves as inside a Git repository

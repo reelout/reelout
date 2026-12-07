@@ -77,9 +77,12 @@ classifier: {
 }
 ```
 
-Replace the mapping, or provide a classifier function. Breaking changes
-always classify as `major`, whatever the classifier says: ReelOut detects
-them from a `!` after the commit type or a `BREAKING CHANGE` footer. On `0.x`
+Replace the mapping, or provide a classifier function. Each release type
+must map to an array of commit types, and a commit type may only appear
+under one release type — ReelOut rejects the configuration otherwise.
+Breaking changes always classify as `major`, whatever the classifier says:
+ReelOut detects them from a `!` after the commit type or a
+`BREAKING CHANGE` footer. On `0.x`
 versions a detected breaking change bumps `minor` instead
 (`0.y.z` → `0.(y+1).0`), matching SemVer's treatment of `0.y.z` as initial
 development — pass `--type major` to graduate to `1.0.0`. Types a custom
