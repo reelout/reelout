@@ -12,7 +12,9 @@ import { readGitHistory, type ReadGitHistoryOptions } from './readGitHistory'
  * Fetches commits using `readGitHistory` and parses each commit with
  * `getParsedGitCommit`. Yields successfully parsed `GitCommit` objects on demand
  * and skips unparsable commits, reporting each skipped commit through
- * `options.logger` at debug level when one is provided.
+ * `options.logger` at debug level when one is provided. Git failures
+ * encountered while reading the history reject the generator; only
+ * unparsable commits are skipped.
  *
  * @param cwd Repository working directory path
  * @param options Filter and pagination options passed to `readGitHistory`

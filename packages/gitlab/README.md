@@ -50,6 +50,7 @@ a token GitLab rejects fails the release before any release is created.
 - `gitlab` (default export) — the release plugin.
 - `createRelease(...)` — create or overwrite a GitLab release for a tag.
 - `deleteRelease(...)` — delete a release by tag.
+- `fetchRelease(...)` — fetch an existing GitLab release by tag.
 - `isRepositoryPublic(...)` — check project visibility via the GitLab API.
 - `restoreRelease(...)` — restore an overwritten release to its original content.
 - `verifyToken(...)` — verify a GitLab token is accepted for the release project.

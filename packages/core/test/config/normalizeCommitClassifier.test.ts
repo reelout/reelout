@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { GitCommit } from '@reelout/core'
+import type { GitCommit, ReleaseConfig } from '@reelout/core'
 import { normalizeCommitClassifier } from '@reelout/core'
 import { expect, test } from 'vitest'
 
@@ -63,4 +63,30 @@ test('applies object-based classifier mapping commit types to release types', ()
   expect(classifier({ type: 'docs', scope: 'release' } as GitCommit)).toBe(
     undefined
   )
+})
+
+test('rejects object classifier entries that are not arrays of commit types', () => {
+  expect(() =>
+    normalizeCommitClassifier({
+      major: 'feat',
+    } as unknown as ReleaseConfig['classifier'])
+  ).toThrow('The "major" classifier entry must be an array of commit types.')
+})
+
+test('rejects commit types classified under more than one release type', () => {
+  expect(() =>
+    normalizeCommitClassifier({ minor: ['feat'], patch: ['fix', 'feat'] })
+  ).toThrow(
+    'The "feat" commit type is classified as both "minor" and "patch": classify each commit type under exactly one release type.'
+  )
+})
+
+test('accepts repeated commit types within a single release type entry', () => {
+  const classifier = normalizeCommitClassifier({
+    patch: ['fix', 'fix'],
+    minor: ['feat'],
+  })
+
+  expect(classifier({ type: 'fix' } as GitCommit)).toBe('patch')
+  expect(classifier({ type: 'feat' } as GitCommit)).toBe('minor')
 })

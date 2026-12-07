@@ -17,10 +17,8 @@ export function packageContainsCommit(
   pkg: Package,
   commit: GitCommit
 ): boolean {
-  return commit.files.some((file) => {
-    const { location } = pkg
-    const files = pkg.files || path.join(location, ALL_FILES)
+  const { location } = pkg
+  const files = pkg.files || path.join(location, ALL_FILES)
 
-    return isMatch(file, files)
-  })
+  return commit.files.some((file) => isMatch(file, files))
 }

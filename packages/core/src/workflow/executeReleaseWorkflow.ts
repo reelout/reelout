@@ -114,12 +114,14 @@ function hookLabel(hook: ReleaseHookName, plugin: string): string {
  * collects middleware failures, and rescues `finalize` errors so the
  * remaining `finalize` middleware still runs. Outside `test` mode the
  * interceptor logs every middleware's exclusive duration — its wall-clock
- * time minus the time consumed by downstream middleware — on completion.
+ * time minus the time consumed by downstream middleware — on completion,
+ * at error level when the middleware failed.
  * When a phase hook throws, plugin rollbacks run while the error unwinds,
  * then every `finalize` middleware runs with the failure recorded on
- * `context.outcome`. Each `finalize` failure is logged as a warning after
- * the report. A failing `finalize` middleware never changes the workflow
- * outcome and never masks the original workflow error.
+ * `context.outcome`. Each `finalize` failure is also summarized as a
+ * warning after the report, deduplicated against the recorded workflow
+ * error; it never changes the workflow outcome and never masks the
+ * original workflow error.
  *
  * @param context Release execution context containing runtime options and logger
  * @param plugins List of release plugins to execute

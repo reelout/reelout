@@ -149,9 +149,8 @@ const rollbackReleases = async (
  * skips the plugin's `publish` step with a debug message — or fails the run in
  * strict mode — and a provided token is verified against the release
  * repository before any mutation. During `publish`, host releases are
- * created in reverse alphabetical package order (ensuring the root package
- * release is created last) and rolled back when subsequent publishing
- * stages fail.
+ * created in reverse alphabetical package order and rolled back when
+ * subsequent publishing stages fail.
  *
  * @param options Host release plugin options
  * @returns A release plugin configured for the given host
@@ -225,9 +224,7 @@ export function createHostReleasePlugin(
       const rollbacks: TaggedReleaseRollback[] = []
 
       try {
-        // Create releases in reverse order
-        // so that the root package release is created last,
-        // as it is often the most important one.
+        // Create releases in reverse alphabetical order.
         for (const plan of plans.toReversed()) {
           const rollback = await options.createRelease(
             context,

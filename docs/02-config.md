@@ -77,9 +77,12 @@ classifier: {
 }
 ```
 
-Replace the mapping, or provide a classifier function. Breaking changes
-always classify as `major`, whatever the classifier says: ReelOut detects
-them from a `!` after the commit type or a `BREAKING CHANGE` footer. On `0.x`
+Replace the mapping, or provide a classifier function. Each release type
+must map to an array of commit types, and a commit type may only appear
+under one release type — ReelOut rejects the configuration otherwise.
+Breaking changes always classify as `major`, whatever the classifier says:
+ReelOut detects them from a `!` after the commit type or a
+`BREAKING CHANGE` footer. On `0.x`
 versions a detected breaking change bumps `minor` instead
 (`0.y.z` → `0.(y+1).0`), matching SemVer's treatment of `0.y.z` as initial
 development — pass `--type major` to graduate to `1.0.0`. Types a custom
@@ -154,18 +157,18 @@ unresolved plugin fails configuration loading. See the
 Tuple entries pass an options object to the plugin factory. The built-in
 registry plugins accept:
 
-| Plugin           | Option       | Effect                                                                                                                                           |
-| ---------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@reelout/npm`   | `workspace`  | Overrides workspace discovery: `entry` sets the root manifest directory (default `.`), `members` replaces the discovered workspace member globs. |
-| `@reelout/npm`   | `access`     | Sets the npm publish access (`public` or `restricted`).                                                                                          |
-| `@reelout/npm`   | `provenance` | Publishes with npm provenance attestation (`--provenance`).                                                                                      |
-| `@reelout/npm`   | `stage`      | Publishes through npm staged publishing (`npm stage publish`) instead of a direct publish.                                                       |
-| `@reelout/yarn`  | `workspace`  | Overrides Yarn workspace discovery the same way as the npm plugin.                                                                               |
-| `@reelout/yarn`  | `access`     | Sets the publish access for Yarn publishes.                                                                                                      |
-| `@reelout/yarn`  | `provenance` | Publishes with npm provenance attestation.                                                                                                       |
-| `@reelout/yarn`  | `stage`      | Publishes through staged publishing where the package manager supports it; unsupported under Yarn Classic.                                       |
-| `@reelout/cargo` | `allowDirty` | Passes `--allow-dirty` to `cargo publish` so uncommitted changes do not block the publish.                                                       |
-| `@reelout/cargo` | `noVerify`   | Passes `--no-verify` to skip the verification build before the crate is published.                                                               |
+| Plugin           | Option       | Effect                                                                                                                                                                              |
+| ---------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@reelout/npm`   | `workspace`  | Overrides workspace discovery: `entry` sets the root manifest directory (default `.`), `members` replaces the discovered workspace member globs.                                    |
+| `@reelout/npm`   | `access`     | Sets the npm publish access (`public` or `restricted`).                                                                                                                             |
+| `@reelout/npm`   | `provenance` | Publishes with npm provenance attestation (`--provenance`); `false` passes `--no-provenance` to npm and pnpm to publish without attestations.                                       |
+| `@reelout/npm`   | `stage`      | Publishes through npm staged publishing (`npm stage publish`) instead of a direct publish.                                                                                          |
+| `@reelout/yarn`  | `workspace`  | Overrides Yarn workspace discovery the same way as the npm plugin.                                                                                                                  |
+| `@reelout/yarn`  | `access`     | Sets the publish access for Yarn publishes.                                                                                                                                         |
+| `@reelout/yarn`  | `provenance` | Publishes with npm provenance attestation (`--provenance` under Yarn Berry); `false` publishes without attestations — Yarn receives no provenance flag and never self-enables them. |
+| `@reelout/yarn`  | `stage`      | Publishes through staged publishing where the package manager supports it; unsupported under Yarn Classic.                                                                          |
+| `@reelout/cargo` | `allowDirty` | Passes `--allow-dirty` to `cargo publish` so uncommitted changes do not block the publish.                                                                                          |
+| `@reelout/cargo` | `noVerify`   | Passes `--no-verify` to skip the verification build before the crate is published.                                                                                                  |
 
 ## Defaults and merging
 
