@@ -39,7 +39,9 @@ export interface ExpandGitHistoryOptions {
  */
 export interface ExpandGitHistoryResult {
   /**
-   * Whether more history may be retrievable by calling again
+   * Whether more history may still be fetchable — false when the clone is
+   * complete, the `until` boundary is already reachable, or the deepening
+   * fetch fails
    */
   more: boolean
 
@@ -58,7 +60,7 @@ export interface ExpandGitHistoryResult {
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
- * @returns The expansion outcome: `more` indicates whether another call could surface additional history and `shallow` whether the repository was shallow when the call started
+ * @returns The expansion outcome: `more` reports whether more history may still be fetchable and `shallow` whether the repository was shallow when the call started
  */
 export async function expandGitHistory(
   cwd: string,
