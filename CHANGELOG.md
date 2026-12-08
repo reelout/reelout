@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.18.6](https://github.com/reelout/reelout/compare/v0.18.5...v0.18.6) (2026-12-08)
+
+### Bug Fixes
+
+- **core:** report no more fetchable history after a successful until fetch ([#64](https://github.com/reelout/reelout/issues/64)) ([39887f7](https://github.com/reelout/reelout/commit/39887f7aea958f5d16051f6b29c8bb98811ebe40))
+
 ## [0.18.5](https://github.com/reelout/reelout/compare/v0.18.4...v0.18.5) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES

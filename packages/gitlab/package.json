@@ -1,6 +1,6 @@
 {
   "name": "@reelout/gitlab",
-  "version": "0.11.3",
+  "version": "0.11.4",
   "description": "ReelOut plugin that creates a GitLab release for every release tag and restores or removes it when a later step fails.",
   "keywords": [
     "release",

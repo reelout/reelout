@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.4](https://github.com/reelout/reelout/compare/%40reelout%2Fgithub%400.11.3...%40reelout%2Fgithub%400.11.4) (2026-12-08)
+
+### Bug Fixes
+
+- **core:** report no more fetchable history after a successful until fetch ([#64](https://github.com/reelout/reelout/issues/64)) ([39887f7](https://github.com/reelout/reelout/commit/39887f7aea958f5d16051f6b29c8bb98811ebe40))
+
 ## [0.11.3](https://github.com/reelout/reelout/compare/%40reelout%2Fgithub%400.11.2...%40reelout%2Fgithub%400.11.3) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
