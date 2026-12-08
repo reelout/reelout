@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.18.5](https://github.com/reelout/reelout/compare/v0.18.4...v0.18.5) (2026-12-08)
+
+### ⚠ BREAKING CHANGES
+
+- return a structured outcome from expandGitHistory ([#63](https://github.com/reelout/reelout/issues/63))
+
+### Code Refactoring
+
+- return a structured outcome from expandGitHistory ([#63](https://github.com/reelout/reelout/issues/63)) ([194b473](https://github.com/reelout/reelout/commit/194b47387a2dc0bfcef61b6bed27ad89d4c03c48))
+
 ## [0.18.4](https://github.com/reelout/reelout/compare/v0.18.3...v0.18.4) (2026-12-07)
 
 ### ⚠ BREAKING CHANGES
