@@ -60,7 +60,7 @@ export interface ExpandGitHistoryResult {
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
- * @returns The expansion outcome: `more` reports whether more history may still be fetchable and `shallow` whether the repository was shallow when the call started
+ * @returns The expansion outcome: `more` reports whether more history may still be fetchable for the current request and `shallow` whether the repository was shallow when the call started
  */
 export async function expandGitHistory(
   cwd: string,
