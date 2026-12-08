@@ -39,9 +39,9 @@ export interface ExpandGitHistoryOptions {
  */
 export interface ExpandGitHistoryResult {
   /**
-   * Whether more history may still be fetchable — false when the clone is
-   * complete, the `until` boundary is already reachable, or the deepening
-   * fetch fails
+   * Whether more history may still be fetchable for the current request —
+   * false when the clone is complete, the `until` boundary is already
+   * reachable, the targeted fetch succeeds, or the deepening fetch fails
    */
   more: boolean
 
@@ -95,7 +95,7 @@ export async function expandGitHistory(
           '--filter=blob:none',
         ])
 
-        return { more: true, shallow: true }
+        return { more: false, shallow: true }
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`

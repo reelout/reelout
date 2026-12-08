@@ -1193,7 +1193,7 @@ test('bypasses the remote fetch entirely when the target boundary reference is a
       `)
 
       expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
-        more: true,
+        more: false,
         shallow: true,
       })
 
@@ -1357,7 +1357,7 @@ test('stops history expansion once shallow fetches reach the common merge base o
       `)
 
       expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
-        more: true,
+        more: false,
         shallow: true,
       })
 
@@ -1376,7 +1376,7 @@ test('stops history expansion once shallow fetches reach the common merge base o
       `)
 
       expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
-        more: true,
+        more: false,
         shallow: true,
       })
 
