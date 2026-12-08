@@ -35,6 +35,23 @@ export interface ExpandGitHistoryOptions {
 }
 
 /**
+ * Outcome of a shallow history expansion attempt.
+ */
+export interface ExpandGitHistoryResult {
+  /**
+   * Whether more history may still be fetchable — false when the clone is
+   * complete, the `until` boundary is already reachable, or the deepening
+   * fetch fails
+   */
+  more: boolean
+
+  /**
+   * Whether the repository was a shallow clone when the call started
+   */
+  shallow: boolean
+}
+
+/**
  * Deepen a shallow clone so additional commits become available.
  *
  * Attempts a single `--shallow-since` fetch to reach `until` (if provided),
@@ -43,14 +60,14 @@ export interface ExpandGitHistoryOptions {
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
- * @returns true if history was deepened or already sufficient, otherwise false
+ * @returns The expansion outcome: `more` reports whether more history may still be fetchable for the current request and `shallow` whether the repository was shallow when the call started
  */
 export async function expandGitHistory(
   cwd: string,
   options: ExpandGitHistoryOptions = {}
-): Promise<boolean> {
+): Promise<ExpandGitHistoryResult> {
   if (!(await isGitShallowRepository(cwd))) {
-    return false
+    return { more: false, shallow: false }
   }
 
   return withShallowLock(cwd, async () => {
@@ -61,7 +78,7 @@ export async function expandGitHistory(
     // If an `until` boundary is provided, try a single fetch using the target commit's date
     if (until) {
       if (await isGitAncestor(cwd, until, 'HEAD')) {
-        return true
+        return { more: false, shallow: true }
       }
 
       const commitDate = (
@@ -78,7 +95,7 @@ export async function expandGitHistory(
           '--filter=blob:none',
         ])
 
-        return true
+        return { more: true, shallow: true }
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
@@ -93,7 +110,7 @@ export async function expandGitHistory(
       const depth = await countGitHistory(cwd, from)
 
       if (depth > pageSize) {
-        return true
+        return { more: true, shallow: true }
       }
 
       // Reduce requested deepen amount by existing depth (exclude the `from` commit)
@@ -114,13 +131,13 @@ export async function expandGitHistory(
           : []),
       ])
 
-      return true
+      return { more: true, shallow: true }
     } catch (error: unknown) {
       options.logger?.debug(
         `Shallow history at "${cwd}" could not be deepened by ${pageSize} commits: ${formatError(error)}`
       )
 
-      return false
+      return { more: false, shallow: true }
     }
   })
 }

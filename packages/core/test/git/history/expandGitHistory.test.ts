@@ -69,8 +69,14 @@ test('correctly offsets page size by subtracting existing local depth during inc
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
-      expect(await expandGitHistory(cwd, { pageSize: -1 })).toBe(false)
-      expect(await expandGitHistory(cwd, { pageSize: 0 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: -1 })).toEqual({
+        more: false,
+        shallow: true,
+      })
+      expect(await expandGitHistory(cwd, { pageSize: 0 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Fifth commit",
@@ -82,7 +88,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Fourth commit",
@@ -96,7 +105,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Third commit",
@@ -113,7 +125,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Second commit",
@@ -133,7 +148,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -155,7 +173,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -166,7 +187,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(false)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: false,
+        shallow: false,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -183,7 +207,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       const from = 'HEAD'
 
-      expect(await expandGitHistory(cwd, { pageSize: 0, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 0, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v5.0.0",
@@ -195,21 +222,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toBe(true)
-      expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
-        [
-          "v4.0.0 v4",
-          "v5.0.0",
-        ]
-      `)
-      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
-        [
-          "Fourth commit",
-          "Fifth commit",
-        ]
-      `)
-
-      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v4.0.0 v4",
@@ -223,7 +239,27 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 2, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
+      expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
+        [
+          "v4.0.0 v4",
+          "v5.0.0",
+        ]
+      `)
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+
+      expect(await expandGitHistory(cwd, { pageSize: 2, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v3.0.0",
@@ -240,7 +276,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v3.0.0",
@@ -257,7 +296,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 2, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 2, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v3.0.0",
@@ -274,7 +316,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 3, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 3, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v2.0.0 v2",
@@ -330,9 +375,9 @@ test('correctly offsets page size by subtracting existing local depth during inc
         expandGitHistory(cwd, { pageSize: 2, from: 'HEAD^' })
       ).rejects.toThrow()
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD' })).toBe(
-        true
-      )
+      expect(
+        await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD' })
+      ).toEqual({ more: true, shallow: true })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Fourth commit",
@@ -340,9 +385,9 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 0, from: 'HEAD^' })).toBe(
-        true
-      )
+      expect(
+        await expandGitHistory(cwd, { pageSize: 0, from: 'HEAD^' })
+      ).toEqual({ more: true, shallow: true })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Fourth commit",
@@ -350,20 +395,9 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD^' })).toBe(
-        true
-      )
-      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
-        [
-          "Third commit",
-          "Fourth commit",
-          "Fifth commit",
-        ]
-      `)
-
-      expect(await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD^' })).toBe(
-        true
-      )
+      expect(
+        await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD^' })
+      ).toEqual({ more: true, shallow: true })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Third commit",
@@ -372,9 +406,20 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 2, from: 'HEAD^' })).toBe(
-        true
-      )
+      expect(
+        await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD^' })
+      ).toEqual({ more: true, shallow: true })
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Third commit",
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+
+      expect(
+        await expandGitHistory(cwd, { pageSize: 2, from: 'HEAD^' })
+      ).toEqual({ more: true, shallow: true })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Second commit",
@@ -388,7 +433,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
-      expect(await expandGitHistory(cwd, { pageSize: 3 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Second commit",
@@ -398,33 +446,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 3 })).toBe(true)
-      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
-        [
-          "Initial commit",
-          "Second commit",
-          "Third commit",
-          "Fourth commit",
-          "Fifth commit",
-        ]
-      `)
-
-      expect(await expandGitHistory(cwd, { pageSize: 3 })).toBe(false)
-      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
-        [
-          "Initial commit",
-          "Second commit",
-          "Third commit",
-          "Fourth commit",
-          "Fifth commit",
-        ]
-      `)
-    })
-
-    await temporaryDirectoryTask(async (cwd) => {
-      await cloneGitRepository(cwd, remote)
-
-      expect(await expandGitHistory(cwd, { pageSize: 4 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -435,18 +460,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 4 })).toBe(true)
-      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
-        [
-          "Initial commit",
-          "Second commit",
-          "Third commit",
-          "Fourth commit",
-          "Fifth commit",
-        ]
-      `)
-
-      expect(await expandGitHistory(cwd, { pageSize: 4 })).toBe(false)
+      expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
+        more: false,
+        shallow: false,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -461,7 +478,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
-      expect(await expandGitHistory(cwd, { pageSize: 99 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 4 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -472,7 +492,24 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 99 })).toBe(false)
+      expect(await expandGitHistory(cwd, { pageSize: 4 })).toEqual({
+        more: true,
+        shallow: true,
+      })
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+
+      expect(await expandGitHistory(cwd, { pageSize: 4 })).toEqual({
+        more: false,
+        shallow: false,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -487,7 +524,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
-      expect(await expandGitHistory(cwd, { pageSize: undefined })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -498,7 +538,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: undefined })).toBe(false)
+      expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
+        more: false,
+        shallow: false,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -513,7 +556,10 @@ test('correctly offsets page size by subtracting existing local depth during inc
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
-      expect(await expandGitHistory(cwd)).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: undefined })).toEqual({
+        more: true,
+        shallow: true,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -524,7 +570,42 @@ test('correctly offsets page size by subtracting existing local depth during inc
         ]
       `)
 
-      expect(await expandGitHistory(cwd)).toBe(false)
+      expect(await expandGitHistory(cwd, { pageSize: undefined })).toEqual({
+        more: false,
+        shallow: false,
+      })
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+
+      expect(await expandGitHistory(cwd)).toEqual({
+        more: true,
+        shallow: true,
+      })
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+
+      expect(await expandGitHistory(cwd)).toEqual({
+        more: false,
+        shallow: false,
+      })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
           "Initial commit",
@@ -631,7 +712,10 @@ test('spans the commit gap to merge disconnected shallow tags into HEAD history 
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await isGitAncestor(cwd, 'v0.0.3', 'HEAD')).toBe(false)
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
@@ -650,7 +734,10 @@ test('spans the commit gap to merge disconnected shallow tags into HEAD history 
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1 })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await isGitAncestor(cwd, 'v0.0.3', 'HEAD')).toBe(true)
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
@@ -743,7 +830,10 @@ test('successfully deepens the history of a disconnected target reference to res
         '--update-shallow',
       ])
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toBe(true)
+      expect(await expandGitHistory(cwd, { pageSize: 1, from })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -761,7 +851,7 @@ test('successfully deepens the history of a disconnected target reference to res
 
       expect(
         await expandGitHistory(cwd, { pageSize: 1, from: `${from}^` })
-      ).toBe(true)
+      ).toEqual({ more: true, shallow: true })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -780,7 +870,7 @@ test('successfully deepens the history of a disconnected target reference to res
 
       expect(
         await expandGitHistory(cwd, { pageSize: 2, from: `${from}~2` })
-      ).toBe(true)
+      ).toEqual({ more: true, shallow: true })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -899,9 +989,9 @@ test('maintains historical continuity across parallel streams when tracking cher
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD' })).toBe(
-        true
-      )
+      expect(
+        await expandGitHistory(cwd, { pageSize: 1, from: 'HEAD' })
+      ).toEqual({ more: true, shallow: true })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1102,7 +1192,10 @@ test('bypasses the remote fetch entirely when the target boundary reference is a
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toBe(true)
+      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1127,9 +1220,18 @@ test('bypasses the remote fetch entirely when the target boundary reference is a
 
       await expect(expandGitHistory(cwd, { until: 'v1.0.0' })).rejects.toThrow()
       await expect(expandGitHistory(cwd, { until: 'v2.0.0' })).rejects.toThrow()
-      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toBe(true)
-      expect(await expandGitHistory(cwd, { until: 'v4.0.0' })).toBe(true)
-      expect(await expandGitHistory(cwd, { until: 'v5.0.0' })).toBe(true)
+      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
+        more: false,
+        shallow: true,
+      })
+      expect(await expandGitHistory(cwd, { until: 'v4.0.0' })).toEqual({
+        more: false,
+        shallow: true,
+      })
+      expect(await expandGitHistory(cwd, { until: 'v5.0.0' })).toEqual({
+        more: false,
+        shallow: true,
+      })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1172,10 +1274,13 @@ test('throws for unresolvable until refs and completes for resolvable until refs
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { until: 'v2.0.0' })).toBe(true)
-      expect(await expandGitHistory(cwd, { until: 'refs/tags/v2.0.0' })).toBe(
-        true
-      )
+      expect(await expandGitHistory(cwd, { until: 'v2.0.0' })).toEqual({
+        more: false,
+        shallow: true,
+      })
+      expect(
+        await expandGitHistory(cwd, { until: 'refs/tags/v2.0.0' })
+      ).toEqual({ more: false, shallow: true })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1251,7 +1356,10 @@ test('stops history expansion once shallow fetches reach the common merge base o
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toBe(true)
+      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1267,7 +1375,10 @@ test('stops history expansion once shallow fetches reach the common merge base o
         ]
       `)
 
-      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toBe(true)
+      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
+        more: true,
+        shallow: true,
+      })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
