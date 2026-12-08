@@ -95,7 +95,7 @@ export async function expandGitHistory(
           '--filter=blob:none',
         ])
 
-        return { more: true, shallow: true }
+        return { more: false, shallow: true }
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
