@@ -40,8 +40,8 @@ export interface ExpandGitHistoryOptions {
 export interface ExpandGitHistoryResult {
   /**
    * Whether more history may still be fetchable — false when the clone is
-   * complete, the `until` boundary is already reachable, or the deepening
-   * fetch fails
+   * complete, the `until` boundary is already reachable, the targeted fetch
+   * succeeds, or the deepening fetch fails
    */
   more: boolean
 
