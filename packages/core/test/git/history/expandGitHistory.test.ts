@@ -174,7 +174,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       `)
 
       expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -447,7 +447,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       `)
 
       expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -493,7 +493,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       `)
 
       expect(await expandGitHistory(cwd, { pageSize: 4 })).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -525,7 +525,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       await cloneGitRepository(cwd, remote)
 
       expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -557,7 +557,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       await cloneGitRepository(cwd, remote)
 
       expect(await expandGitHistory(cwd, { pageSize: undefined })).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -589,7 +589,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
       await cloneGitRepository(cwd, remote)
 
       expect(await expandGitHistory(cwd)).toEqual({
-        more: true,
+        more: false,
         shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
@@ -618,6 +618,50 @@ test('correctly offsets page size by subtracting existing local depth during inc
     })
   })
 }, 30_000)
+
+test('reports no more fetchable history once the deepening completes the clone', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeGitRepository(cwd, remote)
+
+      for (const message of [
+        'Initial commit',
+        'Second commit',
+        'Third commit',
+        'Fourth commit',
+        'Fifth commit',
+      ]) {
+        await execGit(cwd, ['commit', '--allow-empty', '-m', message])
+      }
+
+      await pushGitChanges(cwd, 'main')
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+
+      expect(await expandGitHistory(cwd, { pageSize: 2 })).toEqual({
+        more: true,
+        shallow: true,
+      })
+
+      expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
+        more: false,
+        shallow: false,
+      })
+
+      expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+          "Fifth commit",
+        ]
+      `)
+    })
+  })
+})
 
 test('spans the commit gap to merge disconnected shallow tags into HEAD history during incremental deepening', async () => {
   await temporaryDirectoryTask(async (remote) => {
