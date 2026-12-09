@@ -55,9 +55,10 @@ export interface ExpandGitHistoryResult {
 /**
  * Deepen a shallow clone so additional commits become available.
  *
- * Attempts a single `--shallow-since` fetch to reach `until` (if provided),
- * otherwise deepens by `pageSize`, accounting for existing depth when `from`
- * is supplied. Operation is serialized to avoid concurrent deepens.
+ * Attempts a single `--shallow-since` fetch to reach `until` (if provided)
+ * and deepens by `pageSize` when the fetch fails or `until` is absent,
+ * accounting for existing depth when `from` is supplied. Operation is
+ * serialized to avoid concurrent deepens.
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
