@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.6](https://github.com/reelout/reelout/compare/%40reelout%2Fgitlab%400.11.5...%40reelout%2Fgitlab%400.11.6) (2026-12-09)
+
+### Bug Fixes
+
+- **core:** report no more fetchable history once the clone completes ([#66](https://github.com/reelout/reelout/issues/66)) ([2156d78](https://github.com/reelout/reelout/commit/2156d78244195dd22950381b493cedc468528a54))
+
 ## [0.11.5](https://github.com/reelout/reelout/compare/%40reelout%2Fgitlab%400.11.4...%40reelout%2Fgitlab%400.11.5) (2026-12-09)
 
 ### Bug Fixes

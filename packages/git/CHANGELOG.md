@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.4](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.13.3...%40reelout%2Fgit%400.13.4) (2026-12-09)
+
+### Bug Fixes
+
+- **core:** report no more fetchable history once the clone completes ([#66](https://github.com/reelout/reelout/issues/66)) ([2156d78](https://github.com/reelout/reelout/commit/2156d78244195dd22950381b493cedc468528a54))
+
 ## [0.13.3](https://github.com/reelout/reelout/compare/%40reelout%2Fgit%400.13.2...%40reelout%2Fgit%400.13.3) (2026-12-09)
 
 ### Bug Fixes
