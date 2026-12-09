@@ -175,7 +175,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd, { pageSize: 1 })).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
@@ -448,7 +448,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd, { pageSize: 3 })).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
@@ -494,7 +494,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd, { pageSize: 4 })).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
@@ -526,7 +526,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
@@ -558,7 +558,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd, { pageSize: undefined })).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
@@ -590,7 +590,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
 
       expect(await expandGitHistory(cwd)).toEqual({
         more: true,
-        shallow: true,
+        shallow: false,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
