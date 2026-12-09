@@ -1123,7 +1123,10 @@ test('resolves remote commit dates to fetch targeted boundaries via shallow-sinc
         '--depth=1',
       ])
 
-      await expandGitHistory(cwd, { until: 'v1.0.0' })
+      expect(await expandGitHistory(cwd, { until: 'v1.0.0' })).toStrictEqual({
+        more: false,
+        shallow: false,
+      })
 
       expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(true)
       expect(await isGitAncestor(cwd, 'v2.0.0', 'HEAD')).toBe(true)
