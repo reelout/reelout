@@ -1,6 +1,6 @@
 {
   "name": "@reelout/config",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Finds ReelOut configuration with cosmiconfig, merges it over the defaults, and normalizes the result — plugins included.",
   "keywords": [
     "release",

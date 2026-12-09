@@ -1,6 +1,6 @@
 {
   "name": "@reelout/npm",
-  "version": "0.17.6",
+  "version": "0.17.7",
   "description": "ReelOut plugin that resolves npm and pnpm workspaces, bumps package manifests and internal dependency ranges, and publishes packages.",
   "keywords": [
     "release",

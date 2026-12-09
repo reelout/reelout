@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.2](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.19.1...%40reelout%2Fcore%400.19.2) (2026-12-09)
+
+### Bug Fixes
+
+- **core:** report the shallow state at return time from expandGitHistory ([#65](https://github.com/reelout/reelout/issues/65)) ([f875488](https://github.com/reelout/reelout/commit/f875488bb293eb27261f32b8fe8ffe7813b9c102))
+
 ## [0.19.1](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.19.0...%40reelout%2Fcore%400.19.1) (2026-12-08)
 
 ### Bug Fixes
