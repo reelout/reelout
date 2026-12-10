@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.9](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.9.8...%40reelout%2Fconfig%400.9.9) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+- `ExpandGitHistoryResult.more` is renamed to `hasMore`
+  and `ExpandGitHistoryResult.shallow` to `isShallow`. Both internal
+  callers discard the result; external consumers must update field reads.
+
+### Code Refactoring
+
+- rename the expandGitHistory outcome fields to predicates ([#67](https://github.com/reelout/reelout/issues/67)) ([1cea834](https://github.com/reelout/reelout/commit/1cea8344aa13da858628fe2ab4c78e245574bab7))
+
 ## [0.9.8](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.9.7...%40reelout%2Fconfig%400.9.8) (2026-12-09)
 
 ### Bug Fixes
