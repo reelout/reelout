@@ -107,6 +107,7 @@ test('exposes the public API surface', () => {
       "pushGitChanges",
       "readGitFile",
       "readGitHistory",
+      "readGitShallowFile",
       "readJson",
       "readPackageHistory",
       "readParsedGitHistory",

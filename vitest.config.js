@@ -11,21 +11,20 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'typescript',
-          typecheck: {
-            enabled: true,
-            only: true,
-            checker: 'tsc6',
-            include: ['**/*.{test,spec}.ts'],
-          },
+          name: 'node',
+          include: ['**/*.{test,spec}.ts'],
+          environment: 'node',
         },
       },
       {
         extends: true,
         test: {
-          name: 'node',
-          include: ['**/*.{test,spec}.ts'],
-          environment: 'node',
+          name: 'typecheck',
+          typecheck: {
+            enabled: true,
+            only: true,
+            include: !process.env.VITEST_VSCODE ? ['**/*.{test,spec}.ts'] : [],
+          },
         },
       },
     ],
