@@ -199,14 +199,9 @@ export async function clearWorkspace(cwd: string): Promise<void> {
 export async function cloneGitRepository(
   cwd: string,
   remote: string,
-  ref?: string | number,
+  ref?: string,
   depth?: number
 ): Promise<void> {
-  if (typeof ref === 'number') {
-    depth = ref
-    ref = undefined
-  }
-
   await execGit(cwd, [
     'clone',
     `--depth=${depth ?? 1}`,

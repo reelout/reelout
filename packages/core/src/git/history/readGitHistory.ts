@@ -17,11 +17,11 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  *
  * Ensures commits are available via `expandGitHistory`, resolves `from` and
  * `until` to commit ids, and pages from `from` toward `until`, yielding each
- * commit SHA.
- * An unresolvable `until` boundary and the root commit both end the generator
- * silently; any other git failure rejects it. A shallow clone whose deepening
- * fetch fails ends silently at its graft point, reporting the failure through
- * `options.logger` at debug level.
+ * commit SHA. An unresolvable `until` boundary and the root commit both end
+ * the generator silently; any other git failure rejects it. A shallow clone
+ * whose deepening fetch fails ends silently at its graft point, reporting
+ * the failure through `options.logger` at debug level. A `pageSize` below 1
+ * is treated as 1.
  *
  * @param cwd Repository working directory
  * @param options Supports `from`, `until`, `pageSize`, `filePath`, and
@@ -35,13 +35,16 @@ export async function* readGitHistory(
   cwd: string,
   options: ReadGitHistoryOptions = {}
 ): AsyncGenerator<string> {
-  const { filePath, pageSize = 50 } = options
-  const from = await resolveGitRevision(cwd, options.from || 'HEAD')
+  const { filePath } = options
+  const pageSize = Math.max(1, options.pageSize ?? 50)
   let until = options.until || undefined
-  const skip = new Set<string>()
-  let round = 0
 
   if (until) {
+    // A failed `until` lookup is ambiguous: `git rev-parse` exits non-zero
+    // both for a missing revision and for a broken repository. Probe the
+    // repository layout to tell the two apart, so an unresolvable boundary
+    // in a healthy repository ends the traversal silently while a broken
+    // repository rejects with the original error.
     try {
       until = await resolveGitRevision(cwd, until)
     } catch (error: unknown) {
@@ -55,8 +58,24 @@ export async function* readGitHistory(
     }
   }
 
+  const from = await resolveGitRevision(cwd, options.from || 'HEAD')
+
+  // Each page re-lists the whole window from the pinned `from` and filters
+  // out the SHAs already yielded, instead of advancing a `rev-list --skip`
+  // cursor: deepening a shallow clone can reveal commits that sort before
+  // such a cursor, stranding or duplicating them.
+  const skip = new Set<string>()
+
+  // Consecutive pages that yielded nothing. Each one widens the next deepen
+  // request by an extra `pageSize`, so a shallow clone whose pages stay
+  // empty still escalates toward the full history instead of looping.
+  let emptyRounds = 0
+
   while (true) {
-    const depth = skip.size + pageSize * (1 + round)
+    // The window covers every SHA yielded so far plus one page, and widens
+    // by an extra page per empty round; it doubles as the deepen target, so
+    // `expandGitHistory` keeps enough history available to fill the window.
+    const depth = skip.size + pageSize * (1 + emptyRounds)
 
     const { hasMore } = await expandGitHistory(cwd, {
       from,
@@ -67,6 +86,11 @@ export async function* readGitHistory(
 
     const args = ['rev-list', `--max-count=${depth}`, from]
 
+    // While more history may still be fetchable, hide commits that appear
+    // parentless: in a shallow clone those are graft boundaries whose true
+    // position in the history order is not known yet, so they are deferred
+    // until the boundary resolves — either the clone completes or the
+    // deepening fetch gives up.
     if (hasMore) {
       args.push('--min-parents=1')
     }
@@ -97,9 +121,9 @@ export async function* readGitHistory(
     }
 
     if (list.length === 0) {
-      round += 1
+      emptyRounds += 1
     } else {
-      round = 0
+      emptyRounds = 0
     }
   }
 }
