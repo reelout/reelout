@@ -75,7 +75,7 @@ export async function* readGitHistory(
   let window = pageSize
 
   while (true) {
-    // The window covers every SHA yielded so far plus `window` fresh
+    // The listing covers every SHA yielded so far plus `window` fresh
     // commits, and doubles as the deepen target, so `expandGitHistory`
     // keeps enough history available to fill it.
     const depth = skip.size + window
