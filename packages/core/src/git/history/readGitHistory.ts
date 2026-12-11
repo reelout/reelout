@@ -67,10 +67,11 @@ export async function* readGitHistory(
   // such a cursor, stranding or duplicating them.
   const skip = new Set<string>()
 
-  // Listing width beyond the SHAs already yielded. Defaults to one page
-  // and widens by another `pageSize` for every page that yields nothing,
-  // so a shallow clone whose pages stay empty still escalates toward the
-  // full history instead of looping.
+  // Listing width beyond the SHAs already yielded. Starts at one page,
+  // widens by another `pageSize` for every page that yields nothing so a
+  // shallow clone whose pages stay empty still escalates toward the full
+  // history instead of looping, and shrinks back to one page once a page
+  // yields commits again.
   let window = pageSize
 
   while (true) {
@@ -124,6 +125,8 @@ export async function* readGitHistory(
 
     if (list.length === 0) {
       window += pageSize
+    } else {
+      window = pageSize
     }
   }
 }
