@@ -119,7 +119,7 @@ The re-exported packages expose the workflow's building blocks, which you
 can use independently:
 
 - **Versioning** — `bumpVersion`, `generateGitTagName`, `generateReleaseCommitMessage`, `buildReleaseNotes`
-- **Git** — `parseGitCommit`, `pushGitChanges`, `restoreFullGitHistory`, `readGitHistory`
+- **Git** — `parseGitCommit`, `pushGitChanges`, `restoreFullGitHistory`, `readGitHistory`, `readGitShallowFile`
 - **Plugin system** — `HookDispatcher`, `Interceptor`, `Priority`, `RELEASE_HOOK_NAMES`, `createPlugin`, `createHostReleasePlugin`
 - **npm** (from `@reelout/npm`) — `readPackageJson`, `writePackageJson`, `resolveWorkspaceMembers`, `prepareAuth`, `publishPackage`
 - **Cargo** (from `@reelout/cargo`) — `readCargoToml`, `bumpCargoManifests`, `loadCargoPackages`, `resolveCargoToken`, `publishCrate`
