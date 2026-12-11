@@ -434,10 +434,10 @@ test('continues the dev release channel after merging a diverged release branch 
     await commitFeatureToMainline(remote)
 
     // CI workflow run on main continues the dev channel from v1.3.0-dev.0.
-    // The mocked `readGitHistory` pagination (pageSize 1) walks first parents
-    // only, so the merged branch commits are not revisited here; the unit
-    // test in `readPackageHistory.test.ts` pins the default pagination slice
-    // where those commits are included.
+    // The mocked `readGitHistory` pagination (pageSize 1) pages the pinned
+    // `from` revision, so the commits behind the merge's second parent are
+    // included here, matching the default pagination slice pinned by the
+    // unit test in `readPackageHistory.test.ts`.
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote)
 
@@ -458,6 +458,10 @@ test('continues the dev release channel after merging a diverged release branch 
         [36m### Features[39m
 
         - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+
+        [36m### Bug Fixes[39m
+
+        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))
         ",
           ],
         ]
@@ -496,7 +500,11 @@ test('continues the dev release channel after merging a diverged release branch 
           "v1.3.0-dev.0",
           "v1.3.0-dev.1 ## Features
 
-        - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))",
+        - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+
+        ## Bug Fixes
+
+        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))",
         ]
       `)
       expect(await verifyPackageTag(cwd, pkg, 'v1.2.0')).toBe(true)
@@ -512,6 +520,10 @@ test('continues the dev release channel after merging a diverged release branch 
         ### Features
 
         - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+
+        ### Bug Fixes
+
+        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))
 
         ## [1.2.0](https://github.com/mock-owner/mock-repo/compare/v1.2.0-dev.0...v1.2.0) (2026-01-01)
 

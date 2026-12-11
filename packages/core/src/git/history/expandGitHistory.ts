@@ -4,6 +4,7 @@
 import { execGit, formatError } from '#util'
 import type { ConsolaInstance } from 'consola/core'
 import { isGitShallowRepository } from '../repository/isGitShallowRepository'
+import { readGitShallowFile } from '../repository/readGitShallowFile'
 import { withShallowLock } from '../repository/withShallowLock'
 import { isGitAncestor } from '../revision/isGitAncestor'
 import { resolveGitRevision } from '../revision/resolveGitRevision'
@@ -41,8 +42,8 @@ export interface ExpandGitHistoryResult {
   /**
    * Whether more history may still be fetchable for the current request —
    * false when the clone is already complete, the `until` boundary is already
-   * reachable, the targeted fetch succeeds, or the deepening fetch fails or
-   * completes the clone
+   * reachable, the targeted fetch succeeds, or the deepening fetch fails,
+   * completes the clone, or leaves the shallow boundary unchanged
    */
   hasMore: boolean
 
@@ -121,6 +122,8 @@ export async function expandGitHistory(
 
     // Perform a deepen fetch; if `from` is not an ancestor of HEAD, fetch that ref
     try {
+      const shallowBefore = await readGitShallowFile(cwd)
+
       await execGit(cwd, [
         '-c',
         'fetch.negotiationAlgorithm=skipping',
@@ -133,9 +136,11 @@ export async function expandGitHistory(
           : []),
       ])
 
+      const shallowAfter = await readGitShallowFile(cwd)
+
       const isShallow = await isGitShallowRepository(cwd)
 
-      return { hasMore: isShallow, isShallow }
+      return { hasMore: isShallow && shallowAfter !== shallowBefore, isShallow }
     } catch (error: unknown) {
       options.logger?.debug(
         `Shallow history at "${cwd}" could not be deepened by ${pageSize} commits: ${formatError(error)}`

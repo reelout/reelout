@@ -74,7 +74,7 @@ test('correctly offsets page size by subtracting existing local depth during inc
         isShallow: true,
       })
       expect(await expandGitHistory(cwd, { pageSize: 0 })).toEqual({
-        hasMore: true,
+        hasMore: false,
         isShallow: true,
       })
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`

@@ -5,8 +5,8 @@ import {
   execGit,
   isGitAncestor,
   pushGitChanges,
-  restoreFullGitHistory,
   readGitHistory,
+  restoreFullGitHistory,
 } from '@reelout/core'
 import {
   removePackageJson,
@@ -73,6 +73,13 @@ async function readFileCommits(
         (await execGit(cwd, ['log', '-1', '--format=%s', commit])).trim()
       )
   )
+}
+
+// The order in which a still-shallow clone yields commits is not stable
+// across deepen steps, so shallow-clone assertions compare the complete set
+// of subjects rather than the sequence.
+function sort(arr: readonly string[]): string[] {
+  return arr.toSorted()
 }
 
 test('automatically expands shallow clones during traversal to expose the full repository history', async () => {
@@ -166,6 +173,22 @@ test('correctly paginates commit enumeration across varied page size values', as
         ]
       `)
       expect(await readCommits(cwd, undefined, 99)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+        ]
+      `)
+      expect(await readCommits(cwd, undefined, 0)).toMatchInlineSnapshot(`
+        [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
+          "Fourth commit",
+        ]
+      `)
+      expect(await readCommits(cwd, undefined, -1)).toMatchInlineSnapshot(`
         [
           "Initial commit",
           "Second commit",
@@ -666,6 +689,67 @@ test('terminates traversal cleanly without bleeding into unrelated branch histor
   })
 }, 15_000)
 
+test('deepens shallow clones across a merged side branch without losing or duplicating commits', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeGitRepository(cwd, remote)
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'root commit'])
+
+      await execGit(cwd, ['checkout', '-b', 'side'])
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'side commit 1'])
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'side commit 2'])
+
+      await execGit(cwd, ['checkout', 'main'])
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'main commit 1'])
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'main commit 2'])
+
+      await execGit(cwd, [
+        'merge',
+        '--no-ff',
+        'side',
+        '-m',
+        'merge side branch',
+      ])
+
+      await pushGitChanges(cwd, 'main')
+
+      for (let size = 1; size < 8; size += 1) {
+        expect(await readCommits(cwd, undefined, size)).toMatchInlineSnapshot(`
+          [
+            "root commit",
+            "side commit 1",
+            "side commit 2",
+            "main commit 1",
+            "main commit 2",
+            "merge side branch",
+          ]
+        `)
+      }
+    })
+
+    for (let size = 1; size < 8; size += 1) {
+      await temporaryDirectoryTask(async (cwd) => {
+        await cloneGitRepository(cwd, remote)
+
+        expect(sort(await readCommits(cwd, undefined, size)))
+          .toMatchInlineSnapshot(`
+          [
+            "main commit 1",
+            "main commit 2",
+            "merge side branch",
+            "root commit",
+            "side commit 1",
+            "side commit 2",
+          ]
+        `)
+      })
+    }
+  })
+}, 30_000)
+
 test('safely returns an empty collection when given an unresolvable or invalid end reference', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
@@ -688,7 +772,18 @@ test('safely returns an empty collection when given an unresolvable or invalid e
 
       expect(await readCommits(cwd, 'HEAD', 'non-existent')).toEqual([])
       expect(await readCommits(cwd, 'HEAD', '--invalid-flag')).toEqual([])
+      expect(await readCommits(cwd, 'nonexistent', 'non-existent')).toEqual([])
     })
+  })
+})
+
+test('ends an empty repository silently at an unresolvable end reference but rejects without one', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd)
+
+    await expect(readCommits(cwd)).rejects.toThrow('failed (exit code 128)')
+
+    expect(await readCommits(cwd, 'HEAD', 'nonexistent')).toEqual([])
   })
 })
 
@@ -1416,3 +1511,129 @@ test('respects historical checkout boundaries when filtering file history within
     })
   })
 }, 15_000)
+
+test('yields every commit exactly once when shallow deepening reveals commits dated before earlier pages', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeGitRepository(cwd, remote)
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'root commit'])
+
+      for (let i = 0; i < 5; i += 1) {
+        await execGit(cwd, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `main commit ${i}`,
+        ])
+      }
+
+      await execGit(cwd, ['checkout', '-b', 'side', 'main~5'])
+
+      for (let i = 0; i < 10; i += 1) {
+        await execGit(cwd, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `side commit ${i}`,
+        ])
+      }
+
+      await execGit(cwd, ['checkout', 'main'])
+
+      await execGit(cwd, ['tag', 'main-tag'])
+
+      await execGit(cwd, [
+        'merge',
+        '--no-ff',
+        'side',
+        '-m',
+        'merge side branch',
+      ])
+
+      await pushGitChanges(cwd, 'main', '--tags')
+
+      expect(await getGitCommitSubjects(remote)).toEqual([
+        'root commit',
+        'main commit 0',
+        'main commit 1',
+        'main commit 2',
+        'main commit 3',
+        'main commit 4',
+        'side commit 0',
+        'side commit 1',
+        'side commit 2',
+        'side commit 3',
+        'side commit 4',
+        'side commit 5',
+        'side commit 6',
+        'side commit 7',
+        'side commit 8',
+        'side commit 9',
+        'merge side branch',
+      ])
+
+      expect(await getGitTags(remote)).toEqual(['main-tag'])
+
+      for (let size = 1; size < 4; size += 1) {
+        expect(await readCommits(cwd, undefined, size)).toMatchInlineSnapshot(`
+          [
+            "root commit",
+            "main commit 0",
+            "main commit 1",
+            "main commit 2",
+            "main commit 3",
+            "main commit 4",
+            "side commit 0",
+            "side commit 1",
+            "side commit 2",
+            "side commit 3",
+            "side commit 4",
+            "side commit 5",
+            "side commit 6",
+            "side commit 7",
+            "side commit 8",
+            "side commit 9",
+            "merge side branch",
+          ]
+        `)
+      }
+    })
+
+    for (const size of [2, 3, 4]) {
+      await temporaryDirectoryTask(async (cwd) => {
+        await cloneGitRepository(cwd, remote, undefined, 4)
+
+        await execGit(cwd, [
+          'fetch',
+          'origin',
+          'refs/tags/main-tag:refs/tags/main-tag',
+          '--depth=7',
+        ])
+
+        expect(sort(await readCommits(cwd, undefined, size)))
+          .toMatchInlineSnapshot(`
+          [
+            "main commit 0",
+            "main commit 1",
+            "main commit 2",
+            "main commit 3",
+            "main commit 4",
+            "merge side branch",
+            "root commit",
+            "side commit 0",
+            "side commit 1",
+            "side commit 2",
+            "side commit 3",
+            "side commit 4",
+            "side commit 5",
+            "side commit 6",
+            "side commit 7",
+            "side commit 8",
+            "side commit 9",
+          ]
+        `)
+      })
+    }
+  })
+}, 30_000)

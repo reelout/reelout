@@ -199,11 +199,12 @@ export async function clearWorkspace(cwd: string): Promise<void> {
 export async function cloneGitRepository(
   cwd: string,
   remote: string,
-  ref?: string
+  ref?: string,
+  depth?: number
 ): Promise<void> {
   await execGit(cwd, [
     'clone',
-    '--depth=1',
+    `--depth=${depth ?? 1}`,
     ...(ref ? ['--branch', ref] : []),
     pathToFileURL(remote).href,
     '.',
