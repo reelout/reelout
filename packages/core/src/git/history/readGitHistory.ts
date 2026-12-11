@@ -15,13 +15,14 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
 /**
  * Yield commit SHAs from repository history in paginated order.
  *
- * Ensures commits are available via `expandGitHistory`, resolves `from` and
- * `until` to commit ids, and pages from `from` toward `until`, yielding each
- * commit SHA. An unresolvable `until` boundary and the root commit both end
- * the generator silently; any other git failure rejects it. A shallow clone
- * whose deepening fetch fails ends silently at its graft point, reporting
- * the failure through `options.logger` at debug level. A `pageSize` below 1
- * is treated as 1.
+ * Ensures commits are available via `expandGitHistory`, resolves `until`
+ * and then `from` to commit ids, and pages from `from` toward `until`,
+ * yielding each commit SHA. An unresolvable `until` boundary and the root
+ * commit both end the generator silently; any other git failure rejects
+ * it. Resolving `until` first keeps that silent end even when `from` does
+ * not resolve either. A shallow clone whose deepening fetch fails ends
+ * silently at its graft point, reporting the failure through
+ * `options.logger` at debug level. A `pageSize` below 1 is treated as 1.
  *
  * @param cwd Repository working directory
  * @param options Supports `from`, `until`, `pageSize`, `filePath`, and
@@ -66,16 +67,17 @@ export async function* readGitHistory(
   // such a cursor, stranding or duplicating them.
   const skip = new Set<string>()
 
-  // Consecutive pages that yielded nothing. Each one widens the next deepen
-  // request by an extra `pageSize`, so a shallow clone whose pages stay
-  // empty still escalates toward the full history instead of looping.
-  let emptyRounds = 0
+  // Extra window width accumulated over consecutive pages that yielded
+  // nothing. Each empty page widens the next deepen request by another
+  // `pageSize`, so a shallow clone whose pages stay empty still escalates
+  // toward the full history instead of looping.
+  let offset = 0
 
   while (true) {
-    // The window covers every SHA yielded so far plus one page, and widens
-    // by an extra page per empty round; it doubles as the deepen target, so
-    // `expandGitHistory` keeps enough history available to fill the window.
-    const depth = skip.size + pageSize * (1 + emptyRounds)
+    // The window covers every SHA yielded so far plus one page plus the
+    // extra width; it doubles as the deepen target, so `expandGitHistory`
+    // keeps enough history available to fill the window.
+    const depth = skip.size + pageSize + offset
 
     const { hasMore } = await expandGitHistory(cwd, {
       from,
@@ -121,9 +123,9 @@ export async function* readGitHistory(
     }
 
     if (list.length === 0) {
-      emptyRounds += 1
+      offset += pageSize
     } else {
-      emptyRounds = 0
+      offset = 0
     }
   }
 }
