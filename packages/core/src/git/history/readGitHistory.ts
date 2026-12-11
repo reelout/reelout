@@ -38,7 +38,7 @@ export async function* readGitHistory(
   const { filePath, pageSize = 50 } = options
   const from = await resolveGitRevision(cwd, options.from || 'HEAD')
   let until = options.until || undefined
-  let skip = new Set<string>()
+  const skip = new Set<string>()
   let round = 0
 
   if (until) {
@@ -65,18 +65,14 @@ export async function* readGitHistory(
       logger: options.logger,
     })
 
-    const args = ['rev-list']
+    const args = ['rev-list', `--max-count=${depth}`, from]
 
     if (hasMore) {
-      args.push(`--max-count=${depth}`, '--min-parents=1')
-    } else {
-      args.push(`--max-count=${depth}`)
+      args.push('--min-parents=1')
     }
 
-    if (!until) {
-      args.push(from)
-    } else {
-      args.push(from, `^${until}`)
+    if (until) {
+      args.push(`^${until}`)
     }
 
     if (filePath) {
@@ -92,14 +88,13 @@ export async function* readGitHistory(
       .filter((item) => !!item && !skip.has(item))
 
     for (const item of list) {
+      skip.add(item)
       yield item
     }
 
     if (!hasMore && list.length < pageSize) {
       return
     }
-
-    skip = new Set([...skip, ...list])
 
     if (list.length === 0) {
       round += 1
