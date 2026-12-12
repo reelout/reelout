@@ -11,6 +11,7 @@ import {
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { assertCratesIoDefaultRegistry } from './assertCratesIoDefaultRegistry'
+import { assertCratesIoRateLimits } from './assertCratesIoRateLimits'
 import { assertExistingCrates } from './assertExistingCrates'
 import { assertNoCratesIoSourceReplacement } from './assertNoCratesIoSourceReplacement'
 import { bumpCargoManifests } from './bumpCargoManifests'
@@ -31,8 +32,8 @@ import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublis
 import { refreshCargoLock } from './refreshCargoLock'
 import { resolveCargoToken } from './resolveCargoToken'
 import { resolveGitRepositoryFromCargoManifest } from './resolveGitRepositoryFromCargoManifest'
+import { resolveNetRetry } from './resolveNetRetry'
 import { createSparseIndexClient } from './sparseIndex'
-import { verifyPublishAccess } from './verifyPublishAccess'
 import {
   createTrustedPublishingSession,
   hasPreIssuedIdentityToken,
@@ -82,21 +83,26 @@ export interface PluginOptions {
  *   detected cargo credential provider lets cargo authenticate itself
  *   with no token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
  *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
- *   to OIDC trusted publishing. Repositories without a root `Cargo.toml`
- *   leave the plugin inactive.
+ *   to OIDC trusted publishing. A blank token — defined but empty in the
+ *   environment, the credentials file, or a configuration file —
+ *   surfaces as its own strict failure and non-strict skip, naming the
+ *   source whose blank value shadows the lower-precedence tokens, the
+ *   way cargo's configuration merging keeps it. Repositories without a
+ *   root `Cargo.toml` leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
  *   crate versions and internal dependency ranges in `Cargo.toml`
  *   files (skipped in dry-run) and refreshes `Cargo.lock` with
  *   `cargo update --workspace` when a manifest changed.
- * - `publish`: Checks each planned crate against the sparse index and
- *   warns when publish access cannot be verified (skipping identical
- *   content and failing on different or unverifiable content), then
- *   publishes the remaining crates with `cargo publish`, where the
- *   registry validates the credentials and recovers when an identical
- *   version was published concurrently. Fails fast when cargo's default
- *   registry is not crates.io or the crates.io source is replaced.
+ * - `publish`: Checks each planned crate against the sparse index
+ *   (skipping identical content, failing on different or unverifiable
+ *   content, and failing before anything is published when the index
+ *   cannot be read), then publishes the remaining crates with
+ *   `cargo publish`, where the registry validates the credentials and
+ *   recovers when an identical version was published concurrently.
+ *   Fails fast when cargo's default registry is not crates.io or the
+ *   crates.io source is replaced.
  *   Credential-provider releases publish through cargo's own
  *   authentication, with no token injected. For trusted-publishing
  *   releases, once a probe leaves a crate to publish, first asserts
@@ -150,10 +156,10 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       context.repository = repo ?? context.repository
 
-      const token = await resolveCargoToken(context)
+      const tokenResolution = await resolveCargoToken(context)
 
-      if (token) {
-        registryToken = token
+      if (tokenResolution.status === 'resolved') {
+        registryToken = tokenResolution.token
 
         // Cargo ignores a token that its credential-provider selection
         // does not use — a specific provider other than `cargo:token`,
@@ -174,9 +180,18 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           'Cargo will authenticate with its configured credential provider: no registry token is injected.'
         )
       } else if (!hasTrustedPublishingAuth(context.env)) {
+        // A blank token follows the same chain as a missing one: a
+        // credential provider or trusted-publishing credentials still
+        // authenticate the release, and only the terminal message
+        // differs, naming the blank source that shadows the
+        // lower-precedence tokens cargo would not use.
+        const blank = tokenResolution.status === 'blank'
+
         if (context.strict) {
           throw new Error(
-            `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
+            blank
+              ? `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves, then retry the release. ${CARGO_TOKEN_REMEDY}`
+              : `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
           )
         }
 
@@ -184,7 +199,9 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            `Crates will not be published: a crates.io registry token is required. ${CARGO_TOKEN_REMEDY}`
+            blank
+              ? `Crates will not be published: the ${tokenResolution.source} carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves. ${CARGO_TOKEN_REMEDY}`
+              : `Crates will not be published: a crates.io registry token is required. ${CARGO_TOKEN_REMEDY}`
           )
         )
       }
@@ -268,7 +285,11 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         return next(context)
       }
 
-      const index = createSparseIndexClient({ signal: context.signal })
+      const index = createSparseIndexClient({
+        signal: context.signal,
+        retries: await resolveNetRetry(context),
+        logger: context.logger,
+      })
 
       const publishable = context.plans.filter((plan) =>
         isCompleteReleasePlan(plan)
@@ -291,28 +312,29 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         await assertNoCratesIoSourceReplacement(context)
 
-        if (registryToken) {
-          await verifyPublishAccess(context, publishable, index)
-        }
-
         for (const plan of publishable) {
           await probeCrateReleasePlan(context, plan, index, skipped)
         }
 
         const pending = publishable.filter((plan) => !skipped.has(plan))
 
+        const trustedPublishing =
+          !registryToken &&
+          !usesCredentialProvider &&
+          (pending.length > 0 || context.dryRun)
+
+        if (trustedPublishing) {
+          await assertExistingCrates(publishable, index)
+        }
+
+        await assertCratesIoRateLimits(context, pending, index)
+
         // Exchange the trusted-publishing token only once a probe left a
         // crate to publish: crates.io accepts each OIDC identity token
         // once, so probes that skip every crate must not burn one. Dry
         // runs keep the exchange — verifying trusted publishing end to
         // end is their purpose.
-        if (
-          !registryToken &&
-          !usesCredentialProvider &&
-          (pending.length > 0 || context.dryRun)
-        ) {
-          await assertExistingCrates(publishable, index)
-
+        if (trustedPublishing) {
           session = createTrustedPublishingSession(context)
 
           publishToken = await session.token()
@@ -327,11 +349,11 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         }
       }
 
-      for (const plan of context.plans) {
-        if (plan.package.provider !== PLUGIN_NAME || skipped.has(plan)) {
-          continue
-        }
+      const queue = context.plans.filter(
+        (plan) => plan.package.provider === PLUGIN_NAME && !skipped.has(plan)
+      )
 
+      for (const [position, plan] of queue.entries()) {
         // A trusted-publishing token can expire mid-release. Retry a
         // credential rejection once — renewing the token first — before
         // giving up; a second rejection fails the release.
@@ -383,6 +405,21 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
               publishToken = await session.renew()
 
               continue
+            }
+
+            // More crates remain unpublished after this failure: name
+            // them so the operator knows re-running the release is
+            // safe — published crates are detected and skipped.
+            if (queue.length - position > 1) {
+              throw new Error(
+                `Crates "${queue
+                  .slice(position)
+                  .map((queued) => queued.package.name)
+                  .join(
+                    '", "'
+                  )}" were not published because the publish of "${plan.package.name}" failed. Re-running the release is safe: published crates are detected and skipped.`,
+                { cause: error }
+              )
             }
 
             throw error

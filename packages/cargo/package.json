@@ -45,10 +45,12 @@
     "consola": "catalog:",
     "glob": "catalog:",
     "hosted-git-info": "catalog:",
+    "semver": "catalog:",
     "smol-toml": "catalog:"
   },
   "devDependencies": {
-    "@types/hosted-git-info": "catalog:"
+    "@types/hosted-git-info": "catalog:",
+    "@types/semver": "catalog:"
   },
   "engines": {
     "node": ">=24.15"

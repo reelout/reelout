@@ -65,8 +65,23 @@ test('returns true when pnpm exchanges the NPM_ID_TOKEN on GitHub Actions', asyn
 
     context.cwd = cwd
 
-    expect(await hasAuth(context, pkg1, { ...pnpm1, version: '11.0.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...pnpm1, version: '11.0.7' })).toBe(
       true
+    )
+  })
+})
+
+test('returns false when pnpm predates the OIDC version gate on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {
+      NPM_ID_TOKEN: 'mock-token-value',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    context.cwd = cwd
+
+    expect(await hasAuth(context, pkg1, { ...pnpm1, version: '11.0.0' })).toBe(
+      false
     )
   })
 })
@@ -421,6 +436,46 @@ test('returns true when Yarn Classic .npmrc defines an authentication token for 
   })
 })
 
+test('returns true when Yarn Classic carries its YARN_AUTH_TOKEN environment variable', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    expect(await hasAuth(context, pkg1, yarn1)).toBe(true)
+  })
+})
+
+test('returns true when Yarn Classic carries an NPM_AUTH_TOKEN environment variable', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
+
+    expect(await hasAuth(context, pkg1, yarn1)).toBe(true)
+  })
+})
+
+test('ignores whitespace-only Yarn Classic environment tokens', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: '   ', NPM_AUTH_TOKEN: '  ' }
+
+    expect(await hasAuth(context, pkg1, yarn1)).toBe(false)
+  })
+})
+
+test('does not count Yarn Classic environment tokens for npm or pnpm releases', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+      NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+    }
+
+    expect(await hasAuth(context, pkg1, npm1)).toBe(false)
+    expect(await hasAuth(context, pkg1, pnpm1)).toBe(false)
+  })
+})
+
 test('returns false when Yarn Berry configuration file is empty for unscoped package', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -772,8 +827,38 @@ test('returns true when Yarn Berry publishes with OIDC trusted publishing on Git
       GITHUB_ACTIONS: 'true',
     }
 
-    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.11.0' })).toBe(
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.10.3' })).toBe(
       true
+    )
+  })
+})
+
+test('returns false when Yarn Berry predates the GitHub Actions OIDC gate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.10.2' })).toBe(
+      false
+    )
+  })
+})
+
+test('returns false when Yarn Berry predates the GitLab CI OIDC gate', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      CI: 'true',
+      NPM_ID_TOKEN: 'mock-id-token',
+      GITLAB_CI: 'true',
+    }
+
+    expect(await hasAuth(context, pkg1, { ...yarn2, version: '4.10.3' })).toBe(
+      false
     )
   })
 })
@@ -988,18 +1073,36 @@ const oidcEnv = {
 test('diagnoses a Yarn Berry release that predates OIDC trusted publishing', () => {
   expect(
     describeYarnOidcVersionBlocker({ ...yarn2, version: '4.2.2' }, oidcEnv)
-  ).toBe('Trusted publishing requires yarn >= 4.11.0, but "4.2.2" was found.')
+  ).toBe('Trusted publishing requires yarn >= 4.10.3, but "4.2.2" was found.')
 })
 
 test('diagnoses a Yarn Berry release whose version cannot be resolved', () => {
   expect(describeYarnOidcVersionBlocker({ ...yarn2 }, oidcEnv)).toBe(
-    'Trusted publishing requires yarn >= 4.11.0, but "an unknown version" was found.'
+    'Trusted publishing requires yarn >= 4.10.3, but "an unknown version" was found.'
   )
 })
 
 test('passes a Yarn Berry release that meets the OIDC version gate', () => {
   expect(
-    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.11.0' }, oidcEnv)
+    describeYarnOidcVersionBlocker({ ...yarn2, version: '4.10.3' }, oidcEnv)
+  ).toBeUndefined()
+})
+
+test('diagnoses a Yarn Berry release that predates the GitLab CI OIDC gate', () => {
+  expect(
+    describeYarnOidcVersionBlocker(
+      { ...yarn2, version: '4.10.3' },
+      { ...oidcEnv, GITHUB_ACTIONS: undefined, GITLAB_CI: 'true' }
+    )
+  ).toBe('Trusted publishing requires yarn >= 4.11.0, but "4.10.3" was found.')
+})
+
+test('passes a Yarn Berry release that meets the GitLab CI OIDC gate', () => {
+  expect(
+    describeYarnOidcVersionBlocker(
+      { ...yarn2, version: '4.11.0' },
+      { ...oidcEnv, GITHUB_ACTIONS: undefined, GITLAB_CI: 'true' }
+    )
   ).toBeUndefined()
 })
 

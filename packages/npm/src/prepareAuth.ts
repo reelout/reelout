@@ -7,8 +7,9 @@ import { colors } from 'consola/utils'
 import semver from 'semver'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import { getOrCreateWeakMapValue } from './getOrCreateWeakMapValue'
-import { hasAuth, hasConfiguredAuth } from './hasAuth'
+import { hasAuth, hasConfiguredAuth, readYarnClassicEnvToken } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
+import { loadConfig } from './loadConfig'
 import { loadYarnConfig } from './loadYarnConfig'
 import {
   getRegistryCredentialAliases,
@@ -25,6 +26,17 @@ export interface PrepareAuthEnv
   extends Readonly<NodeJS.ProcessEnv>, AsyncDisposable {}
 
 /**
+ * The kind of registry credentials a release's registry lookups tested.
+ *
+ * - `injected`: the injected `NPM_TOKEN`.
+ * - `ambient`: the ambient registry credentials, which take precedence
+ *   over an injected token.
+ * - `yarn-classic-env`: Yarn Classic's `YARN_AUTH_TOKEN` — or
+ *   `NPM_AUTH_TOKEN` — environment registry token.
+ */
+export type TestedCredentialSource = 'injected' | 'ambient' | 'yarn-classic-env'
+
+/**
  * Packages whose OIDC trusted publishing fell back to `NPM_TOKEN` or
  * ambient registry credentials, keyed by release context so the fallback
  * state stays scoped to one release and disappears with its context.
@@ -33,6 +45,24 @@ const credentialFallbackPackages = new WeakMap<
   ReleaseContext,
   ReadonlySet<string>
 >()
+
+/**
+ * The credential source a registry's lookups tested, keyed by release
+ * context and registry, so a rejected lookup reports the credentials
+ * that actually failed instead of the generic invalid-credentials
+ * diagnosis.
+ */
+const testedCredentialSources = new WeakMap<
+  ReleaseContext,
+  Map<string, TestedCredentialSource>
+>()
+
+/**
+ * Registries whose shadowed-`NPM_TOKEN` warning was already logged, keyed
+ * by release context, so a multi-package release warns once per registry
+ * instead of once per package without leaking state into other releases.
+ */
+const warnedShadowedTokenRegistries = new WeakMap<ReleaseContext, Set<string>>()
 
 /**
  * Registries whose token injection warning was already logged, keyed by
@@ -167,6 +197,48 @@ export function getTokenInjectionFailure(
 }
 
 /**
+ * Record the credential source a registry's lookups tested.
+ *
+ * `verifyAuth` and the publish access checks call this before spawning
+ * their registry lookups, so a rejected lookup reports the credentials
+ * that actually failed.
+ *
+ * @param context Release context the tested source is recorded for
+ * @param registry Registry URL the lookups run against
+ * @param source The credential source the lookups test
+ */
+export function markTestedCredentialSource(
+  context: ReleaseContext,
+  registry: string,
+  source: TestedCredentialSource
+): void {
+  const normalized = normalizeRegistry(registry) ?? registry
+
+  getOrCreateWeakMapValue(
+    testedCredentialSources,
+    context,
+    () => new Map<string, TestedCredentialSource>()
+  ).set(normalized, source)
+}
+
+/**
+ * Determine the credential source a registry's lookups tested.
+ *
+ * @param context Release context carrying the tested source
+ * @param registry Registry URL to look up
+ * @returns The tested credential source, or undefined when no lookups
+ * recorded one
+ */
+export function getTestedCredentialSource(
+  context: ReleaseContext,
+  registry: string
+): TestedCredentialSource | undefined {
+  const normalized = normalizeRegistry(registry) ?? registry
+
+  return testedCredentialSources.get(context)?.get(normalized)
+}
+
+/**
  * Configure target registry authentication tokens in the runtime environment.
  *
  * Verifies authentication state and applies environment overrides: Yarn
@@ -185,7 +257,10 @@ export function getTokenInjectionFailure(
  * `verifyTrustedPublishing` marked as credential fallbacks skip the
  * authentication check that OIDC environment tokens satisfy and inject
  * the `NPM_TOKEN` — ambient registry credentials still take precedence —
- * because the OIDC tokens no longer authenticate their publish. The
+ * because the OIDC tokens no longer authenticate their publish. A skip
+ * caused by ambient registry credentials warns once per registry that
+ * they take precedence over the configured `NPM_TOKEN`, keeping the
+ * release's credential decisions visible. The
  * injected token is the release's `NPM_TOKEN`, the only token variable
  * `prepareAuth` reads as a source, and `NODE_AUTH_TOKEN` — which
  * GitHub Actions examples interpolate into a generated `.npmrc` — is
@@ -217,13 +292,19 @@ export async function prepareAuth(
 
   if (!token) return
 
+  const registry = await resolvePublishRegistry(context, pkg, packageManager)
+
   if (isCredentialFallback(context, pkg.name)) {
-    if (await hasConfiguredAuth(context, pkg, packageManager)) return
+    if (await hasConfiguredAuth(context, pkg, packageManager)) {
+      warnShadowedTokenOnce(context, registry)
+
+      return
+    }
   } else if (await hasAuth(context, pkg, packageManager)) {
+    warnShadowedTokenOnce(context, registry)
+
     return
   }
-
-  const registry = await resolvePublishRegistry(context, pkg, packageManager)
 
   if (packageManager.isYarnBerry) {
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))
@@ -309,6 +390,53 @@ export async function prepareAuth(
 }
 
 /**
+ * Map Yarn Classic's environment registry token onto the npm CLI
+ * environment for a registry.
+ *
+ * Yarn Classic reads its registry token — `YARN_AUTH_TOKEN`, or
+ * `NPM_AUTH_TOKEN` as its fallback — directly from the environment,
+ * without touching npm configuration, while the npm CLI its pre-flight
+ * and verification commands spawn resolves registry credentials only
+ * from npm configuration, so those commands would report missing
+ * credentials for a release Yarn Classic publishes successfully. This
+ * helper reads Yarn Classic's environment token and maps it onto the
+ * `npm_config_<authTokenKey>` variable the npm CLI reads, unless npm
+ * configuration already carries credentials for the registry, which
+ * take precedence over the environment token. Returns an async
+ * disposable environment object carrying the credential override;
+ * nothing is persisted, so disposal is a no-op.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param registry Registry URL the token is mapped for
+ * @returns Disposable environment object carrying the credential
+ * override, or undefined when Yarn Classic's environment token is absent
+ * or npm configuration already authenticates the registry
+ */
+export async function prepareYarnClassicEnv(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  registry: string
+): Promise<PrepareAuthEnv | undefined> {
+  const token = readYarnClassicEnvToken(context.env)
+
+  if (token === undefined) return
+
+  const config = await loadConfig(packageDirectory(context, pkg), {
+    env: context.env,
+  }).catch(() => undefined)
+
+  const credentials = config?.getCredentialsByURI(registry)
+
+  if (credentials?.token || credentials?.auth) return
+
+  return hideSymbols<PrepareAuthEnv>({
+    [`npm_config_${getAuthTokenKey(registry)}`]: token,
+    async [Symbol.asyncDispose]() {},
+  })
+}
+
+/**
  * Determine whether a pnpm release falls into the URL-scoped
  * environment credential dead zone.
  *
@@ -355,6 +483,38 @@ function warnTokenInjectionFailureOnce(
   warnedRegistries.add(registry)
 
   context.logger.warn(colors.yellow(message))
+}
+
+/**
+ * Warn that ambient registry credentials take precedence over the
+ * configured `NPM_TOKEN`, once per registry per release.
+ *
+ * A release whose ambient credentials shadow the configured `NPM_TOKEN`
+ * publishes with the ambient credentials, so the shadowed token surfaces
+ * in a warning instead of passing silently.
+ *
+ * @param context Release context the warning state is recorded for
+ * @param registry Registry URL whose ambient credentials take precedence
+ */
+function warnShadowedTokenOnce(
+  context: ReleaseContext,
+  registry: string
+): void {
+  const warnedRegistries = getOrCreateWeakMapValue(
+    warnedShadowedTokenRegistries,
+    context,
+    () => new Set<string>()
+  )
+
+  if (warnedRegistries.has(registry)) return
+
+  warnedRegistries.add(registry)
+
+  context.logger.warn(
+    colors.yellow(
+      `NPM_TOKEN is configured, but ambient registry credentials for "${registry}" take precedence: the release publishes with the ambient credentials.`
+    )
+  )
 }
 
 /**

@@ -43,10 +43,10 @@ const REQUEST_TIMEOUT_MS = 30_000
  * would issue one, while the publish itself authenticates through the
  * package manager's own OIDC support. Runs when the package manager
  * publishes with OIDC in this environment — npm from 11.5.1 on GitHub
- * Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from 11.0.0
- * on GitHub Actions and GitLab CI and from 11.0.7 with a pre-issued
- * `NPM_ID_TOKEN` anywhere, or Yarn Berry 4.11.0 or newer on a supported
- * CI platform, 4.15.0 or newer on CircleCI — even alongside an
+ * Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from 11.0.7
+ * on GitHub Actions and GitLab CI and with a pre-issued `NPM_ID_TOKEN`
+ * anywhere, or Yarn Berry 4.10.3 or newer on GitHub Actions, 4.11.0 or
+ * newer on GitLab CI, 4.15.0 or newer on CircleCI — even alongside an
  * `NPM_TOKEN`, which the OIDC authentication takes precedence over.
  * Complete plans targeting the public npm registry are verified, Yarn
  * Berry plans on the registry's alias domain included, except Yarn
@@ -263,9 +263,9 @@ export async function verifyTrustedPublishing(
  * Resolve the OIDC identity token for the trusted-publishing audience.
  *
  * Returns a pre-issued `NPM_ID_TOKEN` when the package manager reads it —
- * pnpm on any platform since 11.0.7 and on GitHub Actions and GitLab CI
- * at 11.0.0, npm on GitHub Actions and GitLab CI since 11.5.1 and on
- * CircleCI since 11.11.0, Yarn Berry only on GitLab CI and CircleCI,
+ * pnpm on any platform since 11.0.7, npm on GitHub Actions and GitLab CI
+ * since 11.5.1 and on CircleCI since 11.11.0, Yarn Berry only on GitLab
+ * CI and CircleCI,
  * because Yarn Berry on GitHub Actions ignores pre-issued tokens and
  * mints its own — and otherwise requests a fresh identity token from the
  * GitHub Actions endpoint, scoped to the public npm registry's

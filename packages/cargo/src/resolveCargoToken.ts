@@ -10,15 +10,37 @@ import { readCargoConfigurations } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
 
 /**
+ * The resolution of the crates.io registry token.
+ *
+ * - `resolved`: a source carries a registry token, trimmed of
+ *   surrounding whitespace.
+ * - `blank`: the highest-precedence source that defines a token
+ *   carries a blank one, which shadows the lower-precedence sources
+ *   the same way cargo's configuration merging keeps it.
+ * - `missing`: no source defines a registry token.
+ */
+export type CargoTokenResolution =
+  | { status: 'resolved'; token: string }
+  | { status: 'blank'; source: string }
+  | { status: 'missing' }
+
+/**
+ * The internal result of reading a token from a single source.
+ */
+type TokenLookup =
+  | { status: 'resolved'; token: string }
+  | { status: 'blank' }
+  | { status: 'absent' }
+
+/**
  * Resolve the crates.io registry token for a release.
  *
- * Reads the registry token, trimmed of surrounding whitespace, from
- * the first source that carries one: the `CARGO_REGISTRY_TOKEN`
- * environment variable, the `[registry]` token of cargo's credentials
- * file — or the top-level token of cargo's pre-1.39 credentials
- * layout, which cargo reads only while the file carries no
- * `[registry]` table, a token-less `[registry]` table suppressing it
- * (`$CARGO_HOME/credentials`, or
+ * Reads the registry token from the first source that defines one:
+ * the `CARGO_REGISTRY_TOKEN` environment variable, the `[registry]`
+ * token of cargo's credentials file — or the top-level token of
+ * cargo's pre-1.39 credentials layout, which cargo reads only while
+ * the file carries no `[registry]` table, a token-less `[registry]`
+ * table suppressing it (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
  * exist, cargo reading the extension-less file when both exist), or
  * the `[registry]` token of cargo's configuration files — the home
@@ -28,28 +50,36 @@ import { resolveCargoHome } from './resolveCargoHome'
  * `~/.cargo`) and the configuration of every `.cargo` directory
  * between the filesystem root and the working directory, deeper
  * directories overriding shallower ones, the way cargo merges them.
- * A blank value counts as unset, so a blank `CARGO_REGISTRY_TOKEN`,
- * or a blank token in a higher-precedence source, leaves a lower
- * source's token resolved, where cargo would keep the blank value —
- * the same divergence the credential-provider resolution documents.
- * The resolved token is never written or logged; it only
- * decides whether registry credentials exist and gates the
- * trusted-publishing verification path. It is not injected into any
- * `cargo` command, whose environment passes through untouched — the
- * trusted-publishing exchange token is the one injected into `cargo
- * publish` as `CARGO_REGISTRY_TOKEN`.
+ * A defined-but-blank value no longer falls through to a
+ * lower-precedence source: cargo's merging keeps the blank value, so
+ * the resolution reports it as `blank`, naming the source that
+ * carries it, and the caller decides how to surface it. The resolved
+ * token is never written or logged; it only decides whether registry
+ * credentials exist and gates the trusted-publishing verification
+ * path. It is not injected into any `cargo` command, whose
+ * environment passes through untouched — the trusted-publishing
+ * exchange token is the one injected into `cargo publish` as
+ * `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
- * @returns The resolved token, or undefined when no credentials exist
+ * @returns The resolution of the registry token: resolved with the
+ * token, blank with the source that carries a blank token, or missing
  */
 export async function resolveCargoToken(
   context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
-): Promise<string | undefined> {
-  const envToken = context.env.CARGO_REGISTRY_TOKEN?.trim()
+): Promise<CargoTokenResolution> {
+  const envToken = context.env.CARGO_REGISTRY_TOKEN
 
-  if (envToken) {
-    return envToken
+  if (envToken !== undefined) {
+    const token = envToken.trim()
+
+    return token
+      ? { status: 'resolved', token }
+      : {
+          status: 'blank',
+          source: 'CARGO_REGISTRY_TOKEN environment variable',
+        }
   }
 
   const cargoHome = resolveCargoHome(context.env, context.cwd)
@@ -69,36 +99,64 @@ export async function resolveCargoToken(
   // the top-level token into `[registry]` only when that table is
   // absent, so a `[registry]` table without a token suppresses the
   // top-level token instead of leaving it as a fallback.
-  const credentialsToken =
-    credentials?.registry !== undefined
-      ? readRegistryToken(credentials)
-      : readTopLevelToken(credentials)
+  const usesRegistryTable = credentials?.registry !== undefined
 
-  if (credentialsToken) {
-    return credentialsToken
+  const credentialsToken = usesRegistryTable
+    ? readRegistryToken(credentials)
+    : readTopLevelToken(credentials)
+
+  if (credentialsToken.status === 'resolved') {
+    return { status: 'resolved', token: credentialsToken.token }
   }
 
-  // Deeper configuration files override shallower ones, so keep the
-  // last token seen while walking from cargo's home toward the working
-  // directory.
-  let token: string | undefined
-
-  for (const { data } of await readCargoConfigurations(context)) {
-    token = readRegistryToken(data) ?? token
+  if (credentialsToken.status === 'blank') {
+    return {
+      status: 'blank',
+      source: usesRegistryTable
+        ? `[registry] token of the credentials file "${credentialsFile}"`
+        : `top-level token of the credentials file "${credentialsFile}"`,
+    }
   }
 
-  return token
+  // Deeper configuration files override shallower ones, so the last
+  // definition wins — including a blank one, which shadows the
+  // shallower tokens the same way cargo's per-key merge keeps it.
+  let configToken: TokenLookup = { status: 'absent' }
+
+  let configFile: string | undefined
+
+  for (const { file, data } of await readCargoConfigurations(context)) {
+    const token = readRegistryToken(data)
+
+    if (token.status !== 'absent') {
+      configToken = token
+      configFile = file
+    }
+  }
+
+  if (configFile !== undefined && configToken.status !== 'absent') {
+    return configToken.status === 'resolved'
+      ? { status: 'resolved', token: configToken.token }
+      : {
+          status: 'blank',
+          source: `[registry] token of the cargo configuration file "${configFile}"`,
+        }
+  }
+
+  return { status: 'missing' }
 }
 
 /**
  * Read the `[registry]` token from parsed cargo configuration data.
  *
  * @param data The parsed TOML data of a cargo configuration file
- * @returns The trimmed token, or undefined when the data carries none
+ * @returns The token lookup: resolved with the trimmed token, blank
+ * when the token is defined but empty, or absent when the data
+ * carries none
  */
 function readRegistryToken(
   data: Record<string, unknown> | undefined
-): string | undefined {
+): TokenLookup {
   const registry = data?.registry
 
   const token =
@@ -106,7 +164,7 @@ function readRegistryToken(
       ? (registry as { token?: unknown }).token
       : undefined
 
-  return typeof token === 'string' && token.trim() ? token.trim() : undefined
+  return readTokenValue(token)
 }
 
 /**
@@ -116,12 +174,30 @@ function readRegistryToken(
  * level, and cargo still reads it as the registry token.
  *
  * @param data The parsed TOML data of a cargo credentials file
- * @returns The trimmed token, or undefined when the data carries none
+ * @returns The token lookup: resolved with the trimmed token, blank
+ * when the token is defined but empty, or absent when the data
+ * carries none
  */
 function readTopLevelToken(
   data: Record<string, unknown> | undefined
-): string | undefined {
-  const token = data?.token
+): TokenLookup {
+  return readTokenValue(data?.token)
+}
 
-  return typeof token === 'string' && token.trim() ? token.trim() : undefined
+/**
+ * Read a raw token value into a token lookup.
+ *
+ * @param token The raw token value read from a source
+ * @returns The token lookup: resolved with the trimmed token, blank
+ * when the value is a defined-but-empty string, or absent when the
+ * value is missing or not a string
+ */
+function readTokenValue(token: unknown): TokenLookup {
+  if (typeof token !== 'string') {
+    return { status: 'absent' }
+  }
+
+  const trimmed = token.trim()
+
+  return trimmed ? { status: 'resolved', token: trimmed } : { status: 'blank' }
 }

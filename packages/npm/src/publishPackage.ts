@@ -76,12 +76,11 @@ function warnYarnClassicUnsupported(
  *
  * The npm minimum follows `npm stage publish`: the `npm stage` command
  * family that https://github.com/npm/cli/pull/9201 implemented was
- * released with npm 12.0.0, and 12.1.0 adds the staged-publishing
- * refinements of https://github.com/npm/cli/pull/9898 and
- * https://github.com/npm/cli/pull/9948.
+ * released with npm 12.0.0 and reached the 11.x line through the
+ * 11.15.0 backport of https://github.com/npm/cli/pull/9379.
  */
 const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
-  npm: '12.1.0',
+  npm: '11.15.0',
   pnpm: '11.3.0',
   yarn: '4.16.0',
 }

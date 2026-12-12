@@ -35,6 +35,64 @@ test('reads the home configuration before project configurations', async () => {
   })
 })
 
+test('ranks the home configuration at its ancestor-chain position', async () => {
+  await temporaryDirectoryTask(async (base) => {
+    const home = path.join(base, 'home')
+    const project = path.join(home, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfiguration(path.join(base, '.cargo'), 'key = "base"')
+    await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+    await writeConfiguration(path.join(project, '.cargo'), 'key = "project"')
+
+    const files = (await readCargoConfigurations(context))
+      .filter(({ data }) => data !== undefined)
+      .map(({ file }) => file)
+
+    const baseIndex = files.indexOf(path.join(base, '.cargo', 'config.toml'))
+
+    const homeIndex = files.indexOf(path.join(home, '.cargo', 'config.toml'))
+
+    const projectIndex = files.indexOf(
+      path.join(project, '.cargo', 'config.toml')
+    )
+
+    expect(baseIndex).toBeGreaterThan(-1)
+    expect(homeIndex).toBeGreaterThan(baseIndex)
+    expect(projectIndex).toBeGreaterThan(homeIndex)
+
+    expect(
+      files.filter((file) => file === path.join(home, '.cargo', 'config.toml'))
+    ).toHaveLength(1)
+  })
+})
+
+test('ranks an off-chain cargo home before the ancestor chain', async () => {
+  await temporaryDirectoryTask(async (base) => {
+    const home = path.join(base, 'home')
+    const project = path.join(base, 'project')
+
+    await mkdir(project, { recursive: true })
+
+    context.env = { HOME: home }
+    context.cwd = project
+
+    await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+    await writeConfiguration(path.join(project, '.cargo'), 'key = "project"')
+
+    const files = (await readCargoConfigurations(context))
+      .filter(({ data }) => data !== undefined)
+      .map(({ file }) => file)
+
+    expect(files[0]).toBe(path.join(home, '.cargo', 'config.toml'))
+    expect(files.at(-1)).toBe(path.join(project, '.cargo', 'config.toml'))
+  })
+})
+
 test('prefers the extension-less configuration file over config.toml', async () => {
   await temporaryDirectoryTask(async (home) => {
     const cargoDirectory = path.join(home, '.cargo')
@@ -48,8 +106,10 @@ test('prefers the extension-less configuration file over config.toml', async () 
 
     const configurations = await readCargoConfigurations(context)
 
-    expect(configurations[0]?.file).toBe(path.join(cargoDirectory, 'config'))
-    expect(configurations[0]?.data).toEqual({ key: 'legacy' })
+    expect(configurations.at(-1)?.file).toBe(
+      path.join(cargoDirectory, 'config')
+    )
+    expect(configurations.at(-1)?.data).toEqual({ key: 'legacy' })
   })
 })
 
@@ -139,7 +199,7 @@ test('logs a debug message when a configuration file is not valid TOML', async (
 
     const configurations = await readCargoConfigurations(context)
 
-    expect(configurations[0]?.data).toBe(undefined)
+    expect(configurations.at(-1)?.data).toBe(undefined)
 
     expect(debugLogger).toHaveBeenCalledWith(
       expect.stringContaining('could not be parsed')
@@ -160,7 +220,7 @@ test('logs a debug message when a configuration file cannot be read', async () =
 
     const configurations = await readCargoConfigurations(context)
 
-    expect(configurations[0]?.data).toBe(undefined)
+    expect(configurations.at(-1)?.data).toBe(undefined)
 
     expect(debugLogger).toHaveBeenCalledWith(
       expect.stringContaining('could not be read')
