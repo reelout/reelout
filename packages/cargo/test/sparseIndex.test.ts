@@ -36,6 +36,13 @@ const errorResponse = (status: number, retryAfter?: string) =>
         : new Headers({ 'Retry-After': retryAfter }),
   })
 
+const bodyFailureResponse = () =>
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    text: () => Promise.reject(new Error('mock body failure')),
+  })
+
 test('reads and parses crate records', async () => {
   indexResponse([
     '{"vers": "0.1.0", "cksum": "checksum-a", "yanked": false}',
@@ -267,6 +274,53 @@ test('applies the cargo backoff schedule to network failures', async () => {
   expect(firstDelay).toBeLessThan(1500)
   expect(sleep.mock.calls[1]?.[0]).toBe(3500)
   expect(sleep.mock.calls[2]?.[0]).toBe(6500)
+})
+
+test('retries response body read failures until the index responds', async () => {
+  bodyFailureResponse()
+  indexResponse(['{"vers": "0.1.0", "cksum": "checksum-a", "yanked": false}'])
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({
+    status: 'found',
+    records: [{ vers: '0.1.0', cksum: 'checksum-a', yanked: false }],
+  })
+
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+test('fails the read when the response body keeps failing', async () => {
+  fetchMock.mockResolvedValue({
+    ok: true,
+    status: 200,
+    text: () => Promise.reject(new Error('mock body failure')),
+  })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).rejects.toThrow('mock body failure')
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+test('waits through the default sleep between retries', async () => {
+  vi.useFakeTimers()
+
+  try {
+    errorResponse(503, '0')
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+    const client = createSparseIndexClient({ retries: 1 })
+
+    const read = client.getRecords('a')
+
+    await vi.advanceTimersByTimeAsync(10)
+
+    await expect(read).resolves.toEqual({ status: 'absent' })
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('uses the configured retry count', async () => {
