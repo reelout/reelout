@@ -392,6 +392,10 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
               isCompleteReleasePlan(plan) &&
               isAlreadyPublishedRejection(error)
             ) {
+              // A failed recovery rethrows the original rejection without
+              // the partway-failure wrapper below: the conflicting
+              // registry version re-fails a re-run's probe, so a message
+              // claiming a re-run is safe would mislead.
               await recoverFromAlreadyPublishedRejection(
                 context,
                 plan,

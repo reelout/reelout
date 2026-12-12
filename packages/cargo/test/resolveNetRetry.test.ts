@@ -52,6 +52,24 @@ test('ignores invalid CARGO_NET_RETRY values', async () => {
   })
 })
 
+test('accepts CARGO_NET_RETRY at the largest value cargo parses', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_NET_RETRY: '4294967295', HOME: home }
+    context.cwd = home
+
+    await expect(resolveNetRetry(context)).resolves.toBe(4294967295)
+  })
+})
+
+test('ignores CARGO_NET_RETRY beyond the range cargo parses', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_NET_RETRY: '4294967296', HOME: home }
+    context.cwd = home
+
+    await expect(resolveNetRetry(context)).resolves.toBe(3)
+  })
+})
+
 test('reads net.retry from the deepest configuration', async () => {
   await temporaryDirectoryTask(async (home) => {
     const project = path.join(home, 'project')
@@ -108,6 +126,34 @@ test('ignores invalid net.retry values', async () => {
 
       await expect(resolveNetRetry(context)).resolves.toBe(3)
     }
+  })
+})
+
+test('accepts net.retry at the largest value cargo parses', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+    context.cwd = home
+
+    await writeConfiguration(
+      path.join(home, '.cargo'),
+      '[net]\nretry = 4294967295'
+    )
+
+    await expect(resolveNetRetry(context)).resolves.toBe(4294967295)
+  })
+})
+
+test('ignores net.retry beyond the range cargo parses', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+    context.cwd = home
+
+    await writeConfiguration(
+      path.join(home, '.cargo'),
+      '[net]\nretry = 4294967296'
+    )
+
+    await expect(resolveNetRetry(context)).resolves.toBe(3)
   })
 })
 

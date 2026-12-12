@@ -782,6 +782,112 @@ test('warns once per registry when ambient registry credentials shadow the confi
   })
 })
 
+test("warns that Yarn Classic's YARN_AUTH_TOKEN environment registry token shadows the configured NPM_TOKEN", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN is configured, but Yarn Classic's YARN_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials'
+          )
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test("warns that Yarn Classic's NPM_AUTH_TOKEN fallback shadows the configured NPM_TOKEN", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+    }
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN is configured, but Yarn Classic's NPM_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('keeps naming ambient registry credentials when they outrank the Yarn Classic environment registry token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.npmjs.org/" take precedence: the release publishes with the ambient credentials.'
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `Yarn Classic's YARN_AUTH_TOKEN environment registry token`
+          )
+      )
+    ).toHaveLength(0)
+  })
+})
+
 test('does not warn about shadowed credentials when the OIDC exchange publishes the package', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

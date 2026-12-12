@@ -7,18 +7,22 @@ import { readCargoConfigurations } from './readCargoConfigurations'
 /** Default additional attempts per network request, cargo's net.retry. */
 const DEFAULT_NET_RETRY = 3
 
+/** Largest retry count cargo parses: it reads net.retry into a u32. */
+const MAX_NET_RETRY = 4_294_967_295
+
 /**
  * Resolve the number of additional attempts per network request,
  * mirroring cargo's `net.retry` lookup.
  *
  * The `CARGO_NET_RETRY` environment variable wins — accepted as a
- * whole, non-negative number spelled with digits and an optional
- * leading plus sign, the way cargo parses it; surrounding whitespace
- * or embedded text invalidates the value. Without the environment
- * variable, the deepest Cargo
- * configuration file carrying a valid `net.retry` entry — a whole,
- * non-negative number — wins, following cargo's configuration
- * discovery. Without either, cargo's default of 3 applies.
+ * whole, non-negative number within cargo's `u32` range, spelled with
+ * digits and an optional leading plus sign, the way cargo parses it;
+ * surrounding whitespace or embedded text invalidates the value.
+ * Without the environment variable, the deepest Cargo configuration
+ * file carrying a valid `net.retry` entry — a whole, non-negative
+ * number within cargo's `u32` range — wins, following cargo's
+ * configuration discovery. Without either, cargo's default of 3
+ * applies.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
@@ -48,19 +52,21 @@ export async function resolveNetRetry(
 
 /**
  * Parse a `CARGO_NET_RETRY` value the way cargo parses it: a whole,
- * non-negative number spelled with digits and an optional leading
- * plus sign.
+ * non-negative number within cargo's `u32` range, spelled with digits
+ * and an optional leading plus sign.
  *
  * @param value The raw environment variable value
- * @returns The parsed number, or undefined when the value is unset or
- * invalid
+ * @returns The parsed number, or undefined when the value is unset,
+ * invalid, or beyond cargo's `u32` range
  */
 function parseNetRetry(value: string | undefined): number | undefined {
   if (value === undefined || !/^\+?\d+$/.test(value)) {
     return undefined
   }
 
-  return Number.parseInt(value, 10)
+  const parsed = Number.parseInt(value, 10)
+
+  return parsed <= MAX_NET_RETRY ? parsed : undefined
 }
 
 /**
@@ -80,7 +86,10 @@ function readNetRetry(
       ? (net as { retry?: unknown }).retry
       : undefined
 
-  return typeof retry === 'number' && Number.isInteger(retry) && retry >= 0
+  return typeof retry === 'number' &&
+    Number.isInteger(retry) &&
+    retry >= 0 &&
+    retry <= MAX_NET_RETRY
     ? retry
     : undefined
 }

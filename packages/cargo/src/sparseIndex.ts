@@ -297,7 +297,11 @@ function retryDelay(attempt: number, options: RetryOptions): number {
  * leading plus sign included, values beyond cargo's integer range
  * counting as invalid — or an HTTP date, which must lie in the
  * future; a past or present date counts as an absent header, so the
- * standard backoff applies instead of an immediate retry.
+ * standard backoff applies instead of an immediate retry. The date
+ * parse stays more permissive than cargo's strict RFC 2822 reader
+ * on purpose: a future date in another format `Date.parse` accepts
+ * is honored where cargo falls back to the backoff, and conforming
+ * HTTP dates parse the same in both.
  *
  * @param header The Retry-After header value, whole seconds or a
  * future HTTP date

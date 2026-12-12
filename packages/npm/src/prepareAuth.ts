@@ -307,7 +307,7 @@ export async function prepareAuth(
 
   if (isCredentialFallback(context, pkg.name)) {
     if (await hasConfiguredAuth(context, pkg, packageManager)) {
-      warnShadowedTokenOnce(context, registry)
+      await warnShadowedTokenOnce(context, pkg, packageManager, registry)
 
       return
     }
@@ -322,7 +322,7 @@ export async function prepareAuth(
       (packageManager.isYarnBerry ||
         !usesOidcTrustedPublishing(packageManager, context.env, registry))
     ) {
-      warnShadowedTokenOnce(context, registry)
+      await warnShadowedTokenOnce(context, pkg, packageManager, registry)
     }
 
     return
@@ -508,20 +508,27 @@ function warnTokenInjectionFailureOnce(
 }
 
 /**
- * Warn that ambient registry credentials take precedence over the
+ * Warn that other registry credentials take precedence over the
  * configured `NPM_TOKEN`, once per registry per release.
  *
- * A release whose ambient credentials shadow the configured `NPM_TOKEN`
- * publishes with the ambient credentials, so the shadowed token surfaces
- * in a warning instead of passing silently.
+ * A release whose registry credentials shadow the configured `NPM_TOKEN`
+ * publishes with those credentials, so the shadowed token surfaces in a
+ * warning that names the winning source — the ambient registry
+ * credentials, or Yarn Classic's environment registry token when no
+ * ambient credentials resolve — instead of passing silently.
  *
  * @param context Release context the warning state is recorded for
- * @param registry Registry URL whose ambient credentials take precedence
+ * @param pkg Package whose ambient configuration decides the winning
+ * credential source
+ * @param packageManager Package manager the release publishes with
+ * @param registry Registry URL whose credentials take precedence
  */
-function warnShadowedTokenOnce(
+async function warnShadowedTokenOnce(
   context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>,
   registry: string
-): void {
+): Promise<void> {
   const warnedRegistries = getOrCreateWeakMapValue(
     warnedShadowedTokenRegistries,
     context,
@@ -531,6 +538,31 @@ function warnShadowedTokenOnce(
   if (warnedRegistries.has(registry)) return
 
   warnedRegistries.add(registry)
+
+  if (
+    packageManager.isYarnClassic === true &&
+    readYarnClassicEnvToken(context.env) !== undefined
+  ) {
+    const config = await loadConfig(packageDirectory(context, pkg), {
+      env: context.env,
+    }).catch(() => undefined)
+
+    const credentials = config?.getCredentialsByURI(registry)
+
+    if (!credentials?.token && !credentials?.auth) {
+      const envTokenName = context.env.YARN_AUTH_TOKEN
+        ? 'YARN_AUTH_TOKEN'
+        : 'NPM_AUTH_TOKEN'
+
+      context.logger.warn(
+        colors.yellow(
+          `NPM_TOKEN is configured, but Yarn Classic's ${envTokenName} environment registry token for "${registry}" takes precedence: the release publishes with the environment registry token.`
+        )
+      )
+
+      return
+    }
+  }
 
   context.logger.warn(
     colors.yellow(
