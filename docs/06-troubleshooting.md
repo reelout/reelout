@@ -235,7 +235,7 @@ accepted limitations:
   non-strict releases warn and publish anyway, failing partway when the
   registry rejects a publish.
 - Sparse-index read failures fail the release before anything is
-  published: the probe warns `Publish access could not be verified …`
+  published: the probe warns `The sparse index could not be read …`
   and rethrows, before the trusted-publishing identity token is
   consumed. Reads retry spurious failures the way cargo retries its own
   network requests — HTTP 429 and 500-599 responses and network errors,
@@ -383,6 +383,7 @@ These warnings are non-fatal but usually worth investigating:
 - `NPM_TOKEN was not injected for "<registry>": the registry's npmRegistries entry in the Yarn configuration carries no credentials and would shadow the injected token.` — the registry's `npmRegistries` entry in `.yarnrc.yml` carries no credentials and would shadow the injected token; add `npmAuthToken` to that entry or remove the entry, then retry the release.
 - `NPM_TOKEN is configured, but ambient registry credentials for "<registry>" take precedence: the release publishes with the ambient credentials.` — ambient registry credentials — a `.npmrc` entry or a Yarn registry configuration — resolve for the publish registry, so the release publishes with them rather than the configured `NPM_TOKEN`; the `whoami` pre-flight validates the ambient credentials.
 - `Crates will not be published: a crates.io registry token is required. Set the CARGO_REGISTRY_TOKEN environment variable, store the token in cargo's credentials file (CARGO_HOME/credentials.toml, written by cargo login, or its extension-less variant; CARGO_HOME defaults to ~/.cargo), or configure a cargo credential provider — the registry.credential-provider entry or registry.global-credential-providers of a cargo configuration file, or the CARGO_REGISTRY_CREDENTIAL_PROVIDER or CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS environment variables — so cargo authenticates itself.` — crate publishing was skipped for missing registry credentials.
+- `Crates will not be published: the <source> carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves. …` — the highest-precedence token source resolved blank — the `CARGO_REGISTRY_TOKEN` environment variable, the credentials file, or a cargo configuration file — and cargo's configuration merging keeps its empty value over the lower-precedence sources; the warning appends the token remedies, and setting the blank source's value or removing the entry lets a lower-precedence source resolve.
 - `Cargo will ignore the resolved registry token: the credential-provider configuration does not include the cargo:token provider, and publishing will authenticate through the configured credential provider instead.` — a registry token was resolved, but cargo's credential-provider selection — a specific provider other than `cargo:token`, or a global provider list without it — does not use it, so the configured provider must authenticate crates.io itself.
 - `Crates will not be published: the cargo command is not available.` — crate publishing was skipped because `cargo` is not installed.
 - `Cargo.lock will not be refreshed: the cargo command is not available.` — the lockfile refresh was skipped because `cargo` is not installed.

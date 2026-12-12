@@ -95,13 +95,14 @@ export interface PluginOptions {
  *   crate versions and internal dependency ranges in `Cargo.toml`
  *   files (skipped in dry-run) and refreshes `Cargo.lock` with
  *   `cargo update --workspace` when a manifest changed.
- * - `publish`: Checks each planned crate against the sparse index and
- *   warns when publish access cannot be verified (skipping identical
- *   content and failing on different or unverifiable content), then
- *   publishes the remaining crates with `cargo publish`, where the
- *   registry validates the credentials and recovers when an identical
- *   version was published concurrently. Fails fast when cargo's default
- *   registry is not crates.io or the crates.io source is replaced.
+ * - `publish`: Checks each planned crate against the sparse index
+ *   (skipping identical content, failing on different or unverifiable
+ *   content, and failing before anything is published when the index
+ *   cannot be read), then publishes the remaining crates with
+ *   `cargo publish`, where the registry validates the credentials and
+ *   recovers when an identical version was published concurrently.
+ *   Fails fast when cargo's default registry is not crates.io or the
+ *   crates.io source is replaced.
  *   Credential-provider releases publish through cargo's own
  *   authentication, with no token injected. For trusted-publishing
  *   releases, once a probe leaves a crate to publish, first asserts
