@@ -188,6 +188,112 @@ test('returns token and runs npm whoami when NPM_TOKEN is set and Yarn Classic i
   })
 })
 
+test('returns token and maps the Yarn Classic YARN_AUTH_TOKEN onto the whoami pre-flight', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    resolvePackageManager.mockResolvedValue('yarn')
+    getPackageManagerMajorVersion.mockResolvedValue(1)
+
+    expect(await verifyAuth(context)).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'npm',
+        ['whoami', '--registry', NPMJS],
+        {
+          cwd,
+          env: {
+            YARN_AUTH_TOKEN: 'mock-yarn-token',
+            'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+          },
+        },
+      ],
+    ])
+  })
+})
+
+test('maps the NPM_AUTH_TOKEN environment variable when Yarn Classic carries no usable YARN_AUTH_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      YARN_AUTH_TOKEN: '   ',
+      NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+    }
+
+    resolvePackageManager.mockResolvedValue('yarn')
+    getPackageManagerMajorVersion.mockResolvedValue(1)
+
+    expect(await verifyAuth(context)).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'npm',
+        ['whoami', '--registry', NPMJS],
+        {
+          cwd,
+          env: {
+            YARN_AUTH_TOKEN: '   ',
+            NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+            'npm_config_//registry.npmjs.org/:_authToken':
+              'mock-npm-auth-token',
+          },
+        },
+      ],
+    ])
+  })
+})
+
+test('verifies ambient Yarn Classic .npmrc credentials without mapping the environment token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    resolvePackageManager.mockResolvedValue('yarn')
+    getPackageManagerMajorVersion.mockResolvedValue(1)
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(await verifyAuth(context)).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'npm',
+        ['whoami', '--registry', NPMJS],
+        {
+          cwd,
+          env: { YARN_AUTH_TOKEN: 'mock-yarn-token' },
+        },
+      ],
+    ])
+  })
+})
+
+test('reports the Yarn Classic environment token when the whoami pre-flight rejects it', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-expired-yarn-token' }
+
+    resolvePackageManager.mockResolvedValue('yarn')
+    getPackageManagerMajorVersion.mockResolvedValue(1)
+
+    const requestError = new Error('401 Unauthorized: invalid auth token')
+
+    execCommand.mockRejectedValueOnce(requestError)
+
+    const error: unknown = await verifyAuth(context).catch((err) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
 test('returns token and runs yarn npm whoami when NPM_TOKEN is set and Yarn Berry is active', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -447,7 +553,7 @@ test('rejects when the whoami pre-flight check fails for NPM_TOKEN', async () =>
     const error: unknown = await verifyAuth(context).catch((err) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -472,7 +578,7 @@ test('rejects when the whoami pre-flight check fails for ambient credentials', a
     const error: unknown = await verifyAuth(context).catch((err) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The ambient registry credentials are invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -534,7 +640,7 @@ test('rejects when the whoami pre-flight check reports a forbidden under-scoped 
     const error: unknown = await verifyAuth(context).catch((err) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -561,7 +667,7 @@ test('rejects when the Yarn Berry whoami pre-flight check reports expired creden
     )
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The ambient registry credentials are invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -803,7 +909,7 @@ test('does not record registry credentials when the whoami pre-flight fails', as
     const error: unknown = await verifyAuth(context).catch((err) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
 
     expect(hasVerifiedRegistryCredentials(context, NPMJS)).toBe(false)

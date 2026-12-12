@@ -8,6 +8,8 @@ const fetchMock = vi.hoisted(() => vi.fn())
 
 const INDEX_URL = 'https://index.crates.io'
 
+const sleep = vi.fn(async (_ms: number) => {})
+
 beforeEach(() => {
   vi.resetAllMocks()
   vi.stubGlobal('fetch', (...args: unknown[]) => fetchMock(...args))
@@ -22,6 +24,16 @@ const indexResponse = (lines: readonly string[]) =>
     ok: true,
     status: 200,
     text: async () => `${lines.join('\n')}\n`,
+  })
+
+const errorResponse = (status: number, retryAfter?: string) =>
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status,
+    headers:
+      retryAfter === undefined
+        ? undefined
+        : new Headers({ 'Retry-After': retryAfter }),
   })
 
 test('reads and parses crate records', async () => {
@@ -55,6 +67,8 @@ test('reports absent crates for 404 responses', async () => {
   const client = createSparseIndexClient()
 
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 test('maps crate names to their sparse index paths', async () => {
@@ -97,37 +111,209 @@ test('caches records across reads and reloads bypass the cache', async () => {
 })
 
 test('does not cache failed reads', async () => {
-  fetchMock.mockRejectedValueOnce(new Error('mock network failure'))
+  fetchMock.mockRejectedValue(new Error('mock network failure'))
 
-  const client = createSparseIndexClient()
+  const client = createSparseIndexClient({ sleep })
 
   await expect(client.getRecords('a')).rejects.toThrow('mock network failure')
 
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+
+  fetchMock.mockReset()
+
+  fetchMock.mockResolvedValue({ ok: false, status: 404 })
 
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
-test('rejects when the index responds with a non-404 error', async () => {
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 500 })
+test('retries spurious 429 responses until the index responds', async () => {
+  errorResponse(429)
+  errorResponse(429)
+  indexResponse(['{"vers": "0.1.0", "cksum": "checksum-a", "yanked": false}'])
 
-  const client = createSparseIndexClient()
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({
+    status: 'found',
+    records: [{ vers: '0.1.0', cksum: 'checksum-a', yanked: false }],
+  })
+
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})
+
+test('retries spurious 500 responses before rejecting', async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 500 })
+
+  const client = createSparseIndexClient({ sleep })
 
   await expect(client.getRecords('a')).rejects.toThrow(
     'The sparse index could not be read for crate "a": HTTP 500.'
   )
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+test('does not retry non-spurious client errors', async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 403 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).rejects.toThrow(
+    'The sparse index could not be read for crate "a": HTTP 403.'
+  )
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(sleep).not.toHaveBeenCalled()
+})
+
+test('honors the Retry-After delay of 429 responses', async () => {
+  errorResponse(429, '2')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(1)
+  expect(sleep).toHaveBeenCalledWith(2000)
+})
+
+test('honors the Retry-After delay of 503 responses', async () => {
+  errorResponse(503, '1')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledWith(1000)
+})
+
+test('caps long Retry-After delays', async () => {
+  errorResponse(429, '60')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledWith(10_000)
+})
+
+test('parses HTTP-date Retry-After values into capped delays', async () => {
+  errorResponse(429, 'Wed, 21 Oct 2015 07:28:00 GMT')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+  errorResponse(429, 'Sat, 01 Jan 2028 00:00:00 GMT')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+  await expect(client.getRecords('ab')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(2)
+  expect(sleep).toHaveBeenNthCalledWith(1, 0)
+  expect(sleep).toHaveBeenNthCalledWith(2, 10_000)
+})
+
+test('falls back to the backoff for invalid Retry-After values', async () => {
+  errorResponse(429, 'soon')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(1)
+
+  const delay = sleep.mock.calls[0]?.[0]
+
+  expect(delay).toBeGreaterThanOrEqual(500)
+  expect(delay).toBeLessThan(1500)
+})
+
+test('ignores Retry-After outside 429 and 503 responses', async () => {
+  errorResponse(502, '9')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  const delay = sleep.mock.calls[0]?.[0]
+
+  expect(delay).toBeGreaterThanOrEqual(500)
+  expect(delay).toBeLessThan(1500)
+})
+
+test('applies the cargo backoff schedule to network failures', async () => {
+  fetchMock
+    .mockRejectedValueOnce(new Error('mock network failure'))
+    .mockRejectedValueOnce(new Error('mock network failure'))
+    .mockRejectedValueOnce(new Error('mock network failure'))
+    .mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(3)
+
+  const firstDelay = sleep.mock.calls[0]?.[0]
+
+  expect(firstDelay).toBeGreaterThanOrEqual(500)
+  expect(firstDelay).toBeLessThan(1500)
+  expect(sleep.mock.calls[1]?.[0]).toBe(3500)
+  expect(sleep.mock.calls[2]?.[0]).toBe(6500)
+})
+
+test('uses the configured retry count', async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 429 })
+
+  const single = createSparseIndexClient({ retries: 0, sleep })
+
+  await expect(single.getRecords('a')).rejects.toThrow('HTTP 429')
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  const double = createSparseIndexClient({ retries: 1, sleep })
+
+  await expect(double.getRecords('ab')).rejects.toThrow('HTTP 429')
+
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})
+
+test('does not retry after the release aborts', async () => {
+  const controller = new AbortController()
+
+  fetchMock.mockRejectedValue(new Error('mock network failure'))
+
+  const client = createSparseIndexClient({
+    signal: controller.signal,
+    sleep,
+  })
+
+  controller.abort()
+
+  await expect(client.getRecords('a')).rejects.toThrow('mock network failure')
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(sleep).not.toHaveBeenCalled()
 })
 
 test('rejects when a record is not valid JSON', async () => {
   indexResponse(['{"vers": '])
 
-  const client = createSparseIndexClient()
+  const client = createSparseIndexClient({ sleep })
 
   await expect(client.getRecords('a')).rejects.toThrow(
     'The sparse index could not be read for crate "a"'
   )
+
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(sleep).not.toHaveBeenCalled()
 })
 
 test('rejects records without the expected fields', async () => {
@@ -150,12 +336,27 @@ test('rejects records that are not JSON objects', async () => {
   )
 })
 
+test('warns through the logger when retrying', async () => {
+  const warn = vi.fn()
+
+  errorResponse(429, '1')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep, logger: { warn } })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(warn).toHaveBeenCalledWith(
+    'Retrying the sparse index read for crate "a" after HTTP 429 in 1000 ms (attempt 2 of 4).'
+  )
+})
+
 test('wraps index fetch failures with the crate name', async () => {
   const failure = new Error('mock network failure')
 
-  fetchMock.mockRejectedValueOnce(failure)
+  fetchMock.mockRejectedValue(failure)
 
-  const client = createSparseIndexClient()
+  const client = createSparseIndexClient({ sleep })
 
   const error: unknown = await client.getRecords('a').catch((err) => err)
 
@@ -164,6 +365,8 @@ test('wraps index fetch failures with the crate name', async () => {
   )
 
   expect((error as Error).cause).toBe(failure)
+
+  expect(fetchMock).toHaveBeenCalledTimes(4)
 })
 
 test('aborts the index fetch when the release aborts', async () => {

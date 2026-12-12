@@ -13,9 +13,15 @@ import { context } from '../../../test/mock/context'
 
 const osHome = vi.hoisted(() => ({ dir: '/nonexistent-home' }))
 
+const resolveCargoVersion = vi.hoisted(() => vi.fn())
+
 vi.mock('node:os', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   homedir: () => osHome.dir,
+}))
+
+vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
+  resolveCargoVersion,
 }))
 
 const writeCargoFile = async (home: string, name: string, content: string) => {
@@ -33,6 +39,7 @@ const writeConfig = async (home: string, config: string) => {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  resolveCargoVersion.mockResolvedValue(undefined)
 })
 
 test('detects the CARGO_REGISTRY_CREDENTIAL_PROVIDER environment variable', async () => {
@@ -379,6 +386,96 @@ test('merges the credentials file global list into the configuration', async () 
     await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
 
     await expect(usesCargoTokenProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('keeps reading the credentials file provider through cargo 1.100', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.100.1')
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('skips the credentials file provider once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('treats cargo 1.101 nightlies as ignoring the credentials file provider', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0-nightly')
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('skips the credentials file global provider list once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(
+      home,
+      '[registry]\nglobal-credential-providers = ["cargo:macos-keychain"]'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
+test('keeps detecting a configuration provider once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeConfig(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('falls back to the credentials file when the cargo version cannot be resolved', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue(undefined)
+
+    await writeCredentials(
+      home,
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
   })
 })
 

@@ -25,7 +25,9 @@ import type { SparseIndexClient } from './sparseIndex'
  * @returns A promise that resolves when the plan's registry version is
  * probed
  * @throws In real runs, if the registry version is yanked, or holds
- * content that cannot be verified as identical to the local crate
+ * content that cannot be verified as identical to the local crate;
+ * always, rethrown unchanged, when the sparse index cannot be read,
+ * after warning that the release fails before anything is published
  */
 export async function probeCrateReleasePlan(
   context: ReleaseContext,
@@ -35,11 +37,19 @@ export async function probeCrateReleasePlan(
 ): Promise<void> {
   const target = `${plan.package.name}@${plan.release.version}`
 
-  const probe = await probePublishedCrate(
-    plan.package.name,
-    plan.release.version,
-    { index }
-  )
+  let probe: Awaited<ReturnType<typeof probePublishedCrate>>
+
+  try {
+    probe = await probePublishedCrate(plan.package.name, plan.release.version, {
+      index,
+    })
+  } catch (error) {
+    context.logger.warn(
+      `The sparse index could not be read for "${target}": already-published versions cannot be detected, so the release fails before anything is published.`
+    )
+
+    throw error
+  }
 
   if (probe.status === 'absent') {
     return

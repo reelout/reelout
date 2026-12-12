@@ -29,7 +29,9 @@ import {
 import { PLUGIN_NAME } from './PLUGIN_NAME'
 import {
   isCredentialFallback,
+  markTestedCredentialSource,
   prepareAuth,
+  prepareYarnClassicEnv,
   type PrepareAuthEnv,
 } from './prepareAuth'
 import { readPackageJson } from './readPackageJson'
@@ -179,8 +181,9 @@ export async function verifyPublishAccess(
     // OIDC authentication takes precedence over an injected `NPM_TOKEN`, so
     // the spawned CLI commands would not share the credentials the publish
     // uses and the verdict stays inconclusive. Only the public npm registry
-    // supports OIDC trusted publishing; Yarn Berry publishes with it since
-    // 4.11.0, while Yarn Classic does not. Yarn Berry plans with configured
+    // supports OIDC trusted publishing; Yarn Berry publishes with it on
+    // supported CI platforms, while Yarn Classic does not. Yarn Berry plans
+    // with configured
     // registry credentials publish with those instead, and plans whose
     // trusted publishing fell back to static credentials publish with the
     // injected `NPM_TOKEN`, so both verdicts stay conclusive.
@@ -226,6 +229,9 @@ export async function verifyPublishAccess(
  * fail-closes the release on rejected credentials before any publish.
  * Refreshes whether the spawned npm CLI shares the credentials the plan
  * publishes with, since ambient credentials can shadow an injected token.
+ * Yarn Classic's environment registry token is mapped onto the npm CLI's
+ * registry token key whenever no token was injected, so the spawned
+ * commands authenticate with the credentials Yarn Classic publishes with.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan to verify
@@ -245,9 +251,36 @@ async function checkPlan(
     return 'unknown'
   }
 
-  await using env = injectToken
+  const preparedEnv = injectToken
     ? await prepareAuth(context, plan.package, packageManager)
     : undefined
+
+  // Yarn Classic reads its registry token straight from the environment,
+  // while the npm CLI these checks spawn resolves registry credentials only
+  // from npm configuration, so the environment token is mapped onto the npm
+  // CLI's registry token key whenever no token was injected — because none
+  // was configured, or ambient credentials kept `prepareAuth` from
+  // injecting one.
+  await using env =
+    preparedEnv !== undefined
+      ? preparedEnv
+      : packageManager.isYarnClassic
+        ? await prepareYarnClassicEnv(context, plan.package, registry)
+        : undefined
+
+  // The spawned lookups test the injected `NPM_TOKEN`, Yarn Classic's
+  // environment registry token, or the ambient registry credentials, in
+  // that order, so a rejected lookup reports the credentials that
+  // actually failed.
+  markTestedCredentialSource(
+    context,
+    registry,
+    preparedEnv !== undefined
+      ? 'injected'
+      : env !== undefined
+        ? 'yarn-classic-env'
+        : 'ambient'
+  )
 
   check.npmCliSharesCredentials =
     env !== undefined || !packageManager.isYarnBerry

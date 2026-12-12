@@ -1873,7 +1873,7 @@ test('rejects workflow execution when registry authentication verification fails
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient registry credentials are invalid or expired.'
+    'The injected NPM_TOKEN is invalid or expired.'
   )
 
   expect(execCommand).toHaveBeenCalledTimes(1)
@@ -1963,7 +1963,7 @@ test('rejects workflow execution when ambient registry credentials fail verifica
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient registry credentials are invalid or expired.'
+    'The ambient registry credentials are invalid or expired.'
   )
 
   expect(publishPackage).toHaveBeenCalledTimes(0)
@@ -2104,6 +2104,29 @@ test('fails configuration when the package manager cannot publish with OIDC trus
   expect(publishPackage).not.toHaveBeenCalled()
 })
 
+test('fails configuration when npm predates the CircleCI OIDC exchange', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    CIRCLECI: 'true',
+  }
+
+  getPackageManagerVersion.mockResolvedValueOnce('11.5.1')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires npm >= 11.11.0, but "11.5.1" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
 test('warns and skips publishing when OIDC environment tokens cannot publish with the npm CLI', async () => {
   context.env = { NPM_ID_TOKEN: 'mock-id-token' }
 
@@ -2138,6 +2161,31 @@ test('fails configuration when pnpm predates the pre-issued NPM_ID_TOKEN exchang
   context.strict = true
 
   context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+
+  resolvePackageManager.mockResolvedValue('pnpm')
+
+  getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Trusted publishing requires pnpm >= 11.0.7, but "11.0.0" was found.'
+  )
+
+  expect(publishPackage).not.toHaveBeenCalled()
+})
+
+test('fails configuration when pnpm predates the OIDC exchange on GitHub Actions', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+
+  context.env = {
+    NPM_ID_TOKEN: 'mock-id-token',
+    GITHUB_ACTIONS: 'true',
+  }
 
   resolvePackageManager.mockResolvedValue('pnpm')
 

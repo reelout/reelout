@@ -390,7 +390,7 @@ test('rejects when a new unscoped package cannot validate its credentials', asyn
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -860,7 +860,7 @@ test('rejects when the identity lookup reports invalid credentials', async () =>
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -885,7 +885,7 @@ test('rejects when the identity lookup reports a forbidden under-scoped token', 
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -912,7 +912,7 @@ test('rejects when the Yarn Berry identity lookup reports expired credentials', 
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -936,7 +936,7 @@ test('rejects when the registry metadata lookup reports invalid credentials', as
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -1107,7 +1107,7 @@ test('rejects when the on-demand credential validation reports rejected credenti
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
     expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
@@ -1208,7 +1208,7 @@ test('rejects when the collaborator lookup reports invalid credentials', async (
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -1235,7 +1235,7 @@ test('rejects when the team member lookup reports invalid credentials', async ()
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -1261,7 +1261,7 @@ test('rejects when the organization roster lookup reports invalid credentials', 
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -2348,6 +2348,63 @@ test('allows a new unscoped package when Yarn Classic reports it as missing', as
   })
 })
 
+test('maps the Yarn Classic environment token onto every npm CLI probe', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
+      ['npm', ['whoami', '--registry', NPMJS]],
+    ])
+
+    const tokenKey = 'npm_config_//registry.npmjs.org/:_authToken'
+
+    for (const call of execCommand.mock.calls) {
+      expect(call[2]?.env?.[tokenKey]).toBe('mock-yarn-token')
+    }
+  })
+})
+
+test('reports the Yarn Classic environment token when the registry metadata lookup rejects it', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-expired-yarn-token' }
+
+    const requestError = unauthorizedError('view a')
+
+    mockRegistry({ packument: requestError })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
 test('warns when Yarn Berry ambient credentials cannot authenticate the collaborator lookup', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -2453,7 +2510,7 @@ test('rejects when Yarn Berry injected credentials cannot authenticate the colla
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN or ambient registry credentials are invalid or expired.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
   })
 })

@@ -86,12 +86,12 @@ version.
 Key exports include:
 
 - **Plugin** — `npm` (default export).
-- **Publishing** — `publishPackage`, `prepareAuth`, `resolvePublishRegistry`, `verifyPublishAccess`, `probePublishedVersion`, `downloadPublishedTarball`, and `proveSamePublication`.
+- **Publishing** — `publishPackage`, `prepareAuth`, `prepareYarnClassicEnv`, `resolvePublishRegistry`, `verifyPublishAccess`, `probePublishedVersion`, `downloadPublishedTarball`, and `proveSamePublication`.
 - **Manifests** — `readPackageJson`, `writePackageJson`, `updatePackageJson`, `removePackageJson`, `bumpPackageDependencies`.
 - **Workspaces** — `resolveWorkspaceMembers`, `loadWorkspacePackages`, `loadPackages`, `loadRootPackage`.
 - **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `resolveActiveCliVersion`, `getPackageManagerMajorVersion`, and `getPackageManagerVersion`.
 - **Registry** — `normalizeRegistry`, `getRegistryCredentialAliases`, `getAuthTokenKey`, `loadConfig`, `loadYarnConfig`, and `resolveGitRepositoryFromPackage`.
-- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `verifyAuth` (credential verification), `isCredentialRejection` (credential-rejection detection), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasTrustedPublishingAuth`, `hasOidcPlatform`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, `MINIMUM_PNPM_OIDC_VERSION`, and `MINIMUM_PNPM_PREISSUED_ANY_PLATFORM_VERSION`.
+- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `readYarnClassicEnvToken` (Yarn Classic environment token detection), `verifyAuth` (credential verification), `isCredentialRejection` (credential-rejection detection), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasTrustedPublishingAuth`, `hasOidcPlatform`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_GITHUB_ACTIONS_OIDC_VERSION`, `MINIMUM_YARN_GITLAB_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, and `MINIMUM_PNPM_OIDC_VERSION`.
 
 ## Documentation
 

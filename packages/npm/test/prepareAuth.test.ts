@@ -744,3 +744,112 @@ test('warns about an unmatched publish registry once per release context', async
     ).toHaveLength(2)
   })
 })
+
+test('warns once per registry when ambient registry credentials shadow the configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.npmjs.org/" take precedence: the release publishes with the ambient credentials.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('warns again for a second registry whose ambient credentials shadow the configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await mkdir(path.join(cwd, 'b'))
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmmirror.com/:_authToken=mock-mirror-token'
+    )
+
+    await writeFile(
+      path.join(cwd, 'b', '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://registry.npmmirror.com' },
+      })
+    )
+
+    await writeFile(
+      path.join(cwd, 'b', 'package.json'),
+      JSON.stringify({ name: 'b', version: '1.2.3' })
+    )
+
+    const pkgB = { location: 'b' } as Package
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(await prepareAuth(context, pkgB, {})).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'for "https://registry.npmmirror.com/" take precedence'
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('for "https://registry.npmjs.org/" take precedence')
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('does not warn about shadowed credentials when the NPM_TOKEN is injected', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(await prepareAuth(context, pkg1, { isNpm: true })).toBeDefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
+  })
+})

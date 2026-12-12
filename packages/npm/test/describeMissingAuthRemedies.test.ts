@@ -35,7 +35,7 @@ test('describes the Yarn Classic remedy when OIDC environment tokens exist', () 
       { isYarn: true, isYarnClassic: true }
     )
   ).toEqual([
-    'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.',
+    'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.10.3 or newer (4.11.0 or newer on GitLab CI, 4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.',
   ])
 })
 

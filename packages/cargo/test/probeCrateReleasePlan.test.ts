@@ -178,3 +178,29 @@ test('returns without verifying when the version is absent from the registry', a
   expect(packLocalCrate).not.toHaveBeenCalled()
   expect(warnCalls()).toEqual([])
 })
+
+test('warns and rethrows when the sparse index cannot be read', async () => {
+  getRecords.mockRejectedValue(
+    new Error(
+      'The sparse index could not be read for crate "a": mock network failure'
+    )
+  )
+
+  const skipped = new Set<ReleasePlan>()
+
+  await expect(
+    probeCrateReleasePlan(context, plan, index, skipped)
+  ).rejects.toThrow(
+    'The sparse index could not be read for crate "a": mock network failure'
+  )
+
+  expect(skipped.has(plan)).toBe(false)
+
+  expect(
+    warnCalls().some((message) =>
+      message.includes(
+        'The sparse index could not be read for "a@1.2.3": already-published versions cannot be detected, so the release fails before anything is published.'
+      )
+    )
+  ).toBe(true)
+})

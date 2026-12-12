@@ -6,6 +6,7 @@ import '../../../test/mock/env'
 import {
   credentialRejectionError,
   INVALID_CREDENTIALS_MESSAGE,
+  markTestedCredentialSource,
   type PackageManagerInfo,
 } from '@reelout/npm'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -149,4 +150,64 @@ test('reports the plain invalid-credentials message when the pnpm version cannot
   )
 
   expect(error.message).toBe(INVALID_CREDENTIALS_MESSAGE)
+})
+
+test('reports the injected-token diagnosis for a registry tested with the injected NPM_TOKEN', async () => {
+  markTestedCredentialSource(context, NPMJS, 'injected')
+
+  const cause = new Error('registry rejected the credentials')
+
+  const error = await credentialRejectionError(
+    context,
+    NPMJS,
+    cause,
+    npmPackageManager('11.5.1')
+  )
+
+  expect(error.message).toBe('The injected NPM_TOKEN is invalid or expired.')
+  expect(error.cause).toBe(cause)
+})
+
+test('reports the ambient-credentials diagnosis for a registry tested with ambient credentials', async () => {
+  markTestedCredentialSource(context, NPMJS, 'ambient')
+
+  const error = await credentialRejectionError(
+    context,
+    NPMJS,
+    new Error('registry rejected the credentials')
+  )
+
+  expect(error.message).toBe(
+    'The ambient registry credentials are invalid or expired.'
+  )
+})
+
+test('mentions the shadowed NPM_TOKEN when ambient credentials were tested alongside a configured NPM_TOKEN', async () => {
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  markTestedCredentialSource(context, NPMJS, 'ambient')
+
+  const error = await credentialRejectionError(
+    context,
+    NPMJS,
+    new Error('registry rejected the credentials')
+  )
+
+  expect(error.message).toBe(
+    'The ambient registry credentials are invalid or expired. They take precedence over the configured NPM_TOKEN.'
+  )
+})
+
+test('reports the environment-token diagnosis for a registry tested with Yarn Classic environment tokens', async () => {
+  markTestedCredentialSource(context, NPMJS, 'yarn-classic-env')
+
+  const error = await credentialRejectionError(
+    context,
+    NPMJS,
+    new Error('registry rejected the credentials')
+  )
+
+  expect(error.message).toBe(
+    'The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.'
+  )
 })
