@@ -782,6 +782,74 @@ test('warns once per registry when ambient registry credentials shadow the confi
   })
 })
 
+test('does not warn about shadowed credentials when the OIDC exchange publishes the package', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(
+        context,
+        { location: '.', name: 'a' },
+        { isNpm: true, version: '11.5.1' }
+      )
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test('warns about shadowed credentials when the CLI predates the OIDC exchange', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(
+        context,
+        { location: '.', name: 'a' },
+        { isNpm: true, version: '11.5.0' }
+      )
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(1)
+  })
+})
+
 test('warns again for a second registry whose ambient credentials shadow the configured NPM_TOKEN', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

@@ -47,14 +47,15 @@ export async function resolveNetRetry(
 
 /**
  * Parse a `CARGO_NET_RETRY` value the way cargo parses it: a whole,
- * non-negative number spelled with digits only.
+ * non-negative number spelled with digits and an optional leading
+ * plus sign.
  *
  * @param value The raw environment variable value
  * @returns The parsed number, or undefined when the value is unset or
  * invalid
  */
 function parseNetRetry(value: string | undefined): number | undefined {
-  if (value === undefined || !/^\d+$/.test(value)) {
+  if (value === undefined || !/^\+?\d+$/.test(value)) {
     return undefined
   }
 

@@ -5,7 +5,7 @@ import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { execCommand } from '@reelout/core'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { packageDirectory } from './packageDirectory'
-import { prepareAuth } from './prepareAuth'
+import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 
 /**
@@ -20,7 +20,10 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * registry, so the resolved registry is passed through the
  * `YARN_NPM_REGISTRY_SERVER` environment to keep that request on the publish
  * registry — a scope's `npmRegistryServer` still takes precedence over the
- * environment. Previews the command without running it in dry-run mode.
+ * environment. Yarn Classic's environment registry token is mapped onto
+ * the npm CLI's registry token key, which the spawned npm CLI would
+ * otherwise not read. Previews the command without running it in dry-run
+ * mode.
  *
  * @param context Release context containing environment and working directory
  * @param plan Release plan describing the published package
@@ -75,6 +78,15 @@ export async function syncDistTag(
     packageManager
   )
 
+  // Yarn Classic reads its registry token straight from the environment,
+  // while the spawned npm CLI resolves registry credentials only from
+  // npm configuration, so the environment token is mapped onto the
+  // npm CLI's registry token key for the spawned command.
+  await using yarnClassicEnv =
+    packageManager.isYarnClassic && env === undefined
+      ? await prepareYarnClassicEnv(context, plan.package, registry)
+      : undefined
+
   if (packageManager.isYarnBerry) {
     await execCommand('yarn', ['npm', 'tag', 'add', target, tag], {
       cwd: packageDir,
@@ -91,7 +103,7 @@ export async function syncDistTag(
       ['dist-tag', 'add', target, tag, '--registry', registry],
       {
         cwd: packageDir,
-        env: { ...context.env, ...env },
+        env: { ...context.env, ...env, ...yarnClassicEnv },
         signal: context.signal,
       }
     )

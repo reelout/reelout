@@ -22,6 +22,15 @@ test('resolves CARGO_NET_RETRY from the environment', async () => {
   })
 })
 
+test('resolves CARGO_NET_RETRY with a leading plus sign', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_NET_RETRY: '+7', HOME: home }
+    context.cwd = home
+
+    await expect(resolveNetRetry(context)).resolves.toBe(7)
+  })
+})
+
 test('resolves zero retries from the environment', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { CARGO_NET_RETRY: '0', HOME: home }

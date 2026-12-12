@@ -682,6 +682,9 @@ function failsYarnOidcVersionGate(
  * tokens
  */
 function minimumYarnOidcVersion(env: Readonly<NodeJS.ProcessEnv>): string {
+  // CircleCI is checked first, so an exotic environment carrying two
+  // platform flags takes the highest floor: the gate never opens the
+  // exchange further than the strictest detected platform supports.
   if (isTruthyString(env.CIRCLECI)) {
     return MINIMUM_YARN_CIRCLECI_OIDC_VERSION
   }

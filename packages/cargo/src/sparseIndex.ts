@@ -138,6 +138,10 @@ export function createSparseIndexClient(
           throw httpReadError(name, response.status)
         }
 
+        // Release the abandoned response body so the retry does not pin
+        // its socket until garbage collection.
+        await response.body?.cancel().catch(() => undefined)
+
         await retryRead(name, attempt, sleep, {
           status: response.status,
           retryAfter: response.headers?.get('retry-after') ?? null,

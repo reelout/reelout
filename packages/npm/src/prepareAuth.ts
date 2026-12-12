@@ -7,7 +7,12 @@ import { colors } from 'consola/utils'
 import semver from 'semver'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import { getOrCreateWeakMapValue } from './getOrCreateWeakMapValue'
-import { hasAuth, hasConfiguredAuth, readYarnClassicEnvToken } from './hasAuth'
+import {
+  hasAuth,
+  hasConfiguredAuth,
+  readYarnClassicEnvToken,
+  usesOidcTrustedPublishing,
+} from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig } from './loadYarnConfig'
@@ -264,7 +269,9 @@ export function getTestedCredentialSource(
  * shadowing it — while a skip caused by ambient registry credentials
  * warns once per registry that they take precedence over the
  * configured `NPM_TOKEN`, keeping the release's credential decisions
- * visible. The
+ * visible, except that npm and pnpm releases publishing through the
+ * OIDC exchange stay silent, because the exchange outranks the ambient
+ * credentials for their publish. The
  * injected token is the release's `NPM_TOKEN`, the only token variable
  * `prepareAuth` reads as a source, and `NODE_AUTH_TOKEN` — which
  * GitHub Actions examples interpolate into a generated `.npmrc` — is
@@ -305,7 +312,16 @@ export async function prepareAuth(
       return
     }
   } else if (await hasAuth(context, pkg, packageManager)) {
-    if (await hasConfiguredAuth(context, pkg, packageManager)) {
+    // npm and pnpm hand their publish to the OIDC exchange when it
+    // covers the environment and registry, so the ambient registry
+    // credentials do not receive it there; Yarn Berry prefers its
+    // configured credentials over the exchange, so its warning stays
+    // accurate.
+    if (
+      (await hasConfiguredAuth(context, pkg, packageManager)) &&
+      (packageManager.isYarnBerry ||
+        !usesOidcTrustedPublishing(packageManager, context.env, registry))
+    ) {
       warnShadowedTokenOnce(context, registry)
     }
 
