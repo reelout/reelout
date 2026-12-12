@@ -353,8 +353,9 @@ export function hasTrustedPublishingAuth(
  * Yarn Classic reads its registry token from `YARN_AUTH_TOKEN` and falls
  * back to `NPM_AUTH_TOKEN` — with `YARN_AUTH_TOKEN` taking precedence —
  * without touching npm configuration, while npm and pnpm releases ignore
- * both variables, so only Yarn Classic releases count them. Whitespace-only
- * values count as absent.
+ * both variables, so only Yarn Classic releases count them. The values
+ * are read the way Yarn Classic reads them, untrimmed, so a
+ * whitespace-only token counts as present.
  *
  * @param env Environment variables to inspect
  * @returns The environment registry token when present, otherwise undefined
@@ -362,7 +363,7 @@ export function hasTrustedPublishingAuth(
 export function readYarnClassicEnvToken(
   env: Readonly<NodeJS.ProcessEnv>
 ): string | undefined {
-  return env.YARN_AUTH_TOKEN?.trim() || env.NPM_AUTH_TOKEN?.trim() || undefined
+  return env.YARN_AUTH_TOKEN || env.NPM_AUTH_TOKEN || undefined
 }
 
 /**

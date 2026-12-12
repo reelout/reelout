@@ -37,6 +37,22 @@ test('maps the Yarn Classic environment token onto the npm configuration key', a
   })
 })
 
+test('maps the NPM_AUTH_TOKEN fallback when Yarn Classic carries no YARN_AUTH_TOKEN', async () => {
+  const context = createMockContext()
+
+  context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
+
+  loadConfig.mockResolvedValue({
+    getCredentialsByURI: () => undefined,
+  })
+
+  const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
+
+  expect(env).toMatchObject({
+    'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-auth-token',
+  })
+})
+
 test('returns undefined when the npm configuration already authenticates the registry', async () => {
   const context = createMockContext()
 

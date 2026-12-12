@@ -630,7 +630,7 @@ test('injects NPM_TOKEN for credential fallbacks whose OIDC environment tokens n
   })
 })
 
-test('keeps skipping authentication for unmarked packages whose OIDC environment tokens authenticate', async () => {
+test('keeps skipping authentication without the shadowed-token warning for unmarked packages whose OIDC environment tokens authenticate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
@@ -651,6 +651,14 @@ test('keeps skipping authentication for unmarked packages whose OIDC environment
         }
       )
     ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
   })
 })
 

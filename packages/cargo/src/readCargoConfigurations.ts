@@ -26,10 +26,11 @@ export interface CargoConfiguration {
  * `$CARGO_HOME/config.toml` when the extension-less file does not
  * exist, cargo preferring the extension-less file when both exist;
  * `CARGO_HOME` defaults to `~/.cargo`) participating at its
- * ancestor-chain position when the cargo home is an ancestor of the
- * working directory — the default `~/.cargo` of a working directory
- * under the home — and read first, lowest precedence, otherwise, the
- * way cargo probes the home configuration after the ancestor chain.
+ * position in that chain when the cargo home is one of the `.cargo`
+ * directories the chain holds — the default `~/.cargo` of a working
+ * directory under the home — and read first, lowest precedence,
+ * otherwise, the way cargo probes the home configuration after the
+ * ancestor chain.
  * Each directory contributes one configuration file, and a file that
  * is missing, unreadable, or unparseable yields undefined data while
  * keeping its place in the discovery order.

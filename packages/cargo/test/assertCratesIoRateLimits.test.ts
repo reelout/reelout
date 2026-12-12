@@ -128,13 +128,7 @@ test('fails on the new-crate limit first when both limits are exceeded', async (
 
   absentCrates(crates(6, 'crate').map((plan) => plan.package.name))
 
-  const plans = [
-    ...crates(6, 'crate'),
-    ...crates(31, 'existing').map((plan) => ({
-      ...plan,
-      package: { ...plan.package, name: plan.package.name },
-    })),
-  ]
+  const plans = [...crates(6, 'crate'), ...crates(31, 'existing')]
 
   await expect(assertCratesIoRateLimits(context, plans, index)).rejects.toThrow(
     'The release would publish 6 new crates'

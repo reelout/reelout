@@ -214,7 +214,34 @@ test('returns token and maps the Yarn Classic YARN_AUTH_TOKEN onto the whoami pr
   })
 })
 
-test('maps the NPM_AUTH_TOKEN environment variable when Yarn Classic carries no usable YARN_AUTH_TOKEN', async () => {
+test('maps the NPM_AUTH_TOKEN environment variable when Yarn Classic carries no YARN_AUTH_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
+
+    resolvePackageManager.mockResolvedValue('yarn')
+    getPackageManagerMajorVersion.mockResolvedValue(1)
+
+    expect(await verifyAuth(context)).toBe('token')
+
+    expect(execCommand.mock.calls).toEqual([
+      [
+        'npm',
+        ['whoami', '--registry', NPMJS],
+        {
+          cwd,
+          env: {
+            NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+            'npm_config_//registry.npmjs.org/:_authToken':
+              'mock-npm-auth-token',
+          },
+        },
+      ],
+    ])
+  })
+})
+
+test('maps the whitespace-only YARN_AUTH_TOKEN the way Yarn Classic reads it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
@@ -236,8 +263,7 @@ test('maps the NPM_AUTH_TOKEN environment variable when Yarn Classic carries no 
           env: {
             YARN_AUTH_TOKEN: '   ',
             NPM_AUTH_TOKEN: 'mock-npm-auth-token',
-            'npm_config_//registry.npmjs.org/:_authToken':
-              'mock-npm-auth-token',
+            'npm_config_//registry.npmjs.org/:_authToken': '   ',
           },
         },
       ],

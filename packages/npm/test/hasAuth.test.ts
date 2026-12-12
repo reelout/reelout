@@ -454,10 +454,19 @@ test('returns true when Yarn Classic carries an NPM_AUTH_TOKEN environment varia
   })
 })
 
-test('ignores whitespace-only Yarn Classic environment tokens', async () => {
+test('counts the whitespace-only Yarn Classic environment token the way Yarn Classic reads it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { YARN_AUTH_TOKEN: '   ', NPM_AUTH_TOKEN: '  ' }
+
+    expect(await hasAuth(context, pkg1, yarn1)).toBe(true)
+  })
+})
+
+test('ignores empty Yarn Classic environment tokens', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: '', NPM_AUTH_TOKEN: '' }
 
     expect(await hasAuth(context, pkg1, yarn1)).toBe(false)
   })

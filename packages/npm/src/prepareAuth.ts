@@ -257,10 +257,14 @@ export function getTestedCredentialSource(
  * `verifyTrustedPublishing` marked as credential fallbacks skip the
  * authentication check that OIDC environment tokens satisfy and inject
  * the `NPM_TOKEN` — ambient registry credentials still take precedence —
- * because the OIDC tokens no longer authenticate their publish. A skip
- * caused by ambient registry credentials warns once per registry that
- * they take precedence over the configured `NPM_TOKEN`, keeping the
- * release's credential decisions visible. The
+ * because the OIDC tokens no longer authenticate their publish.
+ * Packages that stay authenticated through trusted publishing skip the
+ * injection without a warning — their OIDC tokens replace the
+ * configured `NPM_TOKEN`, with no ambient registry credentials
+ * shadowing it — while a skip caused by ambient registry credentials
+ * warns once per registry that they take precedence over the
+ * configured `NPM_TOKEN`, keeping the release's credential decisions
+ * visible. The
  * injected token is the release's `NPM_TOKEN`, the only token variable
  * `prepareAuth` reads as a source, and `NODE_AUTH_TOKEN` — which
  * GitHub Actions examples interpolate into a generated `.npmrc` — is
@@ -301,7 +305,9 @@ export async function prepareAuth(
       return
     }
   } else if (await hasAuth(context, pkg, packageManager)) {
-    warnShadowedTokenOnce(context, registry)
+    if (await hasConfiguredAuth(context, pkg, packageManager)) {
+      warnShadowedTokenOnce(context, registry)
+    }
 
     return
   }

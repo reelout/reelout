@@ -98,11 +98,17 @@ export interface PluginOptions {
  * - `publish`: Checks each planned crate against the sparse index
  *   (skipping identical content, failing on different or unverifiable
  *   content, and failing before anything is published when the index
- *   cannot be read), then publishes the remaining crates with
+ *   cannot be read), then asserts the pending publishes against the
+ *   crates.io rate limits, warning when a non-strict release may
+ *   exceed one and failing a strict release before anything is
+ *   published, then publishes the remaining crates with
  *   `cargo publish`, where the registry validates the credentials and
- *   recovers when an identical version was published concurrently.
- *   Fails fast when cargo's default registry is not crates.io or the
- *   crates.io source is replaced.
+ *   recovers when an identical version was published concurrently,
+ *   and a publish that fails with crates still pending fails naming
+ *   the crates left unpublished, because re-running the release
+ *   safely skips the crates the registry already holds. Fails fast
+ *   when cargo's default registry is not crates.io or the crates.io
+ *   source is replaced.
  *   Credential-provider releases publish through cargo's own
  *   authentication, with no token injected. For trusted-publishing
  *   releases, once a probe leaves a crate to publish, first asserts
