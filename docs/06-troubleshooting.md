@@ -79,7 +79,8 @@ step that needs it, logs a warning, and continues:
 
 - No registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication, or
   OIDC): packages are not published.
-- No Yarn registry credentials (`NPM_TOKEN`, ambient `.npmrc` authentication
+- No Yarn registry credentials (`NPM_TOKEN`, Yarn Classic's `YARN_AUTH_TOKEN`
+  or `NPM_AUTH_TOKEN` environment token, ambient `.npmrc` authentication
   for Yarn Classic, `.yarnrc.yml` for Yarn Berry, or OIDC trusted publishing
   on Yarn Berry — 4.10.3 or newer on GitHub Actions, 4.11.0 or newer on
   GitLab CI, 4.15.0 or newer on CircleCI): Yarn packages
@@ -92,7 +93,8 @@ step that needs it, logs a warning, and continues:
   trusted publishing: crates are not published. A blank token — defined
   but empty in any of the token sources — shadows the lower-precedence
   sources the same way, so crates are not published until it is filled
-  in or removed.
+  in or removed, unless a cargo credential provider or trusted
+  publishing authenticates the release.
 - No `GITHUB_TOKEN` or `GITLAB_TOKEN`: the matching hosting releases are not
   created.
 

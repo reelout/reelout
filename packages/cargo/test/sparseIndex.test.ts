@@ -209,24 +209,64 @@ test('caps long Retry-After delays', async () => {
   expect(sleep).toHaveBeenCalledWith(10_000)
 })
 
-test('parses HTTP-date Retry-After values into capped delays', async () => {
-  errorResponse(429, 'Wed, 21 Oct 2015 07:28:00 GMT')
-  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+test('parses future HTTP-date Retry-After values into capped delays', async () => {
   errorResponse(429, 'Sat, 01 Jan 2028 00:00:00 GMT')
   fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
 
   const client = createSparseIndexClient({ sleep })
 
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
-  await expect(client.getRecords('ab')).resolves.toEqual({ status: 'absent' })
 
-  expect(sleep).toHaveBeenCalledTimes(2)
-  expect(sleep).toHaveBeenNthCalledWith(1, 0)
-  expect(sleep).toHaveBeenNthCalledWith(2, 10_000)
+  expect(sleep).toHaveBeenCalledTimes(1)
+  expect(sleep).toHaveBeenCalledWith(10_000)
+})
+
+test('ignores past HTTP-date Retry-After values, the way cargo does', async () => {
+  errorResponse(429, 'Wed, 21 Oct 2015 07:28:00 GMT')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(1)
+
+  const delay = sleep.mock.calls[0]?.[0]
+
+  expect(delay).toBeGreaterThanOrEqual(500)
+  expect(delay).toBeLessThan(1500)
 })
 
 test('falls back to the backoff for invalid Retry-After values', async () => {
   errorResponse(429, 'soon')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(1)
+
+  const delay = sleep.mock.calls[0]?.[0]
+
+  expect(delay).toBeGreaterThanOrEqual(500)
+  expect(delay).toBeLessThan(1500)
+})
+
+test('accepts plus-prefixed Retry-After seconds', async () => {
+  errorResponse(429, '+2')
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(1)
+  expect(sleep).toHaveBeenCalledWith(2000)
+})
+
+test('ignores Retry-After seconds beyond the range cargo parses', async () => {
+  errorResponse(429, '4294967296')
   fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
 
   const client = createSparseIndexClient({ sleep })
@@ -274,6 +314,71 @@ test('applies the cargo backoff schedule to network failures', async () => {
   expect(firstDelay).toBeLessThan(1500)
   expect(sleep.mock.calls[1]?.[0]).toBe(3500)
   expect(sleep.mock.calls[2]?.[0]).toBe(6500)
+})
+
+test('caps the backoff schedule at the longest retry sleep', async () => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    errorResponse(429)
+  }
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ retries: 5, sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(sleep).toHaveBeenCalledTimes(5)
+  expect(sleep.mock.calls[3]?.[0]).toBe(9500)
+  expect(sleep.mock.calls[4]?.[0]).toBe(10_000)
+})
+
+test('cancels the abandoned response body when a 404 reports the crate absent', async () => {
+  const cancel = vi.fn(async () => {})
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404, body: { cancel } })
+
+  const client = createSparseIndexClient()
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(cancel).toHaveBeenCalledTimes(1)
+})
+
+test('cancels the abandoned response body before a spurious retry', async () => {
+  const cancel = vi.fn(async () => {})
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 429, body: { cancel } })
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404 })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(cancel).toHaveBeenCalledTimes(1)
+})
+
+test('cancels the abandoned response body of the final spurious failure', async () => {
+  const cancel = vi.fn(async () => {})
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 429, body: { cancel } })
+
+  const client = createSparseIndexClient({ retries: 0, sleep })
+
+  await expect(client.getRecords('a')).rejects.toThrow('HTTP 429')
+
+  expect(cancel).toHaveBeenCalledTimes(1)
+})
+
+test('cancels the abandoned response body of non-spurious failures', async () => {
+  const cancel = vi.fn(async () => {})
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 403, body: { cancel } })
+
+  const client = createSparseIndexClient({ sleep })
+
+  await expect(client.getRecords('a')).rejects.toThrow('HTTP 403')
+
+  expect(cancel).toHaveBeenCalledTimes(1)
 })
 
 test('retries response body read failures until the index responds', async () => {

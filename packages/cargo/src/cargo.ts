@@ -85,9 +85,11 @@ export interface PluginOptions {
  *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
  *   to OIDC trusted publishing. A blank token — defined but empty in the
  *   environment, the credentials file, or a configuration file —
- *   surfaces as its own strict failure and non-strict skip, naming the
- *   source whose blank value shadows the lower-precedence tokens, the
- *   way cargo's configuration merging keeps it. Repositories without a
+ *   follows the same chain as a missing one, so a credential provider
+ *   or trusted publishing still authenticates the release; only the
+ *   terminal failure or skip differs, naming the source whose blank
+ *   value shadows the lower-precedence tokens, the way cargo's
+ *   configuration merging keeps it. Repositories without a
  *   root `Cargo.toml` leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
@@ -359,7 +361,13 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         (plan) => plan.package.provider === PLUGIN_NAME && !skipped.has(plan)
       )
 
-      for (const [position, plan] of queue.entries()) {
+      // Private, unnamed, or unversioned plans never reach a publish —
+      // publishCrate skips them — so the partway-failure wrapper below
+      // counts and names only the complete plans, the ones a re-run can
+      // still publish.
+      const publishQueue = queue.filter((plan) => isCompleteReleasePlan(plan))
+
+      for (const plan of queue) {
         // A trusted-publishing token can expire mid-release. Retry a
         // credential rejection once — renewing the token first — before
         // giving up; a second rejection fails the release.
@@ -415,11 +423,17 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
             // More crates remain unpublished after this failure: name
             // them so the operator knows re-running the release is
-            // safe — published crates are detected and skipped.
-            if (queue.length - position > 1) {
+            // safe — published crates are detected and skipped. Only
+            // a complete plan can fail — publishCrate skips the rest
+            // without a fallible step — so the fallback branch never
+            // runs; it just keeps the typing honest.
+            const unpublished = isCompleteReleasePlan(plan)
+              ? publishQueue.slice(publishQueue.indexOf(plan) + 1)
+              : []
+
+            if (unpublished.length > 0) {
               throw new Error(
-                `Crates "${queue
-                  .slice(position)
+                `Crates "${[plan, ...unpublished]
                   .map((queued) => queued.package.name)
                   .join(
                     '", "'

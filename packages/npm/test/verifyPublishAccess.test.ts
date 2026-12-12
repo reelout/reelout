@@ -2381,6 +2381,51 @@ test('maps the Yarn Classic environment token onto every npm CLI probe', async (
   })
 })
 
+test('keeps the Yarn Classic environment token authenticating the collaborator lookup beside a configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'shadowed-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    const plan = createPlan({ name: '@scope/pkg' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('other-user'),
+      collaborators: JSON.stringify({ 'mock-user': 'write' }),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
+      ['view', '@scope/pkg', '--json', '--registry', NPMJS],
+      ['whoami', '--registry', NPMJS],
+      [
+        'access',
+        'ls-collaborators',
+        '@scope/pkg',
+        '--json',
+        '--registry',
+        NPMJS,
+      ],
+    ])
+
+    const tokenKey = 'npm_config_//registry.npmjs.org/:_authToken'
+
+    for (const call of execCommand.mock.calls) {
+      expect(call[2]?.env?.[tokenKey]).toBe('mock-yarn-token')
+    }
+  })
+})
+
 test('reports the Yarn Classic environment token when the registry metadata lookup rejects it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

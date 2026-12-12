@@ -838,7 +838,13 @@ async function checkOrgRoster(
  *
  * Combines the release environment with the prepared credentials and, when a
  * token was injected for the package manager, maps it onto the npm CLI's
- * registry token key so the spawned commands authenticate identically.
+ * registry token key so the spawned commands authenticate identically. The
+ * mapping never overwrites a token key the prepared environment already
+ * carries: it holds the injected token itself for npm, pnpm, and Yarn
+ * Classic, and for Yarn Classic it can hold the environment registry token
+ * that outranks the configured `NPM_TOKEN`, which must keep authenticating
+ * the queries so they match the `whoami` lookup spawned with the same
+ * environment.
  *
  * @param check Shared verification state for the release
  * @param registry The publish registry the commands run against
@@ -851,12 +857,13 @@ function buildNpmEnv(
   env: PrepareAuthEnv | undefined
 ): NodeJS.ProcessEnv {
   const token = check.context.env.NPM_TOKEN?.trim()
+  const tokenKey = `npm_config_${getAuthTokenKey(registry)}`
 
   return {
     ...check.context.env,
     ...env,
-    ...(env !== undefined && token
-      ? { [`npm_config_${getAuthTokenKey(registry)}`]: token }
+    ...(env !== undefined && token && env[tokenKey] === undefined
+      ? { [tokenKey]: token }
       : {}),
   }
 }

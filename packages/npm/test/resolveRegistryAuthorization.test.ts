@@ -16,6 +16,8 @@ const pkg = { location: '.' } as Package
 
 const yarnBerry = { isYarnBerry: true } as PackageManagerInfo
 
+const yarnClassic = { isYarnClassic: true } as PackageManagerInfo
+
 test('resolves top-level Yarn credentials for a registry that is not the configured default', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
@@ -312,6 +314,140 @@ test('never sends NPM_TOKEN to a sibling path of a slash-less publish registry',
         'https://gitlab.example.com/api/v4/projects/1/packages/npm'
       )
     ).toBeUndefined()
+  })
+})
+
+test('falls back to the Yarn Classic environment registry token for a request the publish registry serves', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://npm.example.com/a',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer mock-yarn-token')
+  })
+})
+
+test("falls back to Yarn Classic's NPM_AUTH_TOKEN when YARN_AUTH_TOKEN is absent", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://npm.example.com/a',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer mock-npm-auth-token')
+  })
+})
+
+test('prefers the Yarn Classic environment registry token over a configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'shadowed-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://npm.example.com/a',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer mock-yarn-token')
+  })
+})
+
+test('never sends the Yarn Classic environment registry token to a registry the publish registry does not serve', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'shadowed-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://cdn.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBeUndefined()
+  })
+})
+
+test('falls back to NPM_TOKEN for Yarn Classic without an environment registry token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://npm.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer mock-npm-token')
+  })
+})
+
+test('falls back to NPM_TOKEN for Yarn Berry despite the Yarn Classic environment registry tokens', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+      NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+    }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnBerry,
+        'https://npm.example.com/a/-/a-1.2.3.tgz',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer mock-npm-token')
+  })
+})
+
+test('prefers ambient npm credentials over the Yarn Classic environment registry token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//npm.example.com/:_authToken=ambient-npm-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://npm.example.com/a',
+        'https://npm.example.com'
+      )
+    ).toBe('Bearer ambient-npm-token')
   })
 })
 

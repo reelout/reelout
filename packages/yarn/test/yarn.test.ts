@@ -334,7 +334,7 @@ test('names the Yarn Classic remedy when OIDC environment tokens exist under Yar
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".npmrc") are required for Yarn authentication. OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.10.3 or newer (4.11.0 or newer on GitLab CI, 4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
+        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".npmrc") are required for Yarn authentication. OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.10.3 or newer (4.11.0 or newer on GitLab CI, 4.15.0 or newer on CircleCI), or provide a registry token through NPM_TOKEN, YARN_AUTH_TOKEN, or NPM_AUTH_TOKEN, or ambient ".npmrc" registry credentials.'
       )
     )
   ).toHaveLength(1)

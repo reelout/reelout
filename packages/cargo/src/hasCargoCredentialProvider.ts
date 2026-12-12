@@ -61,16 +61,19 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
  * exist, cargo reading the extension-less file when both exist)
  * contributes its `[registry]` provider entries only while the
- * installed cargo reads registry configuration from it: cargo 1.101 —
- * including its nightlies — stops reading registry configuration
- * from the credentials file, keeping only its token, so the
- * resolution probes the installed cargo's version (`cargo --version`,
- * cached per release) and skips the credentials file's provider
- * entries once the version reaches 1.101, matching what that cargo
- * reads. A version the probe cannot resolve keeps the credentials
- * file contributing, erring toward detecting a provider the release
- * then does not inject a token into. A provider in a cargo
- * configuration file keeps working across every version.
+ * installed cargo reads registry configuration from it: cargo 1.101
+ * stops reading registry configuration from the credentials file,
+ * keeping only its token, so the resolution probes the installed
+ * cargo's version (`cargo --version`, cached per release) and skips
+ * the credentials file's provider entries once the version reaches
+ * 1.101, matching what that cargo reads. A nightly from before the
+ * change landed still reads registry configuration from the
+ * credentials file, and the version probe cannot tell it from a
+ * nightly that carries the change, so nightlies are approximated by
+ * their version alone. A version the probe cannot resolve keeps the
+ * credentials file contributing, erring toward detecting a provider
+ * the release then does not inject a token into. A provider in a
+ * cargo configuration file keeps working across every version.
  *
  * A selection whose providers are all `cargo:token` does not detect:
  * the built-in provider only reads the registry token of cargo's
@@ -265,9 +268,10 @@ const CREDENTIALS_REGISTRY_CONFIG_FLOOR = '1.101.0'
  * Decide whether a cargo version ignores the credentials file's
  * registry configuration.
  *
- * Cargo 1.101 — including its nightlies, which carry the change from
- * master — stops reading registry configuration from the credentials
- * file, so the major and minor version alone decide.
+ * Cargo 1.101 stops reading registry configuration from the
+ * credentials file, so the major and minor version alone decide; a
+ * nightly from before the change landed still reads it, and the
+ * version probe cannot tell that nightly apart.
  *
  * @param version The resolved cargo version
  * @returns True when the version ignores the credentials file's

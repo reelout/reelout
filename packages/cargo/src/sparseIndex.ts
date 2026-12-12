@@ -15,6 +15,9 @@ const DEFAULT_RETRIES = 3
 /** Longest delay between retries, in milliseconds, mirroring cargo. */
 const MAX_RETRY_SLEEP_MS = 10_000
 
+/** Largest Retry-After seconds value cargo's integer parse accepts. */
+const MAX_RETRY_AFTER_SECONDS = 4_294_967_295
+
 /** One published version record of a crate in the sparse index. */
 export interface CrateIndexRecord {
   /** The published version string. */
@@ -86,10 +89,11 @@ export interface SparseIndexClientOptions {
  * attempts — 3 by default, cargo's `net.retry` — with the first
  * backoff between 500 and 1500 ms, later backoffs growing by 3 s each
  * and capped at 10 s. A 429 or 503 response honors its Retry-After
- * header — whole seconds or an HTTP date, capped at 10 s — over the
- * backoff. A 404 response reports the crate absent without retrying,
- * other client errors fail the read without retrying, and neither
- * record parse failures nor an aborted release retry.
+ * header — whole seconds, a leading plus included, or a future HTTP
+ * date, capped at 10 s — over the backoff. A 404 response reports the
+ * crate absent without retrying, other client errors fail the read
+ * without retrying, and neither record parse failures nor an aborted
+ * release retry.
  *
  * @param options Client options carrying the release abort signal,
  * the retry count, the retry sleep, and the retry logger
@@ -130,17 +134,20 @@ export function createSparseIndexClient(
       }
 
       if (response.status === 404) {
+        await releaseBody(response)
+
         return { status: 'absent' }
       }
 
       if (isSpuriousStatus(response.status)) {
+        // Every spurious outcome abandons the response body, so release
+        // it before the read retries or fails, keeping its socket from
+        // staying pinned until garbage collection.
+        await releaseBody(response)
+
         if (attempt >= maxAttempts) {
           throw httpReadError(name, response.status)
         }
-
-        // Release the abandoned response body so the retry does not pin
-        // its socket until garbage collection.
-        await response.body?.cancel().catch(() => undefined)
 
         await retryRead(name, attempt, sleep, {
           status: response.status,
@@ -153,6 +160,8 @@ export function createSparseIndexClient(
       }
 
       if (!response.ok) {
+        await releaseBody(response)
+
         throw httpReadError(name, response.status)
       }
 
@@ -255,11 +264,13 @@ async function retryRead(
 /**
  * Compute the delay before a retry.
  *
- * A 429 or 503 response honors its Retry-After header — whole seconds
- * or an HTTP date, capped at the longest retry sleep — over the
- * backoff, the way cargo applies the header. The backoff itself waits
- * between 500 and 1500 ms before the first retry and grows by 3 s per
- * further retry, capped at the longest retry sleep.
+ * A 429 or 503 response honors its Retry-After header — whole
+ * seconds, a leading plus included, or a future HTTP date, capped at
+ * the longest retry sleep — over the backoff, the way cargo applies
+ * the header and counts an invalid header or one not in the future
+ * as absent. The backoff itself waits between 500 and 1500 ms before
+ * the first retry and grows by 3 s per further retry, capped at the
+ * longest retry sleep.
  *
  * @param attempt The one-based number of the failed attempt
  * @param options The retry's reason and schedule
@@ -282,10 +293,17 @@ function retryDelay(attempt: number, options: RetryOptions): number {
 /**
  * Parse a Retry-After header value into a delay.
  *
- * @param header The Retry-After header value, whole seconds or an
- * HTTP date
+ * Parses the header the way cargo parses it: whole seconds — a
+ * leading plus sign included, values beyond cargo's integer range
+ * counting as invalid — or an HTTP date, which must lie in the
+ * future; a past or present date counts as an absent header, so the
+ * standard backoff applies instead of an immediate retry.
+ *
+ * @param header The Retry-After header value, whole seconds or a
+ * future HTTP date
  * @returns The delay in milliseconds, capped at the longest retry
- * sleep, or undefined when the header is absent or invalid
+ * sleep, or undefined when the header is absent, invalid, or not in
+ * the future
  */
 function parseRetryAfter(header: string | null): number | undefined {
   if (header === null) {
@@ -294,13 +312,17 @@ function parseRetryAfter(header: string | null): number | undefined {
 
   const trimmed = header.trim()
 
-  if (/^\d+$/.test(trimmed)) {
-    return clampRetryDelay(Number.parseInt(trimmed, 10) * 1000)
+  if (/^\+?\d+$/.test(trimmed)) {
+    const seconds = Number.parseInt(trimmed, 10)
+
+    return seconds <= MAX_RETRY_AFTER_SECONDS
+      ? clampRetryDelay(seconds * 1000)
+      : undefined
   }
 
   const retryAt = Date.parse(trimmed)
 
-  if (!Number.isNaN(retryAt)) {
+  if (!Number.isNaN(retryAt) && retryAt > Date.now()) {
     return clampRetryDelay(retryAt - Date.now())
   }
 
@@ -316,6 +338,19 @@ function parseRetryAfter(header: string | null): number | undefined {
  */
 function clampRetryDelay(delay: number): number {
   return Math.min(Math.max(delay, 0), MAX_RETRY_SLEEP_MS)
+}
+
+/**
+ * Release a response body the read abandons.
+ *
+ * Cancels the body so its socket is not pinned until garbage
+ * collection, swallowing a cancellation failure the abandoned read
+ * cannot act on.
+ *
+ * @param response The response whose body the read abandons
+ */
+async function releaseBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined)
 }
 
 /**

@@ -52,6 +52,10 @@ const isIdentical = vi.hoisted(() => vi.fn())
 
 const publishCrate = vi.hoisted(() => vi.fn())
 
+const createSparseIndexClient = vi.hoisted(() => vi.fn())
+
+const resolveNetRetry = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
 }))
@@ -94,6 +98,14 @@ vi.mock(import('@reelout/cargo/probePublishedCrate'), () => ({
 
 vi.mock(import('@reelout/cargo/publishCrate'), () => ({
   publishCrate,
+}))
+
+vi.mock(import('@reelout/cargo/sparseIndex'), () => ({
+  createSparseIndexClient,
+}))
+
+vi.mock(import('@reelout/cargo/resolveNetRetry'), () => ({
+  resolveNetRetry,
 }))
 
 vi.mock(import('@reelout/cargo/resolveCargoToken'), () => ({
@@ -196,6 +208,8 @@ beforeEach(() => {
   assertNoCratesIoSourceReplacement.mockResolvedValue(undefined)
   probePublishedCrate.mockResolvedValue({ status: 'absent' })
   isIdentical.mockResolvedValue(true)
+  createSparseIndexClient.mockReturnValue({})
+  resolveNetRetry.mockResolvedValue(3)
 })
 
 test('stays inactive without a Cargo manifest', async () => {
@@ -745,6 +759,8 @@ test('skips the trusted-publishing exchange when every probe skips the crate', a
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(probeCrateReleasePlan).toHaveBeenCalledTimes(1)
+  expect(assertCratesIoRateLimits).toHaveBeenCalledTimes(1)
+  expect(assertCratesIoRateLimits.mock.calls[0]?.[1]).toEqual([])
   expect(assertExistingCrates).not.toHaveBeenCalled()
   expect(createTrustedPublishingSession).not.toHaveBeenCalled()
   expect(sessionToken).not.toHaveBeenCalled()
@@ -998,6 +1014,55 @@ test('probes and publishes each plan', async () => {
       registryToken: undefined,
     },
   ])
+})
+
+test('builds the sparse index client from the release context', async () => {
+  mountManifest()
+
+  resolveNetRetry.mockResolvedValue(4)
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(createSparseIndexClient).toHaveBeenCalledTimes(1)
+  expect(createSparseIndexClient.mock.calls[0]?.[0]).toEqual({
+    signal: context.signal,
+    retries: 4,
+    logger: context.logger,
+  })
+})
+
+test('checks the rate limits only for the plans the probes left pending', async () => {
+  vol.fromJSON({
+    '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.2"\n',
+    '/repo/b/Cargo.toml': '[package]\nname = "b"\nversion = "1.2.2"\n',
+  })
+
+  const published = createCompletePlan({ name: 'a', location: '.' })
+  const pending = createCompletePlan({ name: 'b', location: './b' })
+
+  context.plans = [published, pending]
+
+  probeCrateReleasePlan.mockImplementation(
+    async (
+      _context: unknown,
+      plan: ReleasePlan,
+      _index: unknown,
+      skipped: Set<ReleasePlan>
+    ) => {
+      if (plan === published) {
+        skipped.add(plan)
+      }
+    }
+  )
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(assertCratesIoRateLimits).toHaveBeenCalledTimes(1)
+  expect(assertCratesIoRateLimits.mock.calls[0]?.[1]).toEqual([pending])
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
 })
 
 test('forwards the allow-dirty and no-verify options to the publish', async () => {
@@ -1315,6 +1380,58 @@ test('leaves the publish error unchanged for the last remaining crate', async ()
   )
 
   expect(publishCrate).toHaveBeenCalledTimes(2)
+})
+
+test('does not count private plans among the crates left unpublished', async () => {
+  vol.fromJSON({
+    '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.2"\n',
+    '/repo/b/Cargo.toml': '[package]\nname = "b"\nversion = "1.2.2"\n',
+    '/repo/c/Cargo.toml': '[package]\nname = "c"\nversion = "1.2.2"\n',
+  })
+
+  context.plans = [
+    createCompletePlan({ name: 'a', location: '.' }),
+    createCompletePlan({ name: 'b', location: './b', private: true }),
+    createCompletePlan({ name: 'c', location: './c' }),
+  ]
+
+  const failure = new Error('mock publish failure')
+
+  publishCrate.mockRejectedValueOnce(failure)
+
+  const error: unknown = await executeReleaseWorkflow(context, [
+    plugin(),
+  ]).catch((err) => err)
+
+  expect(error).toMatchInlineSnapshot(
+    `[Error: Crates "a", "c" were not published because the publish of "a" failed. Re-running the release is safe: published crates are detected and skipped.]`
+  )
+
+  expect((error as Error).cause).toBe(failure)
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+})
+
+test('leaves the publish error unchanged when only private plans follow the failure', async () => {
+  vol.fromJSON({
+    '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.2"\n',
+    '/repo/b/Cargo.toml': '[package]\nname = "b"\nversion = "1.2.2"\n',
+  })
+
+  context.plans = [
+    createCompletePlan({ name: 'a', location: '.' }),
+    createCompletePlan({ name: 'b', location: './b', private: true }),
+  ]
+
+  const failure = new Error('mock publish failure')
+
+  publishCrate.mockRejectedValueOnce(failure)
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toBe(
+    failure
+  )
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
 })
 
 test('publishes private crates without registry checks', async () => {

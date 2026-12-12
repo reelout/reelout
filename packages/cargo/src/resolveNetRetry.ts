@@ -12,9 +12,10 @@ const DEFAULT_NET_RETRY = 3
  * mirroring cargo's `net.retry` lookup.
  *
  * The `CARGO_NET_RETRY` environment variable wins — accepted as a
- * whole, non-negative number spelled with digits only, the way cargo
- * parses it; surrounding whitespace or embedded text invalidates the
- * value. Without the environment variable, the deepest Cargo
+ * whole, non-negative number spelled with digits and an optional
+ * leading plus sign, the way cargo parses it; surrounding whitespace
+ * or embedded text invalidates the value. Without the environment
+ * variable, the deepest Cargo
  * configuration file carrying a valid `net.retry` entry — a whole,
  * non-negative number — wins, following cargo's configuration
  * discovery. Without either, cargo's default of 3 applies.

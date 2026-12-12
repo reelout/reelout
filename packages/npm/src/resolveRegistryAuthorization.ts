@@ -5,6 +5,7 @@ import type { Package, ReleaseContext } from '@reelout/core'
 import { formatError } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
+import { readYarnClassicEnvToken } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
@@ -29,10 +30,16 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * candidate registry itself — an alias domain such as the public npm
  * registry's `registry.yarnpkg.com` host never contributes the other
  * host's credentials — mirroring how the package managers resolve
- * registry credentials. Falls back to an `NPM_TOKEN` bearer token when
- * no ambient credentials exist and the request stays inside the publish
- * registry's path on its origin, so the token is never sent to another
- * host or to a path the registry does not serve.
+ * registry credentials. Yarn Classic then falls back to its environment
+ * registry token — `YARN_AUTH_TOKEN`, or `NPM_AUTH_TOKEN` as its
+ * fallback — which Yarn Classic reads for its publish, outranking a
+ * configured `NPM_TOKEN` the same way its presence keeps the token
+ * uninjected, while other package managers ignore both variables.
+ * Finally falls back to an `NPM_TOKEN` bearer token when no ambient
+ * credentials or Yarn Classic environment token exist, each fallback
+ * gated on the request staying inside the publish registry's path on
+ * its origin, so its token is never sent to another host or to a path
+ * the registry does not serve.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -71,6 +78,25 @@ export async function resolveRegistryAuthorization(
 
   if (authorization) {
     return authorization
+  }
+
+  // Yarn Classic reads its registry token straight from the environment,
+  // and the token's presence keeps a configured NPM_TOKEN from being
+  // injected for the publish, so the environment token outranks it here
+  // too and the release never authenticates a request with a token its
+  // publish does not use.
+  if (packageManager.isYarnClassic) {
+    const envToken = readYarnClassicEnvToken(context.env)
+
+    if (envToken) {
+      const envTokenPublishRegistry =
+        normalizedPublishRegistry ??
+        (await resolvePublishRegistry(context, pkg, packageManager))
+
+      return registryServesRequest(envTokenPublishRegistry, requestUrl)
+        ? `Bearer ${envToken}`
+        : undefined
+    }
   }
 
   const token = context.env.NPM_TOKEN?.trim()
