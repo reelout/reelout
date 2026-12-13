@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.10](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.10.9...%40reelout%2Fcontext%400.10.10) (2026-12-13)
+
+### ⚠ BREAKING CHANGES
+
+- **cargo,npm,yarn:** align registry authentication checks with official registry behavior ([#69](https://github.com/reelout/reelout/issues/69))
+
+### Bug Fixes
+
+- **cargo,npm,yarn:** align registry authentication checks with official registry behavior ([#69](https://github.com/reelout/reelout/issues/69)) ([5db5107](https://github.com/reelout/reelout/commit/5db5107b5b7acc5617db9783d4c977ef6c5e38bd)), closes [pnpm#11495](https://github.com/reelout/reelout/issues/11495) [npm/cli#9379](https://github.com/reelout/reelout/issues/9379) [#9201](https://github.com/reelout/reelout/issues/9201)
+- **core:** include commits behind merges when paging readGitHistory ([#62](https://github.com/reelout/reelout/issues/62)) ([4f7ff9e](https://github.com/reelout/reelout/commit/4f7ff9e8c450e7b2eda4d807994960da08fb3bdf))
+
 ## [0.10.9](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.10.8...%40reelout%2Fcontext%400.10.9) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
