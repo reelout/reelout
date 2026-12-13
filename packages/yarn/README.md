@@ -44,10 +44,12 @@ stays inactive instead, so packages publish through Yarn. The plugin accepts
 `workspace`, `access`, `provenance`, and `stage` options.
 
 Yarn releases authenticate with registry credentials: an `NPM_TOKEN`
-environment variable, ambient `.npmrc` authentication (Yarn Classic), or
-`.yarnrc.yml` credentials (Yarn Berry). Yarn Berry 4.11.0 and newer can also
-publish through OIDC trusted publishing on supported CI platforms — 4.15.0
-or newer on CircleCI, whose OIDC publish support Yarn added later —
+environment variable, Yarn Classic's `YARN_AUTH_TOKEN` or `NPM_AUTH_TOKEN`
+environment registry token, ambient `.npmrc` authentication (Yarn Classic),
+or `.yarnrc.yml` credentials (Yarn Berry). Yarn Berry can also
+publish through OIDC trusted publishing on supported CI platforms — 4.10.3
+or newer on GitHub Actions, 4.11.0 or newer on GitLab CI, and 4.15.0 or
+newer on CircleCI —
 exchanging an identity token with the same registry endpoint as the npm CLI;
 Yarn Classic cannot.
 

@@ -911,13 +911,26 @@ test('rejects a staged npm publish when npm predates staged publishing support',
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerVersion.mockResolvedValue('12.0.1')
+  getPackageManagerVersion.mockResolvedValue('11.14.0')
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
-    'Staged publishing requires npm >= 12.1.0, but "12.0.1" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
+    'Staged publishing requires npm >= 11.15.0, but "11.14.0" was found. Upgrade npm to 11.15.0 or newer, or disable staged publishing, then retry the release.'
   )
 
   expect(execCommand).not.toHaveBeenCalled()
+})
+
+test('publishes a staged npm package once npm reaches the backported stage support', async () => {
+  const context = createMockContext()
+
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  resolvePackageManager.mockResolvedValue('npm')
+  getPackageManagerVersion.mockResolvedValue('11.15.0')
+
+  await publishPackage(context, plan, { stage: true })
+
+  expect(execCommand).toHaveBeenCalledTimes(1)
 })
 
 test('rejects a staged pnpm publish when pnpm predates staged publishing support', async () => {
@@ -960,7 +973,7 @@ test('rejects a staged npm publish when the npm version cannot be resolved', asy
   getPackageManagerVersion.mockResolvedValue(undefined)
 
   await expect(publishPackage(context, plan, { stage: true })).rejects.toThrow(
-    'Staged publishing requires npm >= 12.1.0, but "an unknown version" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
+    'Staged publishing requires npm >= 11.15.0, but "an unknown version" was found. Upgrade npm to 11.15.0 or newer, or disable staged publishing, then retry the release.'
   )
 
   expect(execCommand).not.toHaveBeenCalled()
@@ -1012,7 +1025,7 @@ test('gates the staged publish fallback on the package manager version', async (
   context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   resolvePackageManager.mockResolvedValue('npm')
-  getPackageManagerVersion.mockResolvedValue('12.0.1')
+  getPackageManagerVersion.mockResolvedValue('11.14.0')
 
   await expect(
     fallbackToStagedPublish(
@@ -1023,7 +1036,7 @@ test('gates the staged publish fallback on the package manager version', async (
       new Error('npm error code E_STAGE_REQUIRED')
     )
   ).rejects.toThrow(
-    'Staged publishing requires npm >= 12.1.0, but "12.0.1" was found. Upgrade npm to 12.1.0 or newer, or disable staged publishing, then retry the release.'
+    'Staged publishing requires npm >= 11.15.0, but "11.14.0" was found. Upgrade npm to 11.15.0 or newer, or disable staged publishing, then retry the release.'
   )
 
   expect(execCommand).not.toHaveBeenCalled()

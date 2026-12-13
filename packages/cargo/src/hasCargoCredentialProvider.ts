@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import semver from 'semver'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
 } from './readCargoConfigurationFile'
 import { readCargoConfigurations } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
+import { resolveCargoVersion } from './resolveCargoVersion'
 
 /**
  * The built-in credential provider that reads the registry token from
@@ -56,13 +58,21 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * `cargo:token` default.
  *
  * The credentials file (`$CARGO_HOME/credentials`, or
- * `$CARGO_HOME/credentials.toml` when the extension-less file does
- * not exist, cargo reading the extension-less file when both exist)
- * contributes through cargo 1.100; cargo 1.101 stops reading
- * registry configuration from it, so a provider configured there
- * alone is one cargo 1.101 and later would not use — the function
- * reads the credentials file regardless of the cargo version, so
- * it keeps detecting such a provider — while a provider in a
+ * `$CARGO_HOME/credentials.toml` when the extension-less file does not
+ * exist, cargo reading the extension-less file when both exist)
+ * contributes its `[registry]` provider entries only while the
+ * installed cargo reads registry configuration from it: cargo 1.101
+ * stops reading registry configuration from the credentials file,
+ * keeping only its token, so the resolution probes the installed
+ * cargo's version (`cargo --version`, cached per release) and skips
+ * the credentials file's provider entries once the version reaches
+ * 1.101, matching what that cargo reads. A nightly from before the
+ * change landed still reads registry configuration from the
+ * credentials file, and the version probe cannot tell it from a
+ * nightly that carries the change, so nightlies are approximated by
+ * their version alone. A version the probe cannot resolve keeps the
+ * credentials file contributing, erring toward detecting a provider
+ * the release then does not inject a token into. A provider in a
  * cargo configuration file keeps working across every version.
  *
  * A selection whose providers are all `cargo:token` does not detect:
@@ -82,12 +92,12 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * into any `cargo` command.
  *
  * @param context Release context containing working directory,
- * environment variables, and logger
+ * environment variables, logger, and abort signal
  * @returns True if cargo resolves registry credentials through a
  * credential provider, otherwise false
  */
 export async function hasCargoCredentialProvider(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<boolean> {
   const selection = await resolveCredentialProviderSelection(context)
 
@@ -111,12 +121,12 @@ export async function hasCargoCredentialProvider(
  * logged.
  *
  * @param context Release context containing working directory,
- * environment variables, and logger
+ * environment variables, logger, and abort signal
  * @returns True when the selection includes `cargo:token`, otherwise
  * false
  */
 export async function usesCargoTokenProvider(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<boolean> {
   const selection = await resolveCredentialProviderSelection(context)
 
@@ -141,8 +151,10 @@ export async function usesCargoTokenProvider(
  * resolution does not mirror. A blank entry counts as unset, so a
  * blank `CARGO_REGISTRY_CREDENTIAL_PROVIDER`, or a blank
  * `credential-provider` in a higher-precedence source, leaves a
- * lower source's provider selected, where cargo would carry the
- * blank name into its provider invocation and fail. Otherwise every
+ * lower source's provider selected, where cargo would fail instead
+ * — its configuration read rejecting the blank environment variable
+ * and the blank string form, its provider invocation carrying the
+ * blank name of the array form into it. Otherwise every
  * global provider list applies: the `[registry]`
  * `global-credential-providers` arrays of the cargo configuration
  * files and of the credentials file, and the
@@ -152,12 +164,12 @@ export async function usesCargoTokenProvider(
  * `cargo:token` default cargo falls back to.
  *
  * @param context Release context containing working directory,
- * environment variables, and logger
+ * environment variables, logger, and abort signal
  * @returns The selected provider names, each the first token of its
  * configuration entry
  */
 async function resolveCredentialProviderSelection(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<string[]> {
   const envProvider = readProviderName(
     context.env.CARGO_REGISTRY_CREDENTIAL_PROVIDER
@@ -169,8 +181,17 @@ async function resolveCredentialProviderSelection(
 
   // Cargo, through 1.100, merges the credentials file over the
   // configuration, so its specific provider replaces the
-  // configuration's.
-  const credentials = await readCargoCredentials(context)
+  // configuration's. Cargo 1.101 stops reading registry
+  // configuration from the credentials file, keeping only its token,
+  // so its provider entries no longer reach the selection once the
+  // resolved version reaches 1.101; an unresolved version keeps them
+  // contributing, erring toward detecting a provider.
+  const version = await resolveCargoVersion(context)
+
+  const credentials =
+    version !== undefined && ignoresCredentialsRegistryConfig(version)
+      ? undefined
+      : await readCargoCredentials(context)
 
   const credentialsProvider = readCredentialProvider(credentials)
 
@@ -237,6 +258,32 @@ async function readCargoCredentials(
   )
 
   return readCargoConfigurationFile(context, credentialsFile)
+}
+
+/**
+ * The first cargo version that stops reading registry configuration
+ * from the credentials file, keeping only its token.
+ */
+const CREDENTIALS_REGISTRY_CONFIG_FLOOR = '1.101.0'
+
+/**
+ * Decide whether a cargo version ignores the credentials file's
+ * registry configuration.
+ *
+ * Cargo 1.101 stops reading registry configuration from the
+ * credentials file, so the major and minor version alone decide; a
+ * nightly from before the change landed still reads it, and the
+ * version probe cannot tell that nightly apart.
+ *
+ * @param version The resolved cargo version
+ * @returns True when the version ignores the credentials file's
+ * registry configuration
+ */
+function ignoresCredentialsRegistryConfig(version: string): boolean {
+  return semver.gte(
+    `${semver.major(version)}.${semver.minor(version)}.0`,
+    CREDENTIALS_REGISTRY_CONFIG_FLOOR
+  )
 }
 
 /**

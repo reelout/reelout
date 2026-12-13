@@ -21,6 +21,8 @@ const execCommand = vi.hoisted(() => vi.fn())
 
 const fetchMock = vi.hoisted(() => vi.fn())
 
+const prepareYarnClassicEnv = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command: string, args: readonly string[], options: unknown) =>
     execCommand(command, args, options),
@@ -28,6 +30,7 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
 
 vi.mock(import('@reelout/npm/prepareAuth'), () => ({
   prepareAuth: async () => undefined,
+  prepareYarnClassicEnv,
 }))
 
 beforeEach(() => {
@@ -562,4 +565,54 @@ test('keeps probing through the CLI when the Yarn Berry scope registry matches t
 
     expect(fetchMock).not.toHaveBeenCalled()
   })
+})
+
+test('maps the Yarn Classic environment token onto the version probe', async () => {
+  prepareYarnClassicEnv.mockResolvedValue({
+    'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+    [Symbol.asyncDispose]: async () => {},
+  })
+
+  execCommand.mockImplementationOnce(async () =>
+    JSON.stringify({
+      name: 'a',
+      version: '1.2.3',
+      'dist-tags': { latest: '1.2.3' },
+    })
+  )
+
+  const probe = await probePublishedVersion(context, plan, {
+    name: 'yarn',
+    isYarn: true,
+    isYarnClassic: true,
+  } as PackageManagerInfo)
+
+  expect(probe).toEqual({
+    status: 'published',
+    distTags: { latest: '1.2.3' },
+  })
+
+  expect(prepareYarnClassicEnv).toHaveBeenCalledWith(
+    context,
+    plan.package,
+    NPMJS
+  )
+
+  expect(execCommand).toHaveBeenCalledWith(
+    'npm',
+    ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+    expect.objectContaining({
+      env: expect.objectContaining({
+        'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+      }),
+    })
+  )
+})
+
+test('does not map the Yarn Classic environment token for npm releases', async () => {
+  execCommand.mockImplementationOnce(async () => '{}')
+
+  await probePublishedVersion(context, plan, packageManager)
+
+  expect(prepareYarnClassicEnv).not.toHaveBeenCalled()
 })

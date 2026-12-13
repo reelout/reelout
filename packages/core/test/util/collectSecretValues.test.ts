@@ -24,9 +24,11 @@ test('collects npm and yarn registry token environment values', () => {
     NPM_ID_TOKEN: 'mock-identity-token-value',
     NPM_AUTH_TOKEN: 'mock-auth-token-value',
     YARN_NPM_AUTH_TOKEN: 'mock-yarn-auth-token-value',
+    YARN_AUTH_TOKEN: 'mock-yarn-classic-token-value',
   })
 
   expect(values).toEqual([
+    'mock-yarn-classic-token-value',
     'mock-yarn-auth-token-value',
     'mock-identity-token-value',
     'mock-auth-token-value',

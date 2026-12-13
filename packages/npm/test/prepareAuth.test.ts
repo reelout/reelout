@@ -269,6 +269,95 @@ test('rejects when the active pnpm release predates the dead zone end as a prere
   })
 })
 
+test('rejects with the trusted-publishing remedy when a dead zone pnpm release carries a pre-issued identity token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-identity-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+    )
+  })
+})
+
+test('rejects with the trusted-publishing remedy when a dead zone pnpm release runs on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+    )
+  })
+})
+
+test('skips the injection when the pnpm exchange covers a dead zone release', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+
+    expect(await prepareAuth(context, pkg1, { isPnpm: true })).toBeUndefined()
+  })
+})
+
+test('rejects without the trusted-publishing remedy when the publish registry is not the public npm registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
+    )
+  })
+})
+
 test('rejects when the pnpm version cannot be resolved', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
@@ -630,7 +719,7 @@ test('injects NPM_TOKEN for credential fallbacks whose OIDC environment tokens n
   })
 })
 
-test('keeps skipping authentication for unmarked packages whose OIDC environment tokens authenticate', async () => {
+test('keeps skipping authentication without the shadowed-token warning for unmarked packages whose OIDC environment tokens authenticate', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
@@ -651,6 +740,14 @@ test('keeps skipping authentication for unmarked packages whose OIDC environment
         }
       )
     ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
   })
 })
 
@@ -742,5 +839,288 @@ test('warns about an unmatched publish registry once per release context', async
           )
       )
     ).toHaveLength(2)
+  })
+})
+
+test('warns once per registry when ambient registry credentials shadow the configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.npmjs.org/" take precedence: the release publishes with the ambient credentials.'
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test("warns that Yarn Classic's YARN_AUTH_TOKEN environment registry token shadows the configured NPM_TOKEN", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN is configured, but Yarn Classic's YARN_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials'
+          )
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test("warns that Yarn Classic's NPM_AUTH_TOKEN fallback shadows the configured NPM_TOKEN", async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_AUTH_TOKEN: 'mock-npm-auth-token',
+    }
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `NPM_TOKEN is configured, but Yarn Classic's NPM_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+          )
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('keeps naming ambient registry credentials when they outrank the Yarn Classic environment registry token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      YARN_AUTH_TOKEN: 'mock-yarn-token',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(context, pkg1, { isYarnClassic: true })
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.npmjs.org/" take precedence: the release publishes with the ambient credentials.'
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            `Yarn Classic's YARN_AUTH_TOKEN environment registry token`
+          )
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test('does not warn about shadowed credentials when the OIDC exchange publishes the package', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(
+        context,
+        { location: '.', name: 'a' },
+        { isNpm: true, version: '11.5.1' }
+      )
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
+  })
+})
+
+test('warns about shadowed credentials when the CLI predates the OIDC exchange', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-oidc-token',
+      GITHUB_ACTIONS: 'true',
+    }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    expect(
+      await prepareAuth(
+        context,
+        { location: '.', name: 'a' },
+        { isNpm: true, version: '11.5.0' }
+      )
+    ).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('warns again for a second registry whose ambient credentials shadow the configured NPM_TOKEN', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    await mkdir(path.join(cwd, 'b'))
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmmirror.com/:_authToken=mock-mirror-token'
+    )
+
+    await writeFile(
+      path.join(cwd, 'b', '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-ambient-token'
+    )
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://registry.npmmirror.com' },
+      })
+    )
+
+    await writeFile(
+      path.join(cwd, 'b', 'package.json'),
+      JSON.stringify({ name: 'b', version: '1.2.3' })
+    )
+
+    const pkgB = { location: 'b' } as Package
+
+    expect(await prepareAuth(context, pkg1, {})).toBeUndefined()
+
+    expect(await prepareAuth(context, pkgB, {})).toBeUndefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes(
+            'for "https://registry.npmmirror.com/" take precedence'
+          )
+      )
+    ).toHaveLength(1)
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('for "https://registry.npmjs.org/" take precedence')
+      )
+    ).toHaveLength(1)
+  })
+})
+
+test('does not warn about shadowed credentials when the NPM_TOKEN is injected', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = { NPM_TOKEN: 'mock-npm-token' }
+
+    expect(await prepareAuth(context, pkg1, { isNpm: true })).toBeDefined()
+
+    expect(
+      logger.mock.calls.filter(
+        ([message]) =>
+          typeof message === 'string' &&
+          message.includes('take precedence: the release publishes')
+      )
+    ).toHaveLength(0)
   })
 })

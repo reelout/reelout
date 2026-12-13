@@ -469,6 +469,9 @@ importers:
       hosted-git-info:
         specifier: 'catalog:'
         version: 10.1.1
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.6
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -476,6 +479,9 @@ importers:
       '@types/hosted-git-info':
         specifier: 'catalog:'
         version: 3.0.5(patch_hash=616ae92eb507f046d0b7d17bc011ac39f690bc88e2a027543b9740cdc9709bfd)
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.8.0
 
   packages/cli:
     dependencies:

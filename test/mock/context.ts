@@ -12,13 +12,18 @@ import { createConsola, LogLevels } from 'consola/core'
 import { Writable } from 'node:stream'
 import { beforeEach, vi, type Mock } from 'vitest'
 
+const createSink = () =>
+  new Writable({
+    write: (_chunk: unknown, _encoding: BufferEncoding, callback) => callback(),
+  })
+
 export const createMockContext = (): ReleaseContext => ({
   cwd: '/repo',
   env: {},
   today: '2026-01-01',
   signal: undefined,
-  stdout: new Writable(),
-  stderr: new Writable(),
+  stdout: createSink(),
+  stderr: createSink(),
   logger: createMockLogger(),
   repository: null,
   ref: { type: 'branch', name: 'main' },

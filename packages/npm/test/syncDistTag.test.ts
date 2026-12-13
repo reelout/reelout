@@ -14,6 +14,8 @@ const NPMJS = 'https://registry.npmjs.org'
 
 const execCommand = vi.hoisted(() => vi.fn())
 
+const prepareYarnClassicEnv = vi.hoisted(() => vi.fn())
+
 const resolvePublishRegistry = vi.hoisted(() => vi.fn())
 
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
@@ -23,6 +25,7 @@ vi.mock(import('@reelout/core/util/execCommand'), () => ({
 
 vi.mock(import('@reelout/npm/prepareAuth'), () => ({
   prepareAuth: async () => undefined,
+  prepareYarnClassicEnv,
 }))
 
 vi.mock(import('@reelout/npm/resolvePublishRegistry'), () => ({
@@ -141,4 +144,45 @@ test('syncs the configured release channel dist-tag', async () => {
     ['dist-tag', 'add', 'a@1.2.3', 'next', '--registry', NPMJS],
     expect.objectContaining({ cwd: packageDir })
   )
+})
+
+test('maps the Yarn Classic environment token onto the spawned dist-tag command', async () => {
+  prepareYarnClassicEnv.mockResolvedValue({
+    'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+    [Symbol.asyncDispose]: async () => {},
+  })
+
+  await syncDistTag(
+    context,
+    plan,
+    createPackageManager({
+      name: 'yarn',
+      isNpm: false,
+      isYarn: true,
+      isYarnClassic: true,
+    }),
+    {}
+  )
+
+  expect(prepareYarnClassicEnv).toHaveBeenCalledWith(
+    context,
+    plan.package,
+    NPMJS
+  )
+
+  expect(execCommand).toHaveBeenCalledWith(
+    'npm',
+    ['dist-tag', 'add', 'a@1.2.3', 'latest', '--registry', NPMJS],
+    expect.objectContaining({
+      env: expect.objectContaining({
+        'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+      }),
+    })
+  )
+})
+
+test('does not map the Yarn Classic environment token for other package managers', async () => {
+  await syncDistTag(context, plan, createPackageManager(), {})
+
+  expect(prepareYarnClassicEnv).not.toHaveBeenCalled()
 })

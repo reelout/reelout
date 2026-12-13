@@ -4,7 +4,11 @@
 import type { ReleaseContext } from '@reelout/core'
 import semver from 'semver'
 import type { PackageManagerInfo } from './inspectPackageManager'
-import { getTokenInjectionFailure } from './prepareAuth'
+import {
+  getTestedCredentialSource,
+  getTokenInjectionFailure,
+  type TestedCredentialSource,
+} from './prepareAuth'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
 
 /**
@@ -30,8 +34,11 @@ const PNPM_CREDENTIAL_READING_HINT =
  * credentials.
  *
  * Reports the recorded reason the `NPM_TOKEN` could not be injected for
- * the registry instead of the generic invalid-credentials message, so a
- * skipped injection surfaces its own diagnosis, appends the pnpm
+ * the registry, or the credential source the rejected lookup tested —
+ * the injected `NPM_TOKEN`, the ambient registry credentials, or Yarn
+ * Classic's environment registry token — instead of the generic
+ * invalid-credentials message, so a skipped injection or a shadowed
+ * token surfaces its own diagnosis, appends the pnpm
  * configuration-reading hint for a pnpm 11 or newer release without an
  * `NPM_TOKEN` whose rejected lookup ran through the pnpm CLI, and
  * carries the rejected lookup's error as the cause.
@@ -52,7 +59,12 @@ export async function credentialRejectionError(
   packageManager?: Partial<PackageManagerInfo>
 ): Promise<Error> {
   const message =
-    getTokenInjectionFailure(context, registry) ?? INVALID_CREDENTIALS_MESSAGE
+    getTokenInjectionFailure(context, registry) ??
+    describeTestedCredentialSource(
+      context,
+      getTestedCredentialSource(context, registry)
+    ) ??
+    INVALID_CREDENTIALS_MESSAGE
 
   if (packageManager?.isPnpm && !context.env.NPM_TOKEN?.trim()) {
     const version =
@@ -66,4 +78,39 @@ export async function credentialRejectionError(
   }
 
   return new Error(message, { cause: error })
+}
+
+/**
+ * Describe the credential source a rejected registry lookup tested.
+ *
+ * Names the credentials that actually failed — the injected `NPM_TOKEN`,
+ * the ambient registry credentials, or Yarn Classic's environment
+ * registry token — instead of the generic invalid-credentials message,
+ * and mentions the configured `NPM_TOKEN` the ambient registry
+ * credentials shadow, so a shadowed token surfaces its own diagnosis.
+ *
+ * @param context Release context carrying the tested source
+ * @param source The tested credential source, when one was recorded
+ * @returns The diagnosis for the tested credential source, or undefined
+ * when no source was recorded
+ */
+function describeTestedCredentialSource(
+  context: ReleaseContext,
+  source: TestedCredentialSource | undefined
+): string | undefined {
+  if (source === 'injected') {
+    return 'The injected NPM_TOKEN is invalid or expired.'
+  }
+
+  if (source === 'ambient') {
+    return context.env.NPM_TOKEN?.trim()
+      ? 'The ambient registry credentials are invalid or expired. They take precedence over the configured NPM_TOKEN.'
+      : 'The ambient registry credentials are invalid or expired.'
+  }
+
+  if (source === 'yarn-classic-env') {
+    return 'The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.'
+  }
+
+  return undefined
 }

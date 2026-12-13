@@ -248,11 +248,10 @@ test('requests the identity token from GitHub Actions with the npm audience', as
     mockIdentityToken('mock-id-token')
     mockExchange()
 
-    await verifyTrustedPublishing(
-      context,
-      [createPlan({ name: 'a' })],
-      createPackageManager('pnpm')
-    )
+    await verifyTrustedPublishing(context, [createPlan({ name: 'a' })], {
+      ...createPackageManager('pnpm'),
+      version: '11.0.7',
+    })
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
       'https://github-actions-token/?audience=npm%3Aregistry.npmjs.org'

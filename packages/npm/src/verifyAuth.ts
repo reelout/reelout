@@ -13,7 +13,12 @@ import {
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isAuthenticatedRequestRejected } from './isCredentialRejection'
-import { prepareAuth, type PrepareAuthEnv } from './prepareAuth'
+import {
+  markTestedCredentialSource,
+  prepareAuth,
+  prepareYarnClassicEnv,
+  type PrepareAuthEnv,
+} from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { markVerifiedRegistryCredentials } from './verifiedRegistryCredentials'
 
@@ -33,11 +38,12 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * publishes with OIDC environment tokens — npm and pnpm releases
  * wherever their CLI attempts the trusted-publishing exchange: npm
  * from 11.5.1 on GitHub Actions and GitLab CI and from 11.11.0 on
- * CircleCI, and pnpm from 11.0.0 on GitHub Actions and GitLab CI and
- * from 11.0.7 with a pre-issued `NPM_ID_TOKEN` anywhere — and Yarn
- * Berry releases only when a supported CI platform issued them, the
- * resolved Yarn release is 4.11.0 or newer — 4.15.0 or newer on
- * CircleCI, whose OIDC publish support Yarn added later — and no
+ * CircleCI, and pnpm from 11.0.7 on GitHub Actions and GitLab CI and
+ * with a pre-issued `NPM_ID_TOKEN` anywhere — and Yarn Berry releases
+ * only when a supported CI platform issued them, the resolved Yarn
+ * release is 4.10.3 or newer on GitHub Actions, 4.11.0 or newer on
+ * GitLab CI, or 4.15.0 or newer on CircleCI, whose OIDC publish
+ * support Yarn added later — and no
  * ambient registry credentials take precedence — `token` when
  * `NPM_TOKEN` or ambient registry credentials exist, and `none` when no
  * credentials are configured. Yarn Classic releases never classify as
@@ -48,7 +54,11 @@ export type AuthKind = 'none' | 'oidc' | 'token'
  * are published, reporting rejected credentials as invalid, missing
  * package manager executables as a command failure, and other failures
  * as an unreachable registry; OIDC tokens are trusted without
- * verification.
+ * verification. Yarn Classic's `whoami` pre-flight — which the npm CLI
+ * runs — maps the `YARN_AUTH_TOKEN`, or `NPM_AUTH_TOKEN`, environment
+ * token onto the npm CLI's registry token key when npm configuration
+ * carries no credentials for the registry, so the pre-flight sees the
+ * credentials Yarn Classic publishes with.
  *
  * The `oidc` classification is deliberately registry-agnostic.
  * Verification runs before packages are discovered, and a release may
@@ -134,7 +144,10 @@ function registryUnreachableMessage(registry: string): string {
  * configuration kept the token from being injected — a missing
  * package manager executable is rethrown naming the command, and any
  * other failure is rethrown naming the unreachable registry, so a network
- * outage is not misreported as a credentials problem. A successful
+ * outage is not misreported as a credentials problem. Yarn Classic's
+ * environment registry token is mapped onto the npm CLI's registry token
+ * key when no token was injected, so the `whoami` command authenticates
+ * with the credentials Yarn Classic publishes with. A successful
  * validation is recorded for the release, so later registry lookups can
  * tell that registry's authentication errors for missing packages apart
  * from rejected credentials.
@@ -154,6 +167,32 @@ async function assertRegistryAuth(
 ): Promise<void> {
   const registry = await resolvePublishRegistry(context, pkg, packageManager)
 
+  // Yarn Classic reads its registry token straight from the environment,
+  // while the npm CLI spawned for the pre-flight resolves registry
+  // credentials only from npm configuration, so the environment token is
+  // mapped onto the npm CLI's registry token key unless npm configuration
+  // already carries credentials for the registry.
+  await using yarnClassicEnv =
+    packageManager.isYarnClassic && env === undefined
+      ? await prepareYarnClassicEnv(context, pkg, registry)
+      : undefined
+
+  // The `whoami` pre-flight tests the injected `NPM_TOKEN`, Yarn
+  // Classic's environment registry token, or the ambient registry
+  // credentials, in that order, so a rejected pre-flight reports the
+  // credentials that actually failed.
+  markTestedCredentialSource(
+    context,
+    registry,
+    env !== undefined
+      ? 'injected'
+      : yarnClassicEnv !== undefined
+        ? 'yarn-classic-env'
+        : 'ambient'
+  )
+
+  const whoamiEnv = { ...context.env, ...env, ...yarnClassicEnv }
+
   const command = packageManager.isYarnBerry
     ? 'yarn'
     : packageManager.isPnpm
@@ -164,7 +203,7 @@ async function assertRegistryAuth(
     if (packageManager.isYarnBerry) {
       await execCommand(command, ['npm', 'whoami', '--publish'], {
         cwd: context.cwd,
-        env: { ...context.env, ...env },
+        env: whoamiEnv,
         signal: context.signal,
       })
 
@@ -175,7 +214,7 @@ async function assertRegistryAuth(
 
     await execCommand(command, ['whoami', '--registry', registry], {
       cwd: context.cwd,
-      env: { ...context.env, ...env },
+      env: whoamiEnv,
       signal: context.signal,
     })
   } catch (error) {

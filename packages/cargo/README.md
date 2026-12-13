@@ -67,7 +67,7 @@ Key exports include:
 - **Publishing** — `publishCrate`, `packLocalCrate`, `probeCrateReleasePlan`, and `recoverFromAlreadyPublishedRejection`.
 - **Manifests** — `readCargoToml`, `bumpCargoManifests`, and `loadCargoPackages`.
 - **Lockfile** — `refreshCargoLock`.
-- **Registry** — `resolveCargoToken`, `assertCratesIoDefaultRegistry`, `assertExistingCrates`, `verifyTrustedPublishing`, `createTrustedPublishingSession`, `verifyPublishAccess`, and `createSparseIndexClient`.
+- **Registry** — `resolveCargoToken`, `resolveCargoVersion`, `resolveNetRetry`, `assertCratesIoDefaultRegistry`, `assertExistingCrates`, `assertCratesIoRateLimits`, `verifyTrustedPublishing`, `createTrustedPublishingSession`, and `createSparseIndexClient`.
 
 ## Documentation
 

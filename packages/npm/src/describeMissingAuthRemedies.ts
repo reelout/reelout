@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import { hasTrustedPublishingAuth } from './hasAuth'
+import {
+  MINIMUM_YARN_CIRCLECI_OIDC_VERSION,
+  MINIMUM_YARN_GITHUB_ACTIONS_OIDC_VERSION,
+  MINIMUM_YARN_GITLAB_OIDC_VERSION,
+  hasTrustedPublishingAuth,
+} from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 
 /**
@@ -34,7 +39,7 @@ export function describeMissingAuthRemedies(
 
   if (packageManager.isYarnClassic && hasTrustedPublishingAuth(context.env)) {
     remedies.push(
-      'OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.11.0 or newer (4.15.0 or newer on CircleCI), or provide NPM_TOKEN or ambient ".npmrc" registry credentials.'
+      `OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry ${MINIMUM_YARN_GITHUB_ACTIONS_OIDC_VERSION} or newer (${MINIMUM_YARN_GITLAB_OIDC_VERSION} or newer on GitLab CI, ${MINIMUM_YARN_CIRCLECI_OIDC_VERSION} or newer on CircleCI), or provide a registry token through NPM_TOKEN, YARN_AUTH_TOKEN, or NPM_AUTH_TOKEN, or ambient ".npmrc" registry credentials.`
     )
   }
 
