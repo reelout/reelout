@@ -202,7 +202,7 @@ test('honors the Retry-After delay of 429 responses', async () => {
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
   expect(sleep).toHaveBeenCalledTimes(1)
-  expect(sleep).toHaveBeenCalledWith(2000)
+  expect(sleep).toHaveBeenCalledWith(2000, undefined)
 })
 
 test('honors the Retry-After delay of 503 responses', async () => {
@@ -213,7 +213,7 @@ test('honors the Retry-After delay of 503 responses', async () => {
 
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
-  expect(sleep).toHaveBeenCalledWith(1000)
+  expect(sleep).toHaveBeenCalledWith(1000, undefined)
 })
 
 test('caps long Retry-After delays', async () => {
@@ -224,7 +224,7 @@ test('caps long Retry-After delays', async () => {
 
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
-  expect(sleep).toHaveBeenCalledWith(10_000)
+  expect(sleep).toHaveBeenCalledWith(10_000, undefined)
 })
 
 test('parses future HTTP-date Retry-After values into capped delays', async () => {
@@ -236,7 +236,7 @@ test('parses future HTTP-date Retry-After values into capped delays', async () =
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
   expect(sleep).toHaveBeenCalledTimes(1)
-  expect(sleep).toHaveBeenCalledWith(10_000)
+  expect(sleep).toHaveBeenCalledWith(10_000, undefined)
 })
 
 test('ignores past HTTP-date Retry-After values, the way cargo does', async () => {
@@ -280,7 +280,7 @@ test('accepts plus-prefixed Retry-After seconds', async () => {
   await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
 
   expect(sleep).toHaveBeenCalledTimes(1)
-  expect(sleep).toHaveBeenCalledWith(2000)
+  expect(sleep).toHaveBeenCalledWith(2000, undefined)
 })
 
 test('ignores Retry-After seconds beyond the range cargo parses', async () => {
@@ -478,6 +478,43 @@ test('does not retry after the release aborts', async () => {
 
   expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(sleep).not.toHaveBeenCalled()
+})
+
+test('ends an in-flight retry sleep when the release aborts', async () => {
+  vi.useFakeTimers()
+
+  try {
+    const controller = new AbortController()
+
+    errorResponse(429, '10')
+
+    fetchMock.mockImplementation((_url: unknown, init?: RequestInit) =>
+      Promise.reject(
+        init?.signal?.aborted
+          ? new Error('This operation was aborted')
+          : new Error('mock network failure')
+      )
+    )
+
+    const client = createSparseIndexClient({
+      signal: controller.signal,
+      retries: 2,
+    })
+
+    const records = client.getRecords('a')
+
+    await vi.advanceTimersByTimeAsync(100)
+
+    controller.abort()
+
+    await expect(records).rejects.toThrow(
+      'The sparse index could not be read for crate "a": This operation was aborted'
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('rejects when a record is not valid JSON', async () => {

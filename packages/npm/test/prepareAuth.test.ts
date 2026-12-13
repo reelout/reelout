@@ -269,6 +269,46 @@ test('rejects when the active pnpm release predates the dead zone end as a prere
   })
 })
 
+test('rejects with the trusted-publishing remedy when a dead zone pnpm release carries a pre-issued identity token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      NPM_ID_TOKEN: 'mock-identity-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+    )
+  })
+})
+
+test('rejects with the trusted-publishing remedy when a dead zone pnpm release runs on GitHub Actions', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+    )
+  })
+})
+
 test('rejects when the pnpm version cannot be resolved', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

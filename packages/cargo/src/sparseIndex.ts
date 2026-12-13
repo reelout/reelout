@@ -53,7 +53,10 @@ export interface SparseIndexLogger {
 
 /** Options for creating a sparse index client. */
 export interface SparseIndexClientOptions {
-  /** Abort signal of the release; an aborted release stops retrying. */
+  /**
+   * Abort signal of the release; an aborted release stops retrying,
+   * and the default retry sleep ends at the abort.
+   */
   signal?: AbortSignal | undefined
 
   /**
@@ -64,9 +67,10 @@ export interface SparseIndexClientOptions {
 
   /**
    * Delay function the client sleeps between retries, receiving the
-   * delay in milliseconds; defaults to a timer-based sleep.
+   * delay in milliseconds and the release's abort signal; defaults to
+   * a timer-based sleep that an aborted release ends early.
    */
-  sleep?: ((ms: number) => Promise<void>) | undefined
+  sleep?: ((ms: number, signal?: AbortSignal) => Promise<void>) | undefined
 
   /** Logger receiving a warning for every retried read. */
   logger?: SparseIndexLogger | undefined
@@ -130,6 +134,7 @@ export function createSparseIndexClient(
           error,
           logger: options.logger,
           maxAttempts,
+          signal: options.signal,
         })
 
         continue
@@ -160,6 +165,7 @@ export function createSparseIndexClient(
           retryAfter: response.headers?.get('retry-after') ?? null,
           logger: options.logger,
           maxAttempts,
+          signal: options.signal,
         })
 
         continue
@@ -184,6 +190,7 @@ export function createSparseIndexClient(
           error,
           logger: options.logger,
           maxAttempts,
+          signal: options.signal,
         })
 
         continue
@@ -237,6 +244,9 @@ interface RetryOptions {
 
   /** Total number of attempts, including the first. */
   maxAttempts: number
+
+  /** Abort signal of the release, which the retry sleep ends early at. */
+  signal?: AbortSignal | undefined
 }
 
 /**
@@ -250,7 +260,7 @@ interface RetryOptions {
 async function retryRead(
   name: string,
   attempt: number,
-  sleep: (ms: number) => Promise<void>,
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>,
   options: RetryOptions
 ): Promise<void> {
   const delay = retryDelay(attempt, options)
@@ -264,7 +274,7 @@ async function retryRead(
     `Retrying the sparse index read for crate "${name}" after ${reason} in ${Math.round(delay)} ms (attempt ${attempt + 1} of ${options.maxAttempts}).`
   )
 
-  await sleep(delay)
+  await sleep(delay, options.signal)
 }
 
 /**
@@ -398,11 +408,29 @@ function httpReadError(name: string, status: number): Error {
  * Sleep for a delay, the default between sparse index retries.
  *
  * @param ms The delay in milliseconds
- * @returns A promise that resolves when the delay elapsed
+ * @param signal The release's abort signal, which ends the sleep early
+ * @returns A promise that resolves when the delay elapsed or the
+ * signal aborted
  */
-const defaultSleep = (ms: number): Promise<void> =>
+const defaultSleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
-    setTimeout(resolve, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }
+
+    const timer = setTimeout((): void => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+
+    if (signal?.aborted === true) {
+      onAbort()
+      return
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
 
 /**

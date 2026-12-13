@@ -442,10 +442,14 @@ export function readYarnClassicEnvToken(
 /**
  * Determine whether GitHub Actions or GitLab CI is running.
  *
+ * Exported for callers that need pnpm's platform detection.
+ *
  * @param env Environment variables to inspect
  * @returns True if either platform's CI environment is active
  */
-function isGitHubActionsOrGitLabCI(env: Readonly<NodeJS.ProcessEnv>): boolean {
+export function isGitHubActionsOrGitLabCI(
+  env: Readonly<NodeJS.ProcessEnv>
+): boolean {
   return isGitHubActions(env) || isTruthyString(env.GITLAB_CI)
 }
 

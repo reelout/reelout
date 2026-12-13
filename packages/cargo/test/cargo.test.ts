@@ -1331,6 +1331,32 @@ test('fails the release before the token exchange when the crates.io rate limits
   expect(publishCrate).not.toHaveBeenCalled()
 })
 
+test('fails a dry run before the token exchange when the crates.io rate limits are exceeded', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue({ status: 'missing' })
+
+  hasTrustedPublishingAuth.mockReturnValue(true)
+
+  context.dryRun = true
+
+  context.plans = [createCompletePlan()]
+
+  const failure = new Error(
+    'The release would publish 6 new crates, but crates.io accepts at most 5 new crate publishes per 10 minutes, so publishing would fail partway. Reduce the release to at most 5 new crates, or wait for the rate-limit window to reset, then retry the release.'
+  )
+
+  assertCratesIoRateLimits.mockRejectedValue(failure)
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toBe(
+    failure
+  )
+
+  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
+  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
+})
+
 test('names the crates left unpublished when a publish fails partway', async () => {
   vol.fromJSON({
     '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.2"\n',

@@ -52,6 +52,17 @@ test('ignores invalid CARGO_NET_RETRY values', async () => {
   })
 })
 
+test('falls back to the configured net.retry when CARGO_NET_RETRY is invalid', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { CARGO_NET_RETRY: 'abc', HOME: home }
+    context.cwd = home
+
+    await writeConfiguration(path.join(home, '.cargo'), '[net]\nretry = 5')
+
+    await expect(resolveNetRetry(context)).resolves.toBe(5)
+  })
+})
+
 test('accepts CARGO_NET_RETRY at the largest value cargo parses', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { CARGO_NET_RETRY: '4294967295', HOME: home }
