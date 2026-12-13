@@ -301,10 +301,59 @@ test('rejects with the trusted-publishing remedy when a dead zone pnpm release r
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
     }
 
-    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
 
     await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
-      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.0.7 or newer to publish through trusted publishing, then retry the release.'
+    )
+  })
+})
+
+test('skips the injection when the pnpm exchange covers a dead zone release', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+
+    expect(await prepareAuth(context, pkg1, { isPnpm: true })).toBeUndefined()
+  })
+})
+
+test('rejects without the trusted-publishing remedy when the publish registry is not the public npm registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    await writeFile(
+      path.join(cwd, 'package.json'),
+      JSON.stringify({
+        name: 'a',
+        version: '1.2.3',
+        publishConfig: { registry: 'https://npm.pkg.github.com' },
+      })
+    )
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.0.0')
+
+    await expect(prepareAuth(context, pkg1, { isPnpm: true })).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.0.0: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
     )
   })
 })

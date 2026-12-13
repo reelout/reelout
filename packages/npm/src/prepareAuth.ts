@@ -27,6 +27,7 @@ import {
 import { packageDirectory } from './packageDirectory'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import {
+  DEFAULT_REGISTRY,
   DEFAULT_YARN_REGISTRY,
   resolvePublishRegistry,
 } from './resolvePublishRegistry'
@@ -295,10 +296,12 @@ export function getTestedCredentialSource(
  * @param packageManager Information about the active package manager
  * @returns Disposable environment object or undefined when skipping auth
  * @throws If the active pnpm release is one of the pnpm 11 releases
- * before 11.6.0, which read no URL-scoped environment credential keys —
- * naming the trusted-publishing remedy, upgrading pnpm to 11.0.7 or
- * newer, when OIDC environment tokens cover the publish — or if the
- * pnpm version cannot be resolved to rule those releases out
+ * before 11.6.0, which read no URL-scoped environment credential
+ * keys, unless the CLI's exchange covers the environment and registry
+ * — naming the trusted-publishing remedy, upgrading pnpm to 11.0.7 or
+ * newer, only when the resolved pnpm predates it and OIDC environment
+ * tokens cover the publish — or if the pnpm version cannot be
+ * resolved to rule those releases out
  */
 export async function prepareAuth(
   context: ReleaseContext,
@@ -403,13 +406,29 @@ export async function prepareAuth(
     }
 
     if (isInPnpmEnvCredentialDeadZone(version)) {
-      const trustedPublishing =
+      // The versioned flows skip the injection when the CLI's exchange
+      // covers the environment and registry; resolving the version here
+      // realigns this path with them, so a trusted-publishing publish is
+      // not aborted for a token it would never receive.
+      if (
+        usesOidcTrustedPublishing(
+          { ...packageManager, version },
+          context.env,
+          registry
+        )
+      ) {
+        return
+      }
+
+      const upgradeUnlocksTrustedPublishing =
+        semver.lt(version, MINIMUM_PNPM_OIDC_VERSION) &&
+        normalizeRegistry(registry) === DEFAULT_REGISTRY &&
         hasTrustedPublishingAuth(context.env) &&
         (isGitHubActionsOrGitLabCI(context.env) ||
           Boolean(context.env.NPM_ID_TOKEN?.trim()))
 
       throw new Error(
-        trustedPublishing
+        upgradeUnlocksTrustedPublishing
           ? `NPM_TOKEN could not be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to ${MINIMUM_PNPM_OIDC_VERSION} or newer to publish through trusted publishing, then retry the release.`
           : `NPM_TOKEN could not be injected for pnpm ${version}: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.`
       )
