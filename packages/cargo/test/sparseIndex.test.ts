@@ -399,6 +399,20 @@ test('cancels the abandoned response body of non-spurious failures', async () =>
   expect(cancel).toHaveBeenCalledTimes(1)
 })
 
+test('swallows a response body cancellation failure when a 404 reports the crate absent', async () => {
+  const cancel = vi.fn(async () => {
+    throw new Error('mock cancel failure')
+  })
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 404, body: { cancel } })
+
+  const client = createSparseIndexClient()
+
+  await expect(client.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  expect(cancel).toHaveBeenCalledTimes(1)
+})
+
 test('retries response body read failures until the index responds', async () => {
   bodyFailureResponse()
   indexResponse(['{"vers": "0.1.0", "cksum": "checksum-a", "yanked": false}'])
@@ -506,6 +520,47 @@ test('ends an in-flight retry sleep when the release aborts', async () => {
     await vi.advanceTimersByTimeAsync(100)
 
     controller.abort()
+
+    await expect(records).rejects.toThrow(
+      'The sparse index could not be read for crate "a": This operation was aborted'
+    )
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('resolves the retry sleep immediately when the release aborted before it', async () => {
+  vi.useFakeTimers()
+
+  try {
+    const controller = new AbortController()
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      body: {
+        cancel: async () => {
+          controller.abort()
+        },
+      },
+    })
+
+    fetchMock.mockImplementation((_url: unknown, init?: RequestInit) =>
+      Promise.reject(
+        init?.signal?.aborted
+          ? new Error('This operation was aborted')
+          : new Error('mock network failure')
+      )
+    )
+
+    const client = createSparseIndexClient({
+      signal: controller.signal,
+      retries: 1,
+    })
+
+    const records = client.getRecords('a')
 
     await expect(records).rejects.toThrow(
       'The sparse index could not be read for crate "a": This operation was aborted'
