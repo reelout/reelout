@@ -173,6 +173,46 @@ export async function hasConfiguredAuth(
 }
 
 /**
+ * The configured registry credential source a release found.
+ *
+ * - `ambient`: the ambient registry credentials — an `.npmrc` entry or
+ *   a Yarn registry configuration.
+ * - `yarn-classic-env`: Yarn Classic's `YARN_AUTH_TOKEN` — or
+ *   `NPM_AUTH_TOKEN` — environment registry token.
+ */
+export type ConfiguredCredentialSource = 'ambient' | 'yarn-classic-env'
+
+/**
+ * Resolve the configured registry credential source for a package.
+ *
+ * Resolves the package's publish registry, then returns the configured
+ * registry credentials that take precedence over a configured
+ * `NPM_TOKEN` — the ambient registry credentials, or Yarn Classic's
+ * environment registry token — so callers can name the winning source,
+ * ignoring OIDC environment tokens, which never resolve.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
+ * @returns The configured credential source, or undefined when no
+ * configured registry credentials exist
+ */
+export async function resolveConfiguredAuth(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>
+): Promise<ConfiguredCredentialSource | undefined> {
+  const registry = await resolvePublishRegistry(context, pkg, packageManager)
+
+  return resolveConfiguredAuthForRegistry(
+    context,
+    pkg,
+    packageManager,
+    registry
+  )
+}
+
+/**
  * Determine whether a Yarn Berry release publishes with configured
  * registry credentials, which take precedence over its OIDC environment
  * tokens.
@@ -204,25 +244,6 @@ export async function prefersConfiguredYarnAuth(
  * Determine whether configured registry credentials exist for a resolved
  * registry.
  *
- * Yarn Berry releases resolve credentials from Yarn configuration — scope
- * settings, registry settings, and the top-level settings, which apply to
- * any registry without a registry-specific entry, mirroring how Yarn
- * itself resolves npmAuthToken and npmAuthIdent values — while every
- * other package manager resolves them from the npm configuration's
- * registry credentials. Yarn Classic releases additionally count the
- * `YARN_AUTH_TOKEN` — and `NPM_AUTH_TOKEN` as its fallback —
- * environment variables, which Yarn Classic reads directly, with
- * npm configuration credentials still taking precedence over them.
- * pnpm releases read that npm configuration
- * more narrowly from pnpm 11 on — no npm global configuration file,
- * and no `${ENV}` expansion in a project `.npmrc` since 11.6 — so a
- * detection through npm's semantics can overestimate the credentials
- * pnpm itself sees; the credential pre-flight catches the difference,
- * though it reports invalid credentials rather than the narrower
- * reads behind them. Both lookups anchor at the package directory,
- * so per-package credential files apply first and workspace-level
- * configuration still applies through the loaders' ancestor resolution.
- *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
  * @param packageManager Information about the active package manager
@@ -235,6 +256,52 @@ async function hasConfiguredAuthForRegistry(
   packageManager: Partial<PackageManagerInfo>,
   registry: string
 ): Promise<boolean> {
+  return (
+    (await resolveConfiguredAuthForRegistry(
+      context,
+      pkg,
+      packageManager,
+      registry
+    )) !== undefined
+  )
+}
+
+/**
+ * Resolve the configured registry credential source for a resolved
+ * registry.
+ *
+ * Yarn Berry releases resolve ambient credentials from Yarn
+ * configuration — scope settings, registry settings, and the top-level
+ * settings, which apply to any registry without a registry-specific
+ * entry, mirroring how Yarn itself resolves npmAuthToken and
+ * npmAuthIdent values — while every other package manager resolves
+ * them from the npm configuration's registry credentials. Yarn Classic
+ * releases fall back to the `YARN_AUTH_TOKEN` — and `NPM_AUTH_TOKEN`
+ * as its fallback — environment variables, which Yarn Classic reads
+ * directly, with npm configuration credentials still taking precedence
+ * over them. pnpm releases read that npm configuration more narrowly
+ * from pnpm 11 on — no npm global configuration file, and no `${ENV}`
+ * expansion in a project `.npmrc` since 11.6 — so a detection through
+ * npm's semantics can overestimate the credentials pnpm itself sees;
+ * the credential pre-flight catches the difference, though it reports
+ * invalid credentials rather than the narrower reads behind them. Both
+ * lookups anchor at the package directory, so per-package credential
+ * files apply first and workspace-level configuration still applies
+ * through the loaders' ancestor resolution.
+ *
+ * @param context Release context containing environment and working directory
+ * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
+ * @param registry The package's resolved publish registry
+ * @returns The configured credential source, or undefined when no
+ * configured registry credentials exist
+ */
+async function resolveConfiguredAuthForRegistry(
+  context: ReleaseContext,
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>,
+  registry: string
+): Promise<ConfiguredCredentialSource | undefined> {
   if (packageManager.isYarnBerry) {
     const hasTokenOrIdent = (
       config: YarnConfigurationSection | null | undefined
@@ -252,7 +319,7 @@ async function hasConfiguredAuthForRegistry(
     )
 
     if (hasTokenOrIdent(scopeConfiguration)) {
-      return true
+      return 'ambient'
     }
 
     // Credentials configured under the registry's alias host do not
@@ -265,16 +332,16 @@ async function hasConfiguredAuthForRegistry(
     )
 
     if (hasTokenOrIdent(registryConfiguration)) {
-      return true
+      return 'ambient'
     }
 
     // Mirror Yarn's getAuthConfiguration: only registries without their
     // own npmRegistries entry fall back to the top-level credentials.
     if (registryConfiguration === null) {
-      return hasTokenOrIdent(configuration)
+      return hasTokenOrIdent(configuration) ? 'ambient' : undefined
     }
 
-    return false
+    return undefined
   }
 
   const config = await loadConfigOrFail(context, pkg)
@@ -282,16 +349,20 @@ async function hasConfiguredAuthForRegistry(
   const credentials = config.getCredentialsByURI(registry)
 
   if (credentials.token || credentials.auth) {
-    return true
+    return 'ambient'
   }
 
   // Yarn Classic reads its registry token straight from the environment,
   // without npm configuration, so its environment variables count as
   // configured credentials for its releases alone.
-  return (
+  if (
     packageManager.isYarnClassic === true &&
     readYarnClassicEnvToken(context.env) !== undefined
-  )
+  ) {
+    return 'yarn-classic-env'
+  }
+
+  return undefined
 }
 
 /**

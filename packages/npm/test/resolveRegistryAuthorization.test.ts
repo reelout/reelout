@@ -334,6 +334,23 @@ test('falls back to the Yarn Classic environment registry token for a request th
   })
 })
 
+test('falls back to the Yarn Classic environment registry token against the derived publish registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        yarnClassic,
+        'https://registry.npmjs.org/a',
+        undefined
+      )
+    ).toBe('Bearer mock-yarn-token')
+  })
+})
+
 test("falls back to Yarn Classic's NPM_AUTH_TOKEN when YARN_AUTH_TOKEN is absent", async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

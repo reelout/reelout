@@ -428,12 +428,13 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
             // More crates remain unpublished after this failure: name
             // them so the operator knows re-running the release is
             // safe — published crates are detected and skipped. Only
-            // a complete plan can fail — publishCrate skips the rest
-            // without a fallible step — so the fallback branch never
-            // runs; it just keeps the typing honest.
-            const unpublished = isCompleteReleasePlan(plan)
-              ? publishQueue.slice(publishQueue.indexOf(plan) + 1)
-              : []
+            // a complete plan fails a publish — publishCrate skips the
+            // rest without a fallible step — so the failed plan sits in
+            // the complete-plan queue and the plans behind it are the
+            // crates a re-run can still publish.
+            const unpublished = publishQueue.slice(
+              publishQueue.findIndex((queued) => queued === plan) + 1
+            )
 
             if (unpublished.length > 0) {
               throw new Error(
