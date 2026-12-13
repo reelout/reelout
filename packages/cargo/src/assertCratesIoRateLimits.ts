@@ -25,6 +25,13 @@ const MAX_UPDATED_CRATES = 30
  * on their own when the registry rejects a publish. Dry runs check as
  * well: failing before anything is published is their purpose.
  *
+ * The check stays heuristic: it counts only this release's pending
+ * plans against crates.io's default limits, holding no state of the
+ * registry's windows, and a crates.io deployment configures its own
+ * limits and enforces further ones — a daily new-version limit among
+ * them — so a release under these limits can still be rejected
+ * server-side.
+ *
  * @param context Release context containing strict mode and logger
  * @param plans The complete release plans pending publish
  * @param index The shared sparse index client

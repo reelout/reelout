@@ -22,15 +22,14 @@ export interface CargoConfiguration {
  * Walks cargo's configuration discovery the way cargo merges it: the
  * configuration of every `.cargo` directory between the filesystem
  * root and the working directory, shallower directories before deeper
- * ones, with the home configuration (`$CARGO_HOME/config`, or
+ * ones. The home configuration (`$CARGO_HOME/config`, or
  * `$CARGO_HOME/config.toml` when the extension-less file does not
  * exist, cargo preferring the extension-less file when both exist;
- * `CARGO_HOME` defaults to `~/.cargo`) participating at its
- * position in that chain when the cargo home is one of the `.cargo`
- * directories the chain holds — the default `~/.cargo` of a working
- * directory under the home — and read first, lowest precedence,
- * otherwise, the way cargo probes the home configuration after the
- * ancestor chain.
+ * `CARGO_HOME` defaults to `~/.cargo`) takes its position in that
+ * chain when the cargo home is one of the `.cargo` directories the
+ * chain holds — the default `~/.cargo` of a working directory under
+ * the home — so the chain alone discovers it once; otherwise it is
+ * read before the chain, at cargo's lowest precedence.
  * Each directory contributes one configuration file, and a file that
  * is missing, unreadable, or unparseable yields undefined data while
  * keeping its place in the discovery order.

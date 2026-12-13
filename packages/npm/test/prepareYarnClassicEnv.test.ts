@@ -65,6 +65,18 @@ test('returns undefined when the npm configuration already authenticates the reg
   expect(await prepareYarnClassicEnv(context, pkg, NPMJS)).toBeUndefined()
 })
 
+test('returns undefined when the npm configuration carries basic credentials', async () => {
+  const context = createMockContext()
+
+  context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+
+  loadConfig.mockResolvedValue({
+    getCredentialsByURI: () => ({ auth: 'dXNlcjpwYXNz' }),
+  })
+
+  expect(await prepareYarnClassicEnv(context, pkg, NPMJS)).toBeUndefined()
+})
+
 test('still maps the token when the npm configuration cannot be loaded', async () => {
   const context = createMockContext()
 

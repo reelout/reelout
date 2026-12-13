@@ -78,6 +78,24 @@ test('reports absent crates for 404 responses', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
+test('reports absent crates for 410 and 451 responses', async () => {
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 410 })
+
+  const gone = createSparseIndexClient()
+
+  await expect(gone.getRecords('a')).resolves.toEqual({ status: 'absent' })
+
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 451 })
+
+  const restricted = createSparseIndexClient()
+
+  await expect(restricted.getRecords('a')).resolves.toEqual({
+    status: 'absent',
+  })
+
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
 test('maps crate names to their sparse index paths', async () => {
   fetchMock.mockResolvedValue({ ok: false, status: 404 })
 

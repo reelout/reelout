@@ -90,10 +90,11 @@ export interface SparseIndexClientOptions {
  * backoff between 500 and 1500 ms, later backoffs growing by 3 s each
  * and capped at 10 s. A 429 or 503 response honors its Retry-After
  * header — whole seconds, a leading plus included, or a future HTTP
- * date, capped at 10 s — over the backoff. A 404 response reports the
- * crate absent without retrying, other client errors fail the read
- * without retrying, and neither record parse failures nor an aborted
- * release retry.
+ * date, capped at 10 s — over the backoff. A 404, 410, or 451
+ * response reports the crate absent without retrying, the statuses
+ * cargo's own sparse index read maps to not-found; other client
+ * errors fail the read without retrying, and neither record parse
+ * failures nor an aborted release retry.
  *
  * @param options Client options carrying the release abort signal,
  * the retry count, the retry sleep, and the retry logger
@@ -133,7 +134,11 @@ export function createSparseIndexClient(
         continue
       }
 
-      if (response.status === 404) {
+      if (
+        response.status === 404 ||
+        response.status === 410 ||
+        response.status === 451
+      ) {
         await releaseBody(response)
 
         return { status: 'absent' }
@@ -302,6 +307,12 @@ function retryDelay(attempt: number, options: RetryOptions): number {
  * on purpose: a future date in another format `Date.parse` accepts
  * is honored where cargo falls back to the backoff, and conforming
  * HTTP dates parse the same in both.
+ *
+ * The WHATWG Headers interface the value came through joins
+ * duplicate `Retry-After` headers into one comma-separated value,
+ * which parses as neither seconds nor a date, so a non-conformant
+ * response carrying more than one such header falls back to the
+ * backoff where cargo would honor its first header.
  *
  * @param header The Retry-After header value, whole seconds or a
  * future HTTP date

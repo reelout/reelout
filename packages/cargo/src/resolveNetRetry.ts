@@ -24,6 +24,11 @@ const MAX_NET_RETRY = 4_294_967_295
  * configuration discovery. Without either, cargo's default of 3
  * applies.
  *
+ * An invalid value parts ways with cargo here: cargo fails the
+ * release at its configuration read, refusing a value it cannot
+ * parse, where this resolution counts the invalid value as unset and
+ * falls back to the next source.
+ *
  * @param context Release context containing working directory,
  * environment variables, and logger
  * @returns The number of additional attempts per network request

@@ -151,8 +151,10 @@ export async function usesCargoTokenProvider(
  * resolution does not mirror. A blank entry counts as unset, so a
  * blank `CARGO_REGISTRY_CREDENTIAL_PROVIDER`, or a blank
  * `credential-provider` in a higher-precedence source, leaves a
- * lower source's provider selected, where cargo would carry the
- * blank name into its provider invocation and fail. Otherwise every
+ * lower source's provider selected, where cargo would fail instead
+ * — its configuration read rejecting the blank environment variable
+ * and the blank string form, its provider invocation carrying the
+ * blank name of the array form into it. Otherwise every
  * global provider list applies: the `[registry]`
  * `global-credential-providers` arrays of the cargo configuration
  * files and of the credentials file, and the
