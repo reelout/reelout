@@ -87,12 +87,14 @@ export const MINIMUM_NPM_CIRCLECI_OIDC_VERSION = '11.11.0'
  * token with the registry itself
  * (https://github.com/pnpm/pnpm/releases/tag/v11.0.0) on GitHub
  * Actions and GitLab CI, where pnpm releases before it delegated the
- * publish to the npm CLI — but its native publish broke the exchange
- * (https://github.com/pnpm/pnpm/issues/11566,
- * https://github.com/pnpm/pnpm/issues/11513) until 11.0.7, the release
- * of https://github.com/pnpm/pnpm/pull/11495, which also reads a
- * pre-issued `NPM_ID_TOKEN` on any platform — so 11.0.7 is the first
- * release whose exchange works everywhere pnpm attempts it.
+ * publish to the npm CLI — but its native publish skipped the
+ * exchange as soon as static registry credentials such as an
+ * `_authToken` existed, with no way for the exchanged token to
+ * override them, until 11.0.7, the release of
+ * https://github.com/pnpm/pnpm/pull/11495, which lets the exchange
+ * take precedence over a static `_authToken` and reads a pre-issued
+ * `NPM_ID_TOKEN` on any platform — so 11.0.7 is the first release
+ * whose exchange works everywhere pnpm attempts it.
  */
 export const MINIMUM_PNPM_OIDC_VERSION = '11.0.7'
 
