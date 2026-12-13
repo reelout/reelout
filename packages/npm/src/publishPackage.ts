@@ -76,8 +76,8 @@ function warnYarnClassicUnsupported(
  *
  * The npm minimum follows `npm stage publish`: the `npm stage` command
  * family that https://github.com/npm/cli/pull/9201 implemented was
- * released with npm 12.0.0 and reached the 11.x line through the
- * 11.15.0 backport of https://github.com/npm/cli/pull/9379.
+ * released with npm 12.0.0 and reached the 11.x line through
+ * https://github.com/npm/cli/pull/9379, the 11.15.0 backport.
  */
 const MINIMUM_STAGE_CLI_VERSIONS: Readonly<Record<PackageManager, string>> = {
   npm: '11.15.0',

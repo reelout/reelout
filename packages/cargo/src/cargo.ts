@@ -119,10 +119,8 @@ export interface PluginOptions {
  *   token for a short-lived crates.io publish token, re-exchanging a
  *   fresh token whenever the current one ages out and retrying the
  *   crate once, with a renewed token, when the registry refuses the
- *   token mid-publish, and injects it into `cargo publish`, skipping
- *   the registry checks because trusted-publishing tokens carry no
- *   user; releases whose probes skip every crate never exchange a
- *   token. Dry runs perform the same probe and token exchange — the
+ *   token mid-publish, and injects it into `cargo publish`; releases
+ *   whose probes skip every crate never exchange a token. Dry runs perform the same probe and token exchange — the
  *   exchange runs even when every probe skips, verifying trusted
  *   publishing end to end — warning when the exchange consumed a
  *   single-use pre-issued identity token, but discarding the exchanged

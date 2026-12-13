@@ -129,6 +129,17 @@ test('ignores invalid net.retry values', async () => {
   })
 })
 
+test('accepts an integral-valued float net.retry where cargo rejects it', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+    context.cwd = home
+
+    await writeConfiguration(path.join(home, '.cargo'), '[net]\nretry = 6.0')
+
+    await expect(resolveNetRetry(context)).resolves.toBe(6)
+  })
+})
+
 test('accepts net.retry at the largest value cargo parses', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

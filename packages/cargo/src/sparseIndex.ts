@@ -76,8 +76,8 @@ export interface SparseIndexClientOptions {
  * Create a per-run client for the crates.io sparse index.
  *
  * Reads crate version records over the sparse index protocol, caching
- * each crate's result so the publish-access probe and the rate-limit
- * check share a single request. `reload` bypasses the cache for
+ * each crate's result so the published-version probe, the rate-limit
+ * check, and the existing-crates assert share a single request. `reload` bypasses the cache for
  * recovery after an already-published rejection, when the index may
  * have changed since the first read. Each request aborts after the
  * sparse index request timeout or when the release aborts. Failed

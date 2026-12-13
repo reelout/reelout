@@ -27,7 +27,11 @@ const MAX_NET_RETRY = 4_294_967_295
  * An invalid value parts ways with cargo here: cargo fails the
  * release at its configuration read, refusing a value it cannot
  * parse, where this resolution counts the invalid value as unset and
- * falls back to the next source.
+ * falls back to the next source. An integral-valued TOML float such
+ * as `3.0` diverges in the opposite direction: the TOML parse erases
+ * its distinction from a whole number, so this resolution accepts
+ * the integer value where cargo rejects the float at its
+ * configuration read.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
