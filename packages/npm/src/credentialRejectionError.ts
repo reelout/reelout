@@ -40,10 +40,12 @@ const PNPM_CREDENTIAL_READING_HINT =
  * Classic's environment registry token — instead of the generic
  * invalid-credentials message, so a skipped injection, a shadowed
  * token, or an ambient credential left as an unexpanded `${NAME}`
- * placeholder by an unset variable surfaces its own diagnosis, appends
- * the pnpm configuration-reading hint for a pnpm 11 or newer release
- * without an `NPM_TOKEN` whose rejected lookup ran through the pnpm
- * CLI, and carries the rejected lookup's error as the cause.
+ * placeholder — an unset variable, or an escaped `\${NAME}` the
+ * expansion keeps verbatim whatever the variable holds — surfaces its
+ * own diagnosis, appends the pnpm configuration-reading hint for a
+ * pnpm 11 or newer release without an `NPM_TOKEN` whose rejected lookup
+ * ran through the pnpm CLI, and carries the rejected lookup's error as
+ * the cause.
  *
  * @param context Release context carrying the injection state
  * @param registry Registry URL the rejected lookup ran against

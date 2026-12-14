@@ -679,6 +679,7 @@ test('warns when the credential-provider configuration will ignore the resolved 
   resolveCargoToken.mockResolvedValue({
     status: 'resolved',
     token: 'mock-registry-token',
+    source: 'CARGO_REGISTRY_TOKEN environment variable',
   })
 
   usesCargoTokenProvider.mockResolvedValue(false)
@@ -712,6 +713,7 @@ test('does not warn when the credential-provider configuration keeps the resolve
   resolveCargoToken.mockResolvedValue({
     status: 'resolved',
     token: 'mock-registry-token',
+    source: 'CARGO_REGISTRY_TOKEN environment variable',
   })
 
   usesCargoTokenProvider.mockResolvedValue(true)
