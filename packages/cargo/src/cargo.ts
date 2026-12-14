@@ -34,6 +34,7 @@ import { resolveCargoToken } from './resolveCargoToken'
 import { resolveGitRepositoryFromCargoManifest } from './resolveGitRepositoryFromCargoManifest'
 import { resolveNetRetry } from './resolveNetRetry'
 import { createSparseIndexClient } from './sparseIndex'
+import { verifyCratesIoToken } from './verifyCratesIoToken'
 import {
   createTrustedPublishingSession,
   hasPreIssuedIdentityToken,
@@ -78,7 +79,7 @@ export interface PluginOptions {
  * - `configure`: Resolves and attaches Git repository metadata from the
  *   root Cargo manifest, checks the `cargo` command, failing in strict
  *   mode or skipping the publish phase when credentials or the command
- *   are missing. A resolved registry token wins, warning when cargo's
+ *   are missing. A resolved registry token wins — warning when cargo's
  *   credential-provider configuration will ignore it; without one, a
  *   detected cargo credential provider lets cargo authenticate itself
  *   with no token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
@@ -93,6 +94,18 @@ export interface PluginOptions {
  *   root `Cargo.toml` leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
+ * - `verify`: Skips when the plugin is inactive, the configure stage
+ *   skipped the publish phase — no registry authentication was found
+ *   or the `cargo` command is missing — or no plan is publishable.
+ *   Asserts, before any manifest is written, that cargo's default
+ *   registry is crates.io and the crates.io source is not replaced —
+ *   ReelOut publishes crates to crates.io only — failing fast with no
+ *   release state left behind, and verifies the resolved registry
+ *   token against the registry's `me` endpoint when cargo's
+ *   credential-provider configuration uses it: cargo never validates
+ *   a static token before publishing, so a token crates.io rejects as
+ *   malformed or unknown fails the release here, naming the source it
+ *   was resolved from.
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
  *   crate versions and internal dependency ranges in `Cargo.toml`
  *   files (skipped in dry-run) and refreshes `Cargo.lock` with
@@ -108,13 +121,11 @@ export interface PluginOptions {
  *   recovers when an identical version was published concurrently,
  *   and a publish that fails with crates still pending fails naming
  *   the crates left unpublished, because re-running the release
- *   safely skips the crates the registry already holds. Fails fast
- *   when cargo's default registry is not crates.io or the crates.io
- *   source is replaced.
+ *   safely skips the crates the registry already holds.
  *   Credential-provider releases publish through cargo's own
  *   authentication, with no token injected. For trusted-publishing
  *   releases, once a probe leaves a crate to publish, first asserts
- *   that every planned crate already exists — trusted-publishing
+ *   that every pending crate already exists — trusted-publishing
  *   tokens cannot create new crates — then exchanges the OIDC identity
  *   token for a short-lived crates.io publish token, re-exchanging a
  *   fresh token whenever the current one ages out and retrying the
@@ -125,8 +136,8 @@ export interface PluginOptions {
  *   exchange runs even when every probe skips, verifying trusted
  *   publishing end to end — warning when the exchange consumed a
  *   single-use pre-issued identity token, but discarding the exchanged
- *   token, so nothing is uploaded. Skips entirely when
- *   configure-stage verification found no registry authentication.
+ *   token, so nothing is uploaded. Skips entirely when the configure
+ *   stage skipped the publish phase.
  *
  * @param options Configuration options for Cargo workspace discovery and
  * publishing behavior.
@@ -137,6 +148,8 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
   let publishSkipped = false
 
   let registryToken: string | undefined
+
+  let registryTokenSource: string | undefined
 
   let usesCredentialProvider = false
 
@@ -179,6 +192,12 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
               'Cargo will ignore the resolved registry token: the credential-provider configuration does not include the cargo:token provider, and publishing will authenticate through the configured credential provider instead.'
             )
           )
+        } else {
+          // The token is verified in the verify stage, where the plans
+          // show whether the release publishes crates at all: a release
+          // that publishes none never uses the token, so it must not
+          // fail on one.
+          registryTokenSource = tokenResolution.source
         }
       } else if (await hasCargoCredentialProvider(context)) {
         usesCredentialProvider = true
@@ -275,6 +294,50 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       return next(context)
     },
+    verify: async (context, next) => {
+      if (!active) {
+        context.logger.debug(
+          'Cargo verification was skipped: no Cargo workspace was found.'
+        )
+
+        return next(context)
+      }
+
+      if (publishSkipped) {
+        context.logger.debug(
+          'Cargo verification was skipped during configuration.'
+        )
+
+        return next(context)
+      }
+
+      const publishable = context.plans.filter((plan) =>
+        isCompleteReleasePlan(plan)
+      )
+
+      if (publishable.length === 0) {
+        return next(context)
+      }
+
+      // ReelOut publishes crates to crates.io only, so the default
+      // registry and the crates.io source are asserted before any
+      // manifest is written: a misconfigured registry fails the
+      // release with no release state left behind.
+      await assertCratesIoDefaultRegistry(context)
+
+      await assertNoCratesIoSourceReplacement(context)
+
+      // Cargo never validates a static registry token before
+      // publishing — the first `cargo publish` reports a rejected
+      // token only after the whole release reached the registry — so
+      // the token is verified against the registry before any
+      // manifest is written.
+      if (registryToken !== undefined && registryTokenSource !== undefined) {
+        await verifyCratesIoToken(context, registryToken, registryTokenSource)
+      }
+
+      return next(context)
+    },
     publish: async (context, next) => {
       if (!active) {
         context.logger.debug(
@@ -315,10 +378,6 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           )
         }
 
-        await assertCratesIoDefaultRegistry(context)
-
-        await assertNoCratesIoSourceReplacement(context)
-
         for (const plan of publishable) {
           await probeCrateReleasePlan(context, plan, index, skipped)
         }
@@ -331,7 +390,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           (pending.length > 0 || context.dryRun)
 
         if (trustedPublishing) {
-          await assertExistingCrates(publishable, index)
+          await assertExistingCrates(pending, index)
         }
 
         await assertCratesIoRateLimits(context, pending, index)

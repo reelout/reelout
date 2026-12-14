@@ -6,13 +6,15 @@ import { formatError } from '@reelout/core'
 /**
  * Match registry errors that report rejected credentials.
  *
- * Yarn Berry answers a rejected token with `Invalid authentication`, a
- * missing token with `No authentication configured for request`, and a
- * wrong one-time password with `Invalid OTP token`, so those phrases join
- * the npm and pnpm rejection codes.
+ * Yarn Berry answers a rejected token with `Invalid authentication` and
+ * a missing token with `No authentication configured for request`, so
+ * those phrases join the npm and pnpm rejection codes. A wrong
+ * one-time password is left out: it reports a one-time-password
+ * requirement, not rejected credentials, so `isOtpRejection` classifies
+ * it instead.
  */
 const AUTH_REJECTED_PATTERN =
-  /E401|ENEEDAUTH|401 Unauthorized|Response Code: 401|Unable to authenticate|not logged in|ERR_PNPM_WHOAMI_UNAUTHORIZED|Failed to find the current user: 401|Invalid authentication|No authentication configured for request|Invalid OTP token/i
+  /E401|ENEEDAUTH|401 Unauthorized|Response Code: 401|Unable to authenticate|not logged in|ERR_PNPM_WHOAMI_UNAUTHORIZED|Failed to find the current user: 401|Invalid authentication|No authentication configured for request/i
 
 /**
  * Match credential rejections beyond the shared rejection phrases.

@@ -31,6 +31,7 @@ const plugin = {
   discover: vi.fn((ctx, next) => next(ctx)),
   analyze: vi.fn((ctx, next) => next(ctx)),
   build: vi.fn((ctx, next) => next(ctx)),
+  verify: vi.fn((ctx, next) => next(ctx)),
   write: vi.fn((ctx, next) => next(ctx)),
   publish: vi.fn((ctx, next) => next(ctx)),
   finalize: vi.fn((ctx, next) => next(ctx)),
@@ -96,6 +97,7 @@ test('executes all workflow hooks with empty release plans when no packages are 
   expect(plugin.discover).toHaveBeenCalledTimes(1)
   expect(plugin.analyze).toHaveBeenCalledTimes(1)
   expect(plugin.build).toHaveBeenCalledTimes(1)
+  expect(plugin.verify).toHaveBeenCalledTimes(1)
   expect(plugin.write).toHaveBeenCalledTimes(1)
   expect(plugin.publish).toHaveBeenCalledTimes(1)
   expect(plugin.finalize).toHaveBeenCalledTimes(1)
@@ -115,6 +117,7 @@ test('executes all workflow hooks with empty release plans when no packages are 
     'discover',
     'analyze',
     'build',
+    'verify',
     'write',
     'publish',
     'finalize',
@@ -143,6 +146,7 @@ test('forwards discovered packages to finalize hook context when package discove
   expect(plugin.discover).toHaveBeenCalledTimes(1)
   expect(plugin.analyze).toHaveBeenCalledTimes(1)
   expect(plugin.build).toHaveBeenCalledTimes(1)
+  expect(plugin.verify).toHaveBeenCalledTimes(1)
   expect(plugin.write).toHaveBeenCalledTimes(1)
   expect(plugin.publish).toHaveBeenCalledTimes(1)
   expect(plugin.finalize).toHaveBeenCalledTimes(1)
@@ -169,6 +173,7 @@ test('forwards discovered packages to finalize hook context when package discove
     'discover',
     'analyze',
     'build',
+    'verify',
     'write',
     'publish',
     'finalize',
@@ -216,6 +221,7 @@ test('prints release summary report when packages are scheduled for release', as
   expect(plugin.discover).toHaveBeenCalledTimes(1)
   expect(plugin.analyze).toHaveBeenCalledTimes(1)
   expect(plugin.build).toHaveBeenCalledTimes(1)
+  expect(plugin.verify).toHaveBeenCalledTimes(1)
   expect(plugin.write).toHaveBeenCalledTimes(1)
   expect(plugin.publish).toHaveBeenCalledTimes(1)
   expect(plugin.finalize).toHaveBeenCalledTimes(1)
@@ -268,6 +274,7 @@ test('prints release summary report when packages are scheduled for release', as
     'discover',
     'analyze',
     'build',
+    'verify',
     'write',
     'publish',
     'finalize',
@@ -318,6 +325,7 @@ test('prints directory labels in the release summary when scheduled packages are
   expect(plugin.discover).toHaveBeenCalledTimes(1)
   expect(plugin.analyze).toHaveBeenCalledTimes(1)
   expect(plugin.build).toHaveBeenCalledTimes(1)
+  expect(plugin.verify).toHaveBeenCalledTimes(1)
   expect(plugin.write).toHaveBeenCalledTimes(1)
   expect(plugin.publish).toHaveBeenCalledTimes(1)
   expect(plugin.finalize).toHaveBeenCalledTimes(1)
@@ -371,6 +379,7 @@ test('prints directory labels in the release summary when scheduled packages are
     'discover',
     'analyze',
     'build',
+    'verify',
     'write',
     'publish',
     'finalize',
@@ -631,6 +640,7 @@ test('runs finalize after reverse-onion rollbacks when a phase hook throws', asy
   expect(plugin.discover).toHaveBeenCalledTimes(1)
   expect(plugin.analyze).toHaveBeenCalledTimes(1)
   expect(plugin.build).toHaveBeenCalledTimes(1)
+  expect(plugin.verify).toHaveBeenCalledTimes(1)
   expect(plugin.write).toHaveBeenCalledTimes(1)
   expect(plugin.publish).toHaveBeenCalledTimes(0)
   expect(plugin.finalize).toHaveBeenCalledTimes(1)
@@ -639,6 +649,7 @@ test('runs finalize after reverse-onion rollbacks when a phase hook throws', asy
     'discover',
     'analyze',
     'build',
+    'verify',
     'write',
     'finalize',
   ])

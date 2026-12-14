@@ -98,6 +98,7 @@ export const RELEASE_HOOK_NAMES = [
   'discover',
   'analyze',
   'build',
+  'verify',
   'write',
   'publish',
   'finalize',

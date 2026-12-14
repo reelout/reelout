@@ -11,6 +11,10 @@ import {
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
 import semver from 'semver'
+import {
+  credentialPlaceholderVariable,
+  markAmbientCredentialPlaceholder,
+} from './ambientCredentialPlaceholder'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
@@ -289,7 +293,14 @@ async function hasConfiguredAuthForRegistry(
  * invalid credentials rather than the narrower reads behind them. Both
  * lookups anchor at the package directory, so per-package credential
  * files apply first and workspace-level configuration still applies
- * through the loaders' ancestor resolution.
+ * through the loaders' ancestor resolution. The npm-configuration
+ * branch also records the environment variable an ambient credential
+ * references as an unexpanded `${NAME}` placeholder — npm's
+ * configuration expansion keeps such a placeholder verbatim when the
+ * variable is not set, and an escaped `\${NAME}` placeholder verbatim
+ * regardless of the variable — so a rejected lookup reports the
+ * variable behind the credential that the expansion left
+ * unsubstituted.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -349,6 +360,13 @@ async function resolveConfiguredAuthForRegistry(
   const config = await loadConfigOrFail(context, pkg)
 
   const credentials = config.getCredentialsByURI(registry)
+
+  markAmbientCredentialPlaceholder(
+    context,
+    registry,
+    credentialPlaceholderVariable(credentials.token) ??
+      credentialPlaceholderVariable(credentials.auth)
+  )
 
   if (credentials.token || credentials.auth) {
     return 'ambient'

@@ -25,7 +25,11 @@ const writeCredentials = async (home: string, credentials: string) => {
   await writeCargoFile(home, 'credentials.toml', credentials)
 }
 
-const resolved = (token: string) => ({ status: 'resolved', token })
+const resolved = (token: string, source: string) => ({
+  status: 'resolved',
+  token,
+  source,
+})
 
 const missing = { status: 'missing' }
 
@@ -48,7 +52,7 @@ test('prefers the CARGO_REGISTRY_TOKEN environment variable', async () => {
   context.env = { CARGO_REGISTRY_TOKEN: '  mock-registry-token  ' }
 
   await expect(resolveCargoToken(context)).resolves.toEqual(
-    resolved('mock-registry-token')
+    resolved('mock-registry-token', 'CARGO_REGISTRY_TOKEN environment variable')
   )
 })
 
@@ -79,7 +83,7 @@ test('falls back to the cargo credentials file', async () => {
     await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('credentials-token')
+      resolved('credentials-token', credentialsSource(home))
     )
   })
 })
@@ -95,7 +99,10 @@ test('prefers CARGO_HOME for the credentials file', async () => {
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('credentials-token')
+      resolved(
+        'credentials-token',
+        `[registry] token of the credentials file "${path.join(cargoHome, 'credentials.toml')}"`
+      )
     )
   })
 })
@@ -109,7 +116,7 @@ test('falls back to the system home directory', async () => {
     await writeCredentials(mockHome, '[registry]\ntoken = "credentials-token"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('credentials-token')
+      resolved('credentials-token', credentialsSource(mockHome))
     )
   })
 })
@@ -184,7 +191,7 @@ test('reads the legacy credentials file without an extension', async () => {
     await writeCargoFile(home, 'credentials', '[registry]\ntoken = "legacy"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy')
+      resolved('legacy', credentialsSource(home, 'credentials'))
     )
   })
 })
@@ -197,7 +204,7 @@ test('prefers the legacy credentials file over credentials.toml', async () => {
     await writeCredentials(home, '[registry]\ntoken = "toml"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy')
+      resolved('legacy', credentialsSource(home, 'credentials'))
     )
   })
 })
@@ -241,7 +248,10 @@ test('reads the top-level token of the legacy credentials layout', async () => {
     await writeCargoFile(home, 'credentials', 'token = "legacy-top-level"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy-top-level')
+      resolved(
+        'legacy-top-level',
+        topLevelCredentialsSource(home, 'credentials')
+      )
     )
   })
 })
@@ -253,7 +263,7 @@ test('reads the top-level token of the legacy credentials layout from credential
     await writeCredentials(home, 'token = "legacy-top-level"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy-top-level')
+      resolved('legacy-top-level', topLevelCredentialsSource(home))
     )
   })
 })
@@ -268,7 +278,7 @@ test('prefers the registry table token over the top-level token', async () => {
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('registry-table')
+      resolved('registry-table', credentialsSource(home))
     )
   })
 })
@@ -324,7 +334,7 @@ test('reads the token from config.toml', async () => {
     await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "config"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('config')
+      resolved('config', configSource(home))
     )
   })
 })
@@ -336,7 +346,7 @@ test('reads the token from the legacy config file without an extension', async (
     await writeCargoFile(home, 'config', '[registry]\ntoken = "legacy"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy')
+      resolved('legacy', configSource(home, 'config'))
     )
   })
 })
@@ -349,7 +359,7 @@ test('prefers the legacy config file over config.toml', async () => {
     await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "toml"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('legacy')
+      resolved('legacy', configSource(home, 'config'))
     )
   })
 })
@@ -380,7 +390,9 @@ test('prefers credentials.toml over config.toml', async () => {
     await writeCredentials(home, '[registry]\ntoken = "toml"')
     await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "config"')
 
-    await expect(resolveCargoToken(context)).resolves.toEqual(resolved('toml'))
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('toml', credentialsSource(home))
+    )
   })
 })
 
@@ -400,7 +412,7 @@ test('reads the token from a project-level config.toml', async () => {
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('project')
+      resolved('project', configSource(project))
     )
   })
 })
@@ -427,7 +439,7 @@ test('prefers a deeper project config over a shallower one', async () => {
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('project')
+      resolved('project', configSource(project))
     )
   })
 })
@@ -449,7 +461,7 @@ test('prefers the project config over the home config', async () => {
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('project')
+      resolved('project', configSource(project))
     )
   })
 })
@@ -466,7 +478,9 @@ test('keeps the home config token when the project config carries none', async (
     await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "home"')
     await writeCargoFile(project, 'config.toml', '[other]\nkey = "value"')
 
-    await expect(resolveCargoToken(context)).resolves.toEqual(resolved('home'))
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('home', configSource(home))
+    )
   })
 })
 
@@ -505,7 +519,7 @@ test('resolves a deeper configuration token over a shallower blank one', async (
     )
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('project')
+      resolved('project', configSource(project))
     )
   })
 })
@@ -522,7 +536,7 @@ test('reads the token from a project-level config file without an extension', as
     await writeCargoFile(project, 'config', '[registry]\ntoken = "project"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('project')
+      resolved('project', configSource(project, 'config'))
     )
   })
 })
@@ -540,7 +554,9 @@ test('ranks the home configuration token above a shallower ancestor configuratio
     await writeCargoFile(base, 'config.toml', '[registry]\ntoken = "base"')
     await writeCargoFile(home, 'config.toml', '[registry]\ntoken = "home"')
 
-    await expect(resolveCargoToken(context)).resolves.toEqual(resolved('home'))
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('home', configSource(home))
+    )
   })
 })
 
@@ -551,7 +567,7 @@ test('treats an empty CARGO_HOME as unset', async () => {
     await writeCredentials(home, '[registry]\ntoken = "credentials-token"')
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
-      resolved('credentials-token')
+      resolved('credentials-token', credentialsSource(home))
     )
   })
 })

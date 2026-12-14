@@ -72,9 +72,11 @@ npm and pnpm publish through their native dry-run mode; Yarn Classic has
 none, so its publish step is skipped with a warning.
 
 Dry runs still verify credentials and publish access against the real
-registries, and their token exchanges consume pre-issued identity tokens
-(`NPM_ID_TOKEN`, `CARGO_ID_TOKEN`, or `CRATES_IO_ID_TOKEN`; the latter two
-are ReelOut's own variable names, which neither cargo nor crates.io reads).
+registries. crates.io accepts each pre-issued identity token once, so a dry
+run consumes a pre-issued `CARGO_ID_TOKEN` or `CRATES_IO_ID_TOKEN` — both are
+ReelOut's own variable names, which neither cargo nor crates.io reads — and
+the real release needs a fresh one; the npm registry enforces no single use
+on a pre-issued `NPM_ID_TOKEN`, so the real release can exchange it again.
 GitHub Actions mints a fresh identity token per request, so it is unaffected.
 
 ## Ship a release

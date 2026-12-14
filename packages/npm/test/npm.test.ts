@@ -238,6 +238,14 @@ npm error code E_STAGE_REQUIRED
 npm error 403 Forbidden - direct publishing is disabled for this package: use staged publishing`
   )
 
+const otpError = () =>
+  new Error(
+    `Command 'npm publish' failed (exit code 1)
+npm error code EOTP
+npm error This operation requires a one-time password from your authenticator.
+npm error You can provide a one-time password by passing --otp=<code> to the command you ran.`
+  )
+
 const provideOidcEnvironmentTokens = () => {
   context.env = {
     NPM_ID_TOKEN: 'mock-id-token',
@@ -2857,6 +2865,75 @@ test('rethrows non-race publish failures without re-probing', async () => {
   expect(execCommand).toHaveBeenCalledTimes(1)
 })
 
+test('names the packages a failed publish left unpublished', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  publishPackage.mockRejectedValueOnce(
+    new Error("Command 'npm publish' failed (exit code 1) network unreachable")
+  )
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
+test('diagnoses a one-time-password rejection with the npm remedies', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [createCompleteReleasePlan()]
+
+  const cause = otpError()
+
+  publishPackage.mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one. Publish with a granular access token whose Bypass-2FA setting is enabled (npm removes direct publishing with bypass-2FA tokens in January 2027), enable the "stage" option of the @reelout/npm plugin to stage versions for approval instead (npm 11.15.0 or newer), or turn off the npm account\'s two-factor authentication requirement for publishing, then retry the release.'
+  )
+  expect((error as Error).cause).toBe(cause)
+})
+
+test('names the packages a one-time-password rejection left unpublished', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  publishPackage.mockRejectedValueOnce(otpError())
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toContain(
+    'The registry rejected the publish of "a" with a one-time-password requirement'
+  )
+  expect((error as Error).message).toContain(
+    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
 test('falls back to staged publishing when the registry requires staging', async () => {
   provideOidcEnvironmentTokens()
 
@@ -2955,6 +3032,34 @@ test('rethrows the stage-required rejection when the package targets another reg
   expect(publishPackage).toHaveBeenCalledTimes(1)
 })
 
+test('names the packages a declined staged-publishing fallback left unpublished', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  const cause = stageRequiredError()
+
+  publishPackage.mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [
+    plugin({ stage: false }),
+  ]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect((error as Error).cause).toBe(cause)
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
 test('fails the release when the staged retry also fails', async () => {
   provideOidcEnvironmentTokens()
 
@@ -2970,6 +3075,34 @@ test('fails the release when the staged retry also fails', async () => {
     'staged publish failed'
   )
 
+  expect(publishPackage).toHaveBeenCalledTimes(2)
+})
+
+test('diagnoses a one-time-password rejection from the staged retry without the staged-publishing remedy', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  const cause = otpError()
+
+  publishPackage
+    .mockRejectedValueOnce(stageRequiredError())
+    .mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one. Publish with a granular access token whose Bypass-2FA setting is enabled (npm removes direct publishing with bypass-2FA tokens in January 2027), or turn off the npm account\'s two-factor authentication requirement for publishing, then retry the release. Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect((error as Error).cause).toBe(cause)
   expect(publishPackage).toHaveBeenCalledTimes(2)
 })
 

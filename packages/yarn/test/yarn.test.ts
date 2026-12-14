@@ -690,6 +690,103 @@ test('rethrows the stage-required rejection when the package targets another reg
   expect(publishPackage).toHaveBeenCalledTimes(1)
 })
 
+test('names the packages a declined staged-publishing fallback left unpublished', async () => {
+  provideNpmTokenAuth()
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '1.2.2' }),
+    '/repo/b/package.json': JSON.stringify({ name: 'b', version: '2.0.0' }),
+  })
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  const cause = stageRequiredError()
+
+  publishPackage.mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [
+    plugin({ stage: false }),
+  ]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect((error as Error).cause).toBe(cause)
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
+test('names the packages a Yarn Classic stage-required rejection left unpublished', async () => {
+  provideNpmTokenAuth()
+
+  getPackageManagerMajorVersion.mockResolvedValue(1)
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '1.2.2' }),
+    '/repo/b/package.json': JSON.stringify({ name: 'b', version: '2.0.0' }),
+  })
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  const cause = stageRequiredError()
+
+  publishPackage.mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect(((error as Error).cause as Error).message).toBe(
+    'Staged publishing is not supported by Yarn Classic.'
+  )
+  expect(((error as Error).cause as Error).cause).toBe(cause)
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
+test('diagnoses a one-time-password rejection with the yarn remedies', async () => {
+  provideNpmTokenAuth()
+
+  vol.fromJSON({
+    '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
+    '/repo/a/package.json': JSON.stringify({ name: 'a', version: '1.2.2' }),
+    '/repo/b/package.json': JSON.stringify({ name: 'b', version: '2.0.0' }),
+  })
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  publishPackage.mockRejectedValueOnce(
+    new Error(`Command 'yarn npm publish' failed (exit code 1)
+YN0041: Invalid OTP token`)
+  )
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one. Publish with a granular access token whose Bypass-2FA setting is enabled (npm removes direct publishing with bypass-2FA tokens in January 2027), enable the "stage" option of the @reelout/yarn plugin to stage versions for approval instead (yarn 4.16.0 or newer), or turn off the npm account\'s two-factor authentication requirement for publishing, then retry the release. Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
 test('probes with yarn npm info and syncs with yarn npm tag when the workspace uses yarn berry', async () => {
   provideNpmTokenAuth()
 

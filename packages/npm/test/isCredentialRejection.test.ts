@@ -71,8 +71,11 @@ test('matches the Yarn Berry missing authentication rejection', () => {
   ).toBe(true)
 })
 
-test('matches the Yarn Berry invalid OTP token rejection', () => {
-  expect(isCredentialRejection(new Error('Invalid OTP token'))).toBe(true)
+test('ignores the Yarn Berry one-time-password rejection', () => {
+  const otp = new Error('Invalid OTP token')
+
+  expect(isCredentialRejection(otp)).toBe(false)
+  expect(isAuthenticatedRequestRejected(otp)).toBe(false)
 })
 
 test('ignores the pnpm whoami failure from a registry outage', () => {
