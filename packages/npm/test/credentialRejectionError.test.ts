@@ -226,7 +226,7 @@ test('names the unset variable behind an ambient placeholder credential', async 
   )
 
   expect(error.message).toBe(
-    'The ambient registry credentials are the unexpanded "${NPM_TOKEN}" placeholder: NPM_TOKEN is not set, so the placeholder is sent to the registry verbatim. Set NPM_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
+    'The ambient registry credentials are the unexpanded "${NPM_TOKEN}" placeholder: NPM_TOKEN is not set, or the placeholder is escaped in the ".npmrc" file, so the placeholder is sent to the registry verbatim. Set NPM_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
   )
 })
 
@@ -245,6 +245,6 @@ test('mentions the configured NPM_TOKEN an ambient placeholder credential shadow
   )
 
   expect(error.message).toBe(
-    'The ambient registry credentials are the unexpanded "${NODE_AUTH_TOKEN}" placeholder: NODE_AUTH_TOKEN is not set, so the placeholder is sent to the registry verbatim. They take precedence over the configured NPM_TOKEN. Set NODE_AUTH_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
+    'The ambient registry credentials are the unexpanded "${NODE_AUTH_TOKEN}" placeholder: NODE_AUTH_TOKEN is not set, or the placeholder is escaped in the ".npmrc" file, so the placeholder is sent to the registry verbatim. They take precedence over the configured NPM_TOKEN. Set NODE_AUTH_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
   )
 })

@@ -297,8 +297,10 @@ async function hasConfiguredAuthForRegistry(
  * branch also records the environment variable an ambient credential
  * references as an unexpanded `${NAME}` placeholder — npm's
  * configuration expansion keeps such a placeholder verbatim when the
- * variable is not set — so a rejected lookup reports the unset variable
- * behind the credential.
+ * variable is not set, and an escaped `\${NAME}` placeholder verbatim
+ * regardless of the variable — so a rejected lookup reports the
+ * variable behind the credential that the expansion left
+ * unsubstituted.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object

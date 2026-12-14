@@ -123,11 +123,12 @@ function describeTestedCredentialSource(
  *
  * Names the environment variable an ambient credential references as an
  * unexpanded `${NAME}` placeholder — npm's configuration expansion
- * keeps such a placeholder verbatim when the variable is not set, so
- * the publish sends the literal placeholder and the registry rejects it
- * — with the remedies of setting the variable or dropping the
- * placeholder from the `".npmrc"` file, or reports the ambient
- * credentials as invalid or expired, either way mentioning the
+ * keeps such a placeholder verbatim when the variable is not set, and
+ * an escaped `\${NAME}` placeholder verbatim regardless of the
+ * variable, so the publish sends the literal placeholder and the
+ * registry rejects it — with the remedies of setting the variable or
+ * dropping the placeholder from the `".npmrc"` file, or reports the
+ * ambient credentials as invalid or expired, either way mentioning the
  * configured `NPM_TOKEN` the ambient credentials shadow.
  *
  * @param context Release context carrying the placeholder state
@@ -145,7 +146,7 @@ function describeAmbientCredentialRejection(
   const placeholderVariable = getAmbientCredentialPlaceholder(context, registry)
 
   if (placeholderVariable !== undefined) {
-    return `The ambient registry credentials are the unexpanded "\${${placeholderVariable}}" placeholder: ${placeholderVariable} is not set, so the placeholder is sent to the registry verbatim.${shadowedNpmToken} Set ${placeholderVariable}, or remove or replace the placeholder in the ".npmrc" file, then retry the release.`
+    return `The ambient registry credentials are the unexpanded "\${${placeholderVariable}}" placeholder: ${placeholderVariable} is not set, or the placeholder is escaped in the ".npmrc" file, so the placeholder is sent to the registry verbatim.${shadowedNpmToken} Set ${placeholderVariable}, or remove or replace the placeholder in the ".npmrc" file, then retry the release.`
   }
 
   return `The ambient registry credentials are invalid or expired.${shadowedNpmToken}`

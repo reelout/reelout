@@ -114,6 +114,10 @@ export async function verifyCratesIoToken(
 /**
  * Read the detail of the first error crates.io reported in a response.
  *
+ * Strips the detail's trailing punctuation — crates.io ends some
+ * details with a period, which a quoted detail would otherwise double
+ * against the message's own sentence punctuation.
+ *
  * @param body The parsed response body
  * @returns The error detail, or undefined when the body reports no
  * usable detail
@@ -129,7 +133,7 @@ function readErrorDetail(body: unknown): string | undefined {
       typeof error.detail === 'string' &&
       error.detail
     ) {
-      return error.detail
+      return error.detail.replace(/[.!?]+$/, '')
     }
   }
 

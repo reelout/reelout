@@ -101,7 +101,8 @@ export interface PluginOptions {
  *   registry is crates.io and the crates.io source is not replaced —
  *   ReelOut publishes crates to crates.io only — failing fast with no
  *   release state left behind, and verifies the resolved registry
- *   token against the registry's `me` endpoint: cargo never validates
+ *   token against the registry's `me` endpoint when cargo's
+ *   credential-provider configuration uses it: cargo never validates
  *   a static token before publishing, so a token crates.io rejects as
  *   malformed or unknown fails the release here, naming the source it
  *   was resolved from.

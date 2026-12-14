@@ -11,12 +11,14 @@ import { normalizeRegistry } from './normalizeRegistry'
  * environment variable.
  *
  * npm's configuration expansion keeps a `${NAME}` placeholder verbatim
- * when the named environment variable is not set, so a credential that
- * still matches this pattern after the configuration was loaded names
- * an unset variable, and a publish sends the literal placeholder to the
- * registry. Only a plain identifier name counts: npm's expansion knows
- * no parameter expansion, so a `${NAME:-default}` placeholder looks up
- * an environment variable of that whole shape, finds none, and is kept
+ * when the named environment variable is not set, and an escaped
+ * `\${NAME}` placeholder verbatim regardless of the variable, so a
+ * credential that still matches this pattern after the configuration
+ * was loaded names a variable the expansion left unsubstituted, and a
+ * publish sends the literal placeholder to the registry. Only a plain
+ * identifier name counts: npm's expansion knows no parameter
+ * expansion, so a `${NAME:-default}` placeholder looks up an
+ * environment variable of that whole shape, finds none, and is kept
  * verbatim the same way — without naming an environment variable to
  * report.
  */
@@ -40,11 +42,13 @@ const ambientCredentialPlaceholders = new WeakMap<
  * Matches a credential that is wholly a `${NAME}` placeholder whose
  * content is a plain identifier and returns the referenced variable's
  * name: npm's configuration expansion keeps such a placeholder verbatim
- * when the variable is not set, while a `${NAME?}` placeholder expands
- * to an empty string instead, so only the plain form survives as a
- * literal credential. Placeholder content that is not a bare
- * identifier — npm's expansion knows no parameter expansion, so
- * `${NAME:-default}` names no environment variable — is left alone.
+ * when the variable is not set, and an escaped `\${NAME}` placeholder
+ * verbatim regardless of the variable, while a `${NAME?}` placeholder
+ * expands to an empty string instead, so only the plain and the
+ * escaped form survive as a literal credential. Placeholder content
+ * that is not a bare identifier — npm's expansion knows no parameter
+ * expansion, so `${NAME:-default}` names no environment variable — is
+ * left alone.
  *
  * @param credential Registry credential value to inspect
  * @returns The referenced environment variable's name, or undefined

@@ -141,7 +141,7 @@ test('fails the release naming the source when the token does not match the regi
       'CARGO_REGISTRY_TOKEN environment variable'
     )
   ).rejects.toThrow(
-    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io: "The given API token does not match the format used by crates.io. Please ensure you are using the correct token.". Create an API token at https://crates.io/settings/tokens, update the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
+    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io: "The given API token does not match the format used by crates.io. Please ensure you are using the correct token". Create an API token at https://crates.io/settings/tokens, update the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
   )
 })
 
@@ -200,6 +200,60 @@ test('warns and continues when the registry answers an unclassifiable rejection'
       message.includes('crates.io answered HTTP 500')
     )
   ).toBe(true)
+})
+
+test('warns and continues when the registry answers an unparseable body', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 502,
+    json: async () => {
+      throw new Error('not JSON')
+    },
+  })
+
+  await expect(
+    verifyCratesIoToken(
+      context,
+      'mock-registry-token',
+      'CARGO_REGISTRY_TOKEN environment variable'
+    )
+  ).resolves.toBeUndefined()
+
+  expect(
+    messages().some(
+      (message) =>
+        message.includes('could not be verified') &&
+        message.includes('crates.io answered HTTP 502.') &&
+        message.includes('The release continues with the resolved token.')
+    )
+  ).toBe(true)
+})
+
+test('warns and continues when the rejection reports no usable detail', async () => {
+  mockResponse(403, { errors: [] })
+
+  await expect(
+    verifyCratesIoToken(
+      context,
+      'mock-registry-token',
+      'CARGO_REGISTRY_TOKEN environment variable'
+    )
+  ).resolves.toBeUndefined()
+
+  expect(
+    messages().some(
+      (message) =>
+        message.includes('could not be verified') &&
+        message.includes('crates.io answered HTTP 403.') &&
+        message.includes('The release continues with the resolved token.')
+    )
+  ).toBe(true)
+
+  expect(
+    messages().some((message) =>
+      message.includes('was verified against the registry')
+    )
+  ).toBe(false)
 })
 
 test('fails the release when the registry cannot be reached', async () => {

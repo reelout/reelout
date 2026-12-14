@@ -487,6 +487,29 @@ test('skips the registry token verification when the credential provider ignores
   expect(publishCrate).toHaveBeenCalledTimes(1)
 })
 
+test('skips the registry assertions when the plugin is inactive', async () => {
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
+  expect(verifyCratesIoToken).not.toHaveBeenCalled()
+})
+
+test('skips the registry assertions when the publish phase was skipped', async () => {
+  mountManifest()
+
+  execCommand.mockRejectedValue(new Error('spawn cargo ENOENT'))
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
+  expect(verifyCratesIoToken).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
+})
+
 test('publishes through a credential provider when the registry token is blank', async () => {
   mountManifest()
 
