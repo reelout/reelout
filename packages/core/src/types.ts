@@ -250,6 +250,7 @@ export interface ReleasePlugin<P extends Package = Package> {
   discover?: ReleaseHook<P> | null | undefined
   analyze?: ReleaseHook<P> | null | undefined
   build?: ReleaseHook<P> | null | undefined
+  verify?: ReleaseHook<P> | null | undefined
   write?: ReleaseHook<P> | null | undefined
   publish?: ReleaseHook<P> | null | undefined
   finalize?: ReleaseHook<P> | null | undefined

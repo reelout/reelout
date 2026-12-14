@@ -3,6 +3,7 @@
 
 import type { ReleaseContext } from '@reelout/core'
 import semver from 'semver'
+import { getAmbientCredentialPlaceholder } from './ambientCredentialPlaceholder'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import {
   getTestedCredentialSource,
@@ -37,11 +38,12 @@ const PNPM_CREDENTIAL_READING_HINT =
  * the registry, or the credential source the rejected lookup tested —
  * the injected `NPM_TOKEN`, the ambient registry credentials, or Yarn
  * Classic's environment registry token — instead of the generic
- * invalid-credentials message, so a skipped injection or a shadowed
- * token surfaces its own diagnosis, appends the pnpm
- * configuration-reading hint for a pnpm 11 or newer release without an
- * `NPM_TOKEN` whose rejected lookup ran through the pnpm CLI, and
- * carries the rejected lookup's error as the cause.
+ * invalid-credentials message, so a skipped injection, a shadowed
+ * token, or an ambient credential left as an unexpanded `${NAME}`
+ * placeholder by an unset variable surfaces its own diagnosis, appends
+ * the pnpm configuration-reading hint for a pnpm 11 or newer release
+ * without an `NPM_TOKEN` whose rejected lookup ran through the pnpm
+ * CLI, and carries the rejected lookup's error as the cause.
  *
  * @param context Release context carrying the injection state
  * @param registry Registry URL the rejected lookup ran against
@@ -62,6 +64,7 @@ export async function credentialRejectionError(
     getTokenInjectionFailure(context, registry) ??
     describeTestedCredentialSource(
       context,
+      registry,
       getTestedCredentialSource(context, registry)
     ) ??
     INVALID_CREDENTIALS_MESSAGE
@@ -86,16 +89,17 @@ export async function credentialRejectionError(
  * Names the credentials that actually failed — the injected `NPM_TOKEN`,
  * the ambient registry credentials, or Yarn Classic's environment
  * registry token — instead of the generic invalid-credentials message,
- * and mentions the configured `NPM_TOKEN` the ambient registry
- * credentials shadow, so a shadowed token surfaces its own diagnosis.
+ * so a shadowed token surfaces its own diagnosis.
  *
  * @param context Release context carrying the tested source
+ * @param registry Registry URL the rejected lookup ran against
  * @param source The tested credential source, when one was recorded
  * @returns The diagnosis for the tested credential source, or undefined
  * when no source was recorded
  */
 function describeTestedCredentialSource(
   context: ReleaseContext,
+  registry: string,
   source: TestedCredentialSource | undefined
 ): string | undefined {
   if (source === 'injected') {
@@ -103,9 +107,7 @@ function describeTestedCredentialSource(
   }
 
   if (source === 'ambient') {
-    return context.env.NPM_TOKEN?.trim()
-      ? 'The ambient registry credentials are invalid or expired. They take precedence over the configured NPM_TOKEN.'
-      : 'The ambient registry credentials are invalid or expired.'
+    return describeAmbientCredentialRejection(context, registry)
   }
 
   if (source === 'yarn-classic-env') {
@@ -113,4 +115,38 @@ function describeTestedCredentialSource(
   }
 
   return undefined
+}
+
+/**
+ * Describe the rejection of the ambient registry credentials a rejected
+ * lookup tested.
+ *
+ * Names the environment variable an ambient credential references as an
+ * unexpanded `${NAME}` placeholder — npm's configuration expansion
+ * keeps such a placeholder verbatim when the variable is not set, so
+ * the publish sends the literal placeholder and the registry rejects it
+ * — with the remedies of setting the variable or dropping the
+ * placeholder from the `".npmrc"` file, or reports the ambient
+ * credentials as invalid or expired, either way mentioning the
+ * configured `NPM_TOKEN` the ambient credentials shadow.
+ *
+ * @param context Release context carrying the placeholder state
+ * @param registry Registry URL the rejected lookup ran against
+ * @returns The diagnosis for the rejected ambient registry credentials
+ */
+function describeAmbientCredentialRejection(
+  context: ReleaseContext,
+  registry: string
+): string {
+  const shadowedNpmToken = context.env.NPM_TOKEN?.trim()
+    ? ' They take precedence over the configured NPM_TOKEN.'
+    : ''
+
+  const placeholderVariable = getAmbientCredentialPlaceholder(context, registry)
+
+  if (placeholderVariable !== undefined) {
+    return `The ambient registry credentials are the unexpanded "\${${placeholderVariable}}" placeholder: ${placeholderVariable} is not set, so the placeholder is sent to the registry verbatim.${shadowedNpmToken} Set ${placeholderVariable}, or remove or replace the placeholder in the ".npmrc" file, then retry the release.`
+  }
+
+  return `The ambient registry credentials are invalid or expired.${shadowedNpmToken}`
 }

@@ -4,6 +4,7 @@
 import type { Package } from '@reelout/core'
 import {
   describeYarnOidcVersionBlocker,
+  getAmbientCredentialPlaceholder,
   hasAuth,
   hasConfiguredAuth,
   type PackageManagerInfo,
@@ -265,6 +266,73 @@ test('returns true when global user .npmrc defines an authentication token for t
     await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
 
     expect(await hasAuth(context, pkg1, {})).toBe(true)
+  })
+})
+
+test('records the unset variable an ambient placeholder credential references', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {}
+
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
+
+    expect(await hasAuth(context, pkg1, {})).toBe(true)
+
+    expect(getAmbientCredentialPlaceholder(context, NPMJS)).toBe('NPM_TOKEN')
+  })
+})
+
+test('records the unset variable a legacy _auth placeholder references', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {}
+
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(npmrc, '//registry.npmjs.org/:_auth=${NPM_TOKEN}')
+
+    expect(await hasAuth(context, pkg1, {})).toBe(true)
+
+    expect(getAmbientCredentialPlaceholder(context, NPMJS)).toBe('NPM_TOKEN')
+  })
+})
+
+test('records no placeholder once the credential expands its variable', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = { NPM_TOKEN: 'mock-registry-token' }
+
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
+
+    expect(await hasAuth(context, pkg1, {})).toBe(true)
+
+    expect(getAmbientCredentialPlaceholder(context, NPMJS)).toBeUndefined()
+  })
+})
+
+test('records no placeholder for a literal ambient credential', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.env = {}
+
+    context.cwd = cwd
+
+    const npmrc = path.join(cwd, '.npmrc')
+
+    await writeFile(
+      npmrc,
+      '//registry.npmjs.org/:_authToken=npm_mock-registry-token'
+    )
+
+    expect(await hasAuth(context, pkg1, {})).toBe(true)
+
+    expect(getAmbientCredentialPlaceholder(context, NPMJS)).toBeUndefined()
   })
 })
 

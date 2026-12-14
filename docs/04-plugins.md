@@ -9,18 +9,19 @@ custom plugin.
 Plugins register middleware for named hooks, which run in this order:
 
 ```text
-configure → discover → analyze → build → write → publish → finalize
+configure → discover → analyze → build → verify → write → publish → finalize
 ```
 
-| Hook        | Purpose                                                          | Built-in users                        |
-| ----------- | ---------------------------------------------------------------- | ------------------------------------- |
-| `configure` | Adjust the context and verify credentials before other hooks run | cargo, npm, yarn, git, github, gitlab |
-| `discover`  | Find workspace packages and resolve their tags                   | cargo, npm, yarn, changelog           |
-| `analyze`   | Classify commits and derive per-package releases                 | analyzer                              |
-| `build`     | Compute versions, tag names, and release notes                   | builder, changelog                    |
-| `write`     | Write manifests and changelogs, then create the release commit   | changelog, cargo, npm, yarn, git      |
-| `publish`   | Publish packages, push tags, and create hosting releases         | cargo, npm, yarn, git, github, gitlab |
-| `finalize`  | Send notifications or clean up                                   | —                                     |
+| Hook        | Purpose                                                                                                             | Built-in users                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `configure` | Adjust the context and verify credentials before other hooks run                                                    | cargo, npm, yarn, git, github, gitlab |
+| `discover`  | Find workspace packages and resolve their tags                                                                      | cargo, npm, yarn, changelog           |
+| `analyze`   | Classify commits and derive per-package releases                                                                    | analyzer                              |
+| `build`     | Compute versions, tag names, and release notes                                                                      | builder, changelog                    |
+| `verify`    | Verify registry authentication and publish access (npm, Yarn) or registry configuration (cargo) before any mutation | cargo, npm, yarn                      |
+| `write`     | Write manifests and changelogs, then create the release commit                                                      | changelog, cargo, npm, yarn, git      |
+| `publish`   | Publish packages, push tags, and create hosting releases                                                            | cargo, npm, yarn, git, github, gitlab |
+| `finalize`  | Send notifications or clean up                                                                                      | —                                     |
 
 Every hook is optional — a plugin typically implements only what it needs.
 

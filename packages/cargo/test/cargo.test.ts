@@ -56,6 +56,8 @@ const createSparseIndexClient = vi.hoisted(() => vi.fn())
 
 const resolveNetRetry = vi.hoisted(() => vi.fn())
 
+const verifyCratesIoToken = vi.hoisted(() => vi.fn())
+
 vi.mock(import('@reelout/core/util/execCommand'), () => ({
   execCommand: (command, args, options) => execCommand(command, args, options),
 }))
@@ -106,6 +108,10 @@ vi.mock(import('@reelout/cargo/sparseIndex'), () => ({
 
 vi.mock(import('@reelout/cargo/resolveNetRetry'), () => ({
   resolveNetRetry,
+}))
+
+vi.mock(import('@reelout/cargo/verifyCratesIoToken'), () => ({
+  verifyCratesIoToken,
 }))
 
 vi.mock(import('@reelout/cargo/resolveCargoToken'), () => ({
@@ -191,11 +197,13 @@ beforeEach(() => {
   resolveCargoToken.mockResolvedValue({
     status: 'resolved',
     token: 'mock-registry-token',
+    source: 'CARGO_REGISTRY_TOKEN environment variable',
   })
   hasCargoCredentialProvider.mockResolvedValue(false)
   usesCargoTokenProvider.mockResolvedValue(true)
   hasTrustedPublishingAuth.mockReturnValue(false)
   hasPreIssuedIdentityToken.mockReturnValue(false)
+  verifyCratesIoToken.mockResolvedValue(undefined)
   createTrustedPublishingSession.mockReturnValue({
     token: sessionToken,
     renew: sessionRenew,
@@ -413,6 +421,55 @@ test('rejects in strict mode when the registry token is blank', async () => {
   )
 })
 
+test('verifies the resolved registry token against crates.io during configuration', async () => {
+  mountManifest()
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(verifyCratesIoToken).toHaveBeenCalledWith(
+    context,
+    'mock-registry-token',
+    'CARGO_REGISTRY_TOKEN environment variable'
+  )
+})
+
+test('verifies the resolved registry token before anything is released', async () => {
+  mountManifest()
+
+  verifyCratesIoToken.mockRejectedValueOnce(
+    new Error(
+      'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, replace the token of the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
+    )
+  )
+
+  context.plans = [createCompletePlan()]
+
+  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
+    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked'
+  )
+
+  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
+  expect(await readFile('/repo/Cargo.toml', 'utf-8')).toBe(
+    '[package]\nname = "a"\nversion = "1.2.2"\n'
+  )
+})
+
+test('skips the registry token verification when the credential provider ignores the token', async () => {
+  mountManifest()
+
+  usesCargoTokenProvider.mockResolvedValue(false)
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(verifyCratesIoToken).not.toHaveBeenCalled()
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+})
+
 test('publishes through a credential provider when the registry token is blank', async () => {
   mountManifest()
 
@@ -513,6 +570,51 @@ test('publishes through trusted publishing when no registry token exists', async
     },
   ])
   expect(context.outcome?.status).toBe('success')
+})
+
+test('asserts only the crates a probe left to publish against the sparse index', async () => {
+  vol.fromJSON({
+    '/repo/Cargo.toml': '[package]\nname = "a"\nversion = "1.2.2"\n',
+    '/repo/crates/published/Cargo.toml':
+      '[package]\nname = "published"\nversion = "1.2.2"\n',
+    '/repo/crates/pending/Cargo.toml':
+      '[package]\nname = "pending"\nversion = "1.2.2"\n',
+  })
+
+  resolveCargoToken.mockResolvedValue({ status: 'missing' })
+
+  hasTrustedPublishingAuth.mockReturnValue(true)
+
+  const published = createCompletePlan({
+    name: 'published',
+    location: 'crates/published',
+  })
+
+  const pending = createCompletePlan({
+    name: 'pending',
+    location: 'crates/pending',
+  })
+
+  probeCrateReleasePlan.mockImplementation(
+    async (
+      _context: unknown,
+      plan: ReleasePlan,
+      _index: unknown,
+      skipped: Set<ReleasePlan>
+    ) => {
+      if (plan === published) {
+        skipped.add(plan)
+      }
+    }
+  )
+
+  context.plans = [published, pending]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
+
+  expect(assertExistingCrates.mock.calls[0]?.[0]).toEqual([pending])
 })
 
 test('prefers the registry token over trusted publishing', async () => {
@@ -839,8 +941,12 @@ test('fails the release when the default registry is not crates.io', async () =>
     'The cargo default registry is set to "my-registry" instead of crates.io'
   )
 
+  expect(probeCrateReleasePlan).not.toHaveBeenCalled()
   expect(sessionToken).not.toHaveBeenCalled()
   expect(publishCrate).not.toHaveBeenCalled()
+  expect(await readFile('/repo/Cargo.toml', 'utf-8')).toBe(
+    '[package]\nname = "a"\nversion = "1.2.2"\n'
+  )
 })
 
 test('fails the release when the crates.io source is replaced', async () => {
@@ -860,6 +966,9 @@ test('fails the release when the crates.io source is replaced', async () => {
 
   expect(probeCrateReleasePlan).not.toHaveBeenCalled()
   expect(publishCrate).not.toHaveBeenCalled()
+  expect(await readFile('/repo/Cargo.toml', 'utf-8')).toBe(
+    '[package]\nname = "a"\nversion = "1.2.2"\n'
+  )
 })
 
 test('warns and skips publishing when the cargo command is not available', async () => {

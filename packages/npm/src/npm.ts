@@ -27,9 +27,8 @@ import { resolveGitRepositoryFromPackage } from './resolveGitRepositoryFromPacka
 import { resolveProvenance } from './resolveProvenance'
 import { resolveWorkspaceMembers } from './resolveWorkspaceMembers'
 import type { PublishAccess } from './types'
-import { verifyPublishAccess } from './verifyPublishAccess'
 import { verifyAuth } from './verifyAuth'
-import { verifyTrustedPublishing } from './verifyTrustedPublishing'
+import { verifyRegistryPublishing } from './verifyRegistryPublishing'
 
 export interface PluginOptions {
   workspace?: Partial<Workspace>
@@ -58,23 +57,25 @@ export interface PluginOptions {
  * - `write`: Skips manifest updates when the plugin is inactive. Bumps
  *   internal workspace dependency versions in `package.json` files (skipped
  *   in dry-run).
- * - `publish`: For OIDC-authenticated npm or pnpm releases targeting the
+ * - `verify`: For OIDC-authenticated npm or pnpm releases targeting the
  *   public npm registry, verifies trusted publishing through the registry's
- *   token exchange before anything is published, failing when the registry
+ *   token exchange before anything is written, failing when the registry
  *   rejects it. Verifies each publishable package's publish permission
  *   against its resolved registry, failing when access is definitively
- *   missing and warning when it cannot be confirmed. Then authenticates and
- *   probes each publishable package version before publishing, skipping
- *   versions the registry already holds with identical content (syncing
- *   their dist-tags) and failing on different or unverifiable content.
- *   Publishes non-private packages to NPM, enabling provenance when the
- *   manifest repository is valid, matches the context repository, and
- *   is public; disabling it when the host reports the same repository
- *   as non-public. Falls back to staged publishing when the registry
- *   rejects a direct publish with a staged-publishing requirement and
- *   the `stage` option does not disable the fallback, summarizing the
- *   staged publications at the end. Skips entirely when no NPM
- *   workspace was found, Yarn is the active package manager, or
+ *   missing and warning when it cannot be confirmed. Runs before manifests
+ *   are bumped or the release commit is created, so authentication and
+ *   permission failures leave no release state behind.
+ * - `publish`: Authenticates and probes each publishable package version
+ *   before publishing, skipping versions the registry already holds with
+ *   identical content (syncing their dist-tags) and failing on different
+ *   or unverifiable content. Publishes non-private packages to NPM,
+ *   enabling provenance when the manifest repository is valid, matches the
+ *   context repository, and is public; disabling it when the host reports
+ *   the same repository as non-public. Falls back to staged publishing
+ *   when the registry rejects a direct publish with a staged-publishing
+ *   requirement and the `stage` option does not disable the fallback,
+ *   summarizing the staged publications at the end. Skips entirely when
+ *   no NPM workspace was found, Yarn is the active package manager, or
  *   configure-stage verification found no registry authentication.
  *
  * @param options Configuration options for NPM workspace discovery and publishing behavior.
@@ -189,6 +190,16 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
 
       return next(context)
     },
+    verify: async (context, next) => {
+      await verifyRegistryPublishing(context, {
+        inactiveReason,
+        publishSkipped,
+        pluginName: PLUGIN_NAME,
+        label: 'NPM',
+      })
+
+      return next(context)
+    },
     publish: async (context, next) => {
       if (inactiveReason) {
         context.logger.debug(`NPM plugin is inactive: ${inactiveReason}`)
@@ -226,21 +237,6 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       const skipped = new Set<ReleasePlan>()
 
       if (packageManager) {
-        const trustedPublishing = await verifyTrustedPublishing(
-          context,
-          publishable,
-          packageManager,
-          PLUGIN_NAME
-        )
-
-        await verifyPublishAccess(
-          context,
-          publishable,
-          packageManager,
-          PLUGIN_NAME,
-          trustedPublishing
-        )
-
         for (const plan of publishable) {
           await probeReleasePlan(context, plan, packageManager, skipped)
         }

@@ -6,6 +6,7 @@ import '../../../test/mock/env'
 import {
   credentialRejectionError,
   INVALID_CREDENTIALS_MESSAGE,
+  markAmbientCredentialPlaceholder,
   markTestedCredentialSource,
   type PackageManagerInfo,
 } from '@reelout/npm'
@@ -209,5 +210,41 @@ test('reports the environment-token diagnosis for a registry tested with Yarn Cl
 
   expect(error.message).toBe(
     'The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.'
+  )
+})
+
+test('names the unset variable behind an ambient placeholder credential', async () => {
+  const local = createMockContext()
+
+  markTestedCredentialSource(local, NPMJS, 'ambient')
+  markAmbientCredentialPlaceholder(local, NPMJS, 'NPM_TOKEN')
+
+  const error = await credentialRejectionError(
+    local,
+    NPMJS,
+    new Error('registry rejected the credentials')
+  )
+
+  expect(error.message).toBe(
+    'The ambient registry credentials are the unexpanded "${NPM_TOKEN}" placeholder: NPM_TOKEN is not set, so the placeholder is sent to the registry verbatim. Set NPM_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
+  )
+})
+
+test('mentions the configured NPM_TOKEN an ambient placeholder credential shadows', async () => {
+  const local = createMockContext()
+
+  local.env = { NPM_TOKEN: 'mock-npm-token' }
+
+  markTestedCredentialSource(local, NPMJS, 'ambient')
+  markAmbientCredentialPlaceholder(local, NPMJS, 'NODE_AUTH_TOKEN')
+
+  const error = await credentialRejectionError(
+    local,
+    NPMJS,
+    new Error('registry rejected the credentials')
+  )
+
+  expect(error.message).toBe(
+    'The ambient registry credentials are the unexpanded "${NODE_AUTH_TOKEN}" placeholder: NODE_AUTH_TOKEN is not set, so the placeholder is sent to the registry verbatim. They take precedence over the configured NPM_TOKEN. Set NODE_AUTH_TOKEN, or remove or replace the placeholder in the ".npmrc" file, then retry the release.'
   )
 })

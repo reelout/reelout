@@ -9,9 +9,12 @@ import {
   type CompleteReleasePlan,
 } from './isCompleteReleasePlan'
 import { isAlreadyPublishedRejection } from './isAlreadyPublishedRejection'
+import { isOtpRejection } from './isOtpRejection'
 import { isStageRequiredRejection } from './isStageRequiredRejection'
+import { otpRejectionError } from './otpRejectionError'
 import { publishPackage, type PublishPackageOptions } from './publishPackage'
 import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
+import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
 
 /**
  * Publish a plugin's release plans with the staged-publishing and
@@ -20,8 +23,12 @@ import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublis
  * Publishes the plans the plugin provided and the probe did not skip. Falls
  * back to staged publishing when the registry rejects a direct publish with
  * a staged-publishing requirement, recovers from an already-published
- * rejection by verifying the concurrently published version, and propagates
- * every other failure.
+ * rejection by verifying the concurrently published version, diagnoses a
+ * one-time-password rejection with the remedies npm supports for
+ * non-interactive publishes, and names the packages a failed publish left
+ * unpublished — a staged-publishing fallback that does not apply or fails
+ * included — so the operator knows a re-run is safe: published packages are
+ * detected and skipped.
  *
  * @param context Release context containing plans and logger
  * @param pluginName Name of the plugin whose plans are published
@@ -41,6 +48,16 @@ export async function publishPlans(
 ): Promise<CompleteReleasePlan[]> {
   const staged: CompleteReleasePlan[] = []
 
+  // Complete plans this loop can publish: private, unnamed, or
+  // unversioned plans never reach a publish — publishPackage skips them
+  // without a fallible step — so the partway-failure wrapper below
+  // counts and names only the complete plans, the ones a re-run can
+  // still publish.
+  const isPublishablePlan = (plan: ReleasePlan): plan is CompleteReleasePlan =>
+    !skipped.has(plan) && isCompleteReleasePlan(plan, pluginName)
+
+  const publishQueue = context.plans.filter(isPublishablePlan)
+
   for (const plan of context.plans) {
     if (plan.package.provider !== pluginName || skipped.has(plan)) {
       continue
@@ -56,19 +73,33 @@ export async function publishPlans(
         throw error
       }
 
+      // More packages can remain unpublished after this failure: name
+      // them so the operator knows re-running the release is safe —
+      // published packages are detected and skipped. Only a complete
+      // plan fails a publish, so the failed plan sits in the
+      // complete-plan queue and the plans behind it are the packages a
+      // re-run can still publish.
+      const unpublished = publishQueue.slice(
+        publishQueue.findIndex((queued) => queued === plan) + 1
+      )
+
       if (isStageRequiredRejection(error)) {
-        if (
-          await fallbackToStagedPublish(
-            context,
-            plan,
-            packageManager,
-            publishOptions,
-            error
-          )
-        ) {
-          staged.push(plan)
-        } else {
-          throw error
+        try {
+          if (
+            await fallbackToStagedPublish(
+              context,
+              plan,
+              packageManager,
+              publishOptions,
+              error
+            )
+          ) {
+            staged.push(plan)
+          } else {
+            throw error
+          }
+        } catch (stageFailure) {
+          throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {
         await recoverFromAlreadyPublishedRejection(
@@ -78,10 +109,40 @@ export async function publishPlans(
           error
         )
       } else {
-        throw error
+        if (isOtpRejection(error)) {
+          throw otpRejectionError(
+            plan,
+            pluginName,
+            packageManager,
+            publishOptions,
+            unpublished,
+            error
+          )
+        }
+
+        throw partwayFailure(plan, unpublished, error)
       }
     }
   }
 
   return staged
+}
+
+/**
+ * Wrap a failed publish with the packages it left unpublished.
+ *
+ * @param plan The complete plan whose publish failed
+ * @param unpublished The complete plans the failure left unpublished
+ * @param error The error the failed publish raised
+ * @returns The error naming the unpublished packages, or the original
+ * error when the failed publish was the last one
+ */
+function partwayFailure(
+  plan: CompleteReleasePlan,
+  unpublished: ReadonlyArray<CompleteReleasePlan>,
+  error: unknown
+): unknown {
+  const partway = unpublishedPackagesMessage(plan, unpublished)
+
+  return partway !== undefined ? new Error(partway, { cause: error }) : error
 }

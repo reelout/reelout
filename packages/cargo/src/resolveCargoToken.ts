@@ -13,14 +13,15 @@ import { resolveCargoHome } from './resolveCargoHome'
  * The resolution of the crates.io registry token.
  *
  * - `resolved`: a source carries a registry token, trimmed of
- *   surrounding whitespace.
+ *   surrounding whitespace, naming the source the same way the
+ *   `blank` resolution does.
  * - `blank`: the highest-precedence source that defines a token
  *   carries a blank one, which shadows the lower-precedence sources
  *   the same way cargo's configuration merging keeps it.
  * - `missing`: no source defines a registry token.
  */
 export type CargoTokenResolution =
-  | { status: 'resolved'; token: string }
+  | { status: 'resolved'; token: string; source: string }
   | { status: 'blank'; source: string }
   | { status: 'missing' }
 
@@ -64,7 +65,8 @@ type TokenLookup =
  * @param context Release context containing working directory,
  * environment variables, and logger
  * @returns The resolution of the registry token: resolved with the
- * token, blank with the source that carries a blank token, or missing
+ * token and the source it was resolved from, blank with the source
+ * that carries a blank token, or missing
  */
 export async function resolveCargoToken(
   context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
@@ -75,7 +77,11 @@ export async function resolveCargoToken(
     const token = envToken.trim()
 
     return token
-      ? { status: 'resolved', token }
+      ? {
+          status: 'resolved',
+          token,
+          source: 'CARGO_REGISTRY_TOKEN environment variable',
+        }
       : {
           status: 'blank',
           source: 'CARGO_REGISTRY_TOKEN environment variable',
@@ -106,7 +112,13 @@ export async function resolveCargoToken(
     : readTopLevelToken(credentials)
 
   if (credentialsToken.status === 'resolved') {
-    return { status: 'resolved', token: credentialsToken.token }
+    return {
+      status: 'resolved',
+      token: credentialsToken.token,
+      source: usesRegistryTable
+        ? `[registry] token of the credentials file "${credentialsFile}"`
+        : `top-level token of the credentials file "${credentialsFile}"`,
+    }
   }
 
   if (credentialsToken.status === 'blank') {
@@ -136,7 +148,11 @@ export async function resolveCargoToken(
 
   if (configFile !== undefined && configToken.status !== 'absent') {
     return configToken.status === 'resolved'
-      ? { status: 'resolved', token: configToken.token }
+      ? {
+          status: 'resolved',
+          token: configToken.token,
+          source: `[registry] token of the cargo configuration file "${configFile}"`,
+        }
       : {
           status: 'blank',
           source: `[registry] token of the cargo configuration file "${configFile}"`,
