@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.22.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.21.0...%40reelout%2Fcore%400.22.0) (2026-12-14)
+
+### ⚠ BREAKING CHANGES
+
+- **core,cargo,npm,yarn:** verify releases before writing and diagnose publish rejections precisely ([#70](https://github.com/reelout/reelout/issues/70))
+
+### Bug Fixes
+
+- **core,cargo,npm,yarn:** verify releases before writing and diagnose publish rejections precisely ([#70](https://github.com/reelout/reelout/issues/70)) ([c5ea946](https://github.com/reelout/reelout/commit/c5ea9468b9e1f7a5dbe554e9298d84bbc8f91de9))
+
 ## [0.21.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcore%400.20.0...%40reelout%2Fcore%400.21.0) (2026-12-13)
 
 ### ⚠ BREAKING CHANGES
