@@ -421,7 +421,7 @@ test('rejects in strict mode when the registry token is blank', async () => {
   )
 })
 
-test('verifies the resolved registry token against crates.io during configuration', async () => {
+test('verifies the resolved registry token against crates.io for publishable plans', async () => {
   mountManifest()
 
   context.plans = [createCompletePlan()]
@@ -440,7 +440,7 @@ test('verifies the resolved registry token before anything is released', async (
 
   verifyCratesIoToken.mockRejectedValueOnce(
     new Error(
-      'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, replace the token of the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
+      'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, update the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
     )
   )
 
@@ -450,11 +450,28 @@ test('verifies the resolved registry token before anything is released', async (
     'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked'
   )
 
-  expect(assertCratesIoDefaultRegistry).not.toHaveBeenCalled()
+  expect(assertCratesIoDefaultRegistry).toHaveBeenCalledTimes(1)
   expect(publishCrate).not.toHaveBeenCalled()
   expect(await readFile('/repo/Cargo.toml', 'utf-8')).toBe(
     '[package]\nname = "a"\nversion = "1.2.2"\n'
   )
+})
+
+test('skips the registry token verification when no crate is publishable', async () => {
+  mountManifest()
+
+  verifyCratesIoToken.mockRejectedValueOnce(
+    new Error(
+      'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable is invalid or was revoked.'
+    )
+  )
+
+  context.plans = [createCompletePlan({ provider: '@reelout/npm' })]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(verifyCratesIoToken).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
 })
 
 test('skips the registry token verification when the credential provider ignores the token', async () => {

@@ -5,20 +5,21 @@ import type { CompleteReleasePlan } from './isCompleteReleasePlan'
 import type { SparseIndexClient } from './sparseIndex'
 
 /**
- * Assert that every planned crate already exists in the sparse index.
+ * Assert that every pending crate already exists in the sparse index.
  *
  * Trusted-publishing tokens cannot create new crates — crates.io
  * rejects them with "Trusted Publishing tokens do not support creating
  * new crates" — so a trusted-publishing release fails fast, before any
- * token exchange, when a planned crate is absent from the index. The
+ * token exchange, when a pending crate is absent from the index. The
  * error lists the missing crates, which must be published manually
  * with a registry token first. Reads reuse the shared index client's
  * cache.
  *
- * @param plans The complete release plans whose crates are checked
+ * @param plans The complete plans the probes left pending, whose
+ * crates are checked
  * @param index The shared sparse index client
- * @returns A promise that resolves when every planned crate exists
- * @throws If a planned crate is absent from the sparse index
+ * @returns A promise that resolves when every pending crate exists
+ * @throws If a pending crate is absent from the sparse index
  */
 export async function assertExistingCrates(
   plans: readonly CompleteReleasePlan[],

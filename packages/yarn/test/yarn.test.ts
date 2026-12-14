@@ -781,14 +781,8 @@ YN0041: Invalid OTP token`)
     (failure: unknown) => failure
   )
 
-  expect((error as Error).message).toContain(
-    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one.'
-  )
-  expect((error as Error).message).toContain(
-    'enable the "stage" option of the @reelout/yarn plugin to stage versions for approval instead (yarn 4.16.0 or newer)'
-  )
-  expect((error as Error).message).toContain(
-    'Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  expect((error as Error).message).toBe(
+    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one. Publish with a granular access token whose Bypass-2FA setting is enabled (npm removes direct publishing with bypass-2FA tokens in January 2027), enable the "stage" option of the @reelout/yarn plugin to stage versions for approval instead (yarn 4.16.0 or newer), or turn off the npm account\'s two-factor authentication requirement for publishing, then retry the release. Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
   )
   expect(publishPackage).toHaveBeenCalledTimes(1)
 })

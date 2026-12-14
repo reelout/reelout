@@ -120,7 +120,7 @@ test('fails the release naming the source when the registry reports an unknown t
       '[registry] token of the credentials file "/home/.cargo/credentials.toml"'
     )
   ).rejects.toThrow(
-    'The crates.io registry token resolved from the [registry] token of the credentials file "/home/.cargo/credentials.toml" is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, replace the token of the [registry] token of the credentials file "/home/.cargo/credentials.toml", then retry the release.'
+    'The crates.io registry token resolved from the [registry] token of the credentials file "/home/.cargo/credentials.toml" is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, update the [registry] token of the credentials file "/home/.cargo/credentials.toml", then retry the release.'
   )
 })
 
@@ -141,7 +141,7 @@ test('fails the release naming the source when the token does not match the regi
       'CARGO_REGISTRY_TOKEN environment variable'
     )
   ).rejects.toThrow(
-    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io: "The given API token does not match the format used by crates.io. Please ensure you are using the correct token.". Create an API token at https://crates.io/settings/tokens, replace the token of the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
+    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io: "The given API token does not match the format used by crates.io. Please ensure you are using the correct token.". Create an API token at https://crates.io/settings/tokens, update the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
   )
 })
 
@@ -155,7 +155,7 @@ test('fails the release when the format rejection reports no detail', async () =
       'CARGO_REGISTRY_TOKEN environment variable'
     )
   ).rejects.toThrow(
-    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io. Create an API token at https://crates.io/settings/tokens, replace the token of the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
+    'The crates.io registry token resolved from the CARGO_REGISTRY_TOKEN environment variable does not match the format used by crates.io. Create an API token at https://crates.io/settings/tokens, update the CARGO_REGISTRY_TOKEN environment variable, then retry the release.'
   )
 })
 
@@ -218,4 +218,22 @@ test('fails the release when the registry cannot be reached', async () => {
   )
 
   expect((error as Error).cause).toBe(failure)
+})
+
+test('rethrows the original error when the release was aborted', async () => {
+  const failure = new Error('fetch failed')
+
+  fetchMock.mockRejectedValue(failure)
+
+  const aborted = new AbortController()
+
+  aborted.abort()
+
+  const error: unknown = await verifyCratesIoToken(
+    { logger: context.logger, signal: aborted.signal },
+    'mock-registry-token',
+    'CARGO_REGISTRY_TOKEN environment variable'
+  ).catch((reason) => reason)
+
+  expect(error).toBe(failure)
 })

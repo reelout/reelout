@@ -3078,6 +3078,34 @@ test('fails the release when the staged retry also fails', async () => {
   expect(publishPackage).toHaveBeenCalledTimes(2)
 })
 
+test('diagnoses a one-time-password rejection from the staged retry without the staged-publishing remedy', async () => {
+  provideOidcEnvironmentTokens()
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  const cause = otpError()
+
+  publishPackage
+    .mockRejectedValueOnce(stageRequiredError())
+    .mockRejectedValueOnce(cause)
+
+  const error = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (failure: unknown) => failure
+  )
+
+  expect((error as Error).message).toBe(
+    'The registry rejected the publish of "a" with a one-time-password requirement: a non-interactive release cannot provide one. Publish with a granular access token whose Bypass-2FA setting is enabled (npm removes direct publishing with bypass-2FA tokens in January 2027), or turn off the npm account\'s two-factor authentication requirement for publishing, then retry the release. Packages "a", "b" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect((error as Error).cause).toBe(cause)
+  expect(publishPackage).toHaveBeenCalledTimes(2)
+})
+
 test('does not probe private, unnamed, unversioned, or foreign-provider plans', async () => {
   provideOidcEnvironmentTokens()
 

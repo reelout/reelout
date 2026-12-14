@@ -24,8 +24,9 @@ import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
  * back to staged publishing when the registry rejects a direct publish with
  * a staged-publishing requirement, recovers from an already-published
  * rejection by verifying the concurrently published version, diagnoses a
- * one-time-password rejection with the remedies npm supports for
- * non-interactive publishes, and names the packages a failed publish left
+ * one-time-password rejection — the direct publish's or the staged
+ * fallback's — with the remedies npm supports for non-interactive
+ * publishes, and names the packages a failed publish left
  * unpublished — a staged-publishing fallback that does not apply or fails
  * included — so the operator knows a re-run is safe: published packages are
  * detected and skipped.
@@ -99,6 +100,22 @@ export async function publishPlans(
             throw error
           }
         } catch (stageFailure) {
+          // A staged retry the registry rejected with a one-time-password
+          // requirement gets the one-time-password diagnosis without the
+          // staged-publishing remedy — staging was just tried and failed —
+          // so only the bypass-2FA and two-factor-authentication remedies
+          // remain.
+          if (isOtpRejection(stageFailure)) {
+            throw otpRejectionError(
+              plan,
+              pluginName,
+              packageManager,
+              { ...publishOptions, stage: true },
+              unpublished,
+              stageFailure
+            )
+          }
+
           throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {

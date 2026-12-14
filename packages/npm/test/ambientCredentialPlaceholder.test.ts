@@ -37,6 +37,12 @@ test('resolves undefined for the empty-string placeholder modifier', () => {
   expect(credentialPlaceholderVariable('${NPM_TOKEN?}')).toBeUndefined()
 })
 
+test('resolves undefined for a placeholder with a default value', () => {
+  expect(
+    credentialPlaceholderVariable('${NPM_TOKEN:-fallback}')
+  ).toBeUndefined()
+})
+
 test('records the placeholder variable a registry credential references', () => {
   const context = createMockContext()
 

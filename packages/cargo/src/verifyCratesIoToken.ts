@@ -27,6 +27,12 @@ const REQUEST_TIMEOUT_MS = 30_000
  * release, and everything else only warns, because it does not prove
  * the token wrong, leaving `cargo publish` to decide.
  *
+ * Unlike the sparse-index reads, which honor cargo's `net.retry`
+ * configuration, the verification request is attempted once, without
+ * retries: the endpoint is ReelOut's own pre-flight, not a cargo
+ * behavior to mirror, and a failed verification has written nothing,
+ * so re-running the release once the network recovers is safe.
+ *
  * @param context Release context containing logger and abort signal
  * @param token The resolved registry token
  * @param source The source the token was resolved from
@@ -53,6 +59,11 @@ export async function verifyCratesIoToken(
       signal: requestSignal(context.signal, REQUEST_TIMEOUT_MS),
     })
   } catch (error) {
+    // An aborted release must not surface as an unreachable registry.
+    if (context.signal?.aborted === true) {
+      throw error
+    }
+
     throw new Error(
       `crates.io could not be reached to verify the registry token resolved from the ${source}.`,
       { cause: error }
@@ -79,13 +90,13 @@ export async function verifyCratesIoToken(
 
   if (response.status === 401) {
     throw new Error(
-      `The crates.io registry token resolved from the ${source} does not match the format used by crates.io${renderRejectionSuffix(detail)} Create an API token at https://crates.io/settings/tokens, replace the token of the ${source}, then retry the release.`
+      `The crates.io registry token resolved from the ${source} does not match the format used by crates.io${renderRejectionSuffix(detail)} Create an API token at https://crates.io/settings/tokens, update the ${source}, then retry the release.`
     )
   }
 
   if (response.status === 403 && detail === 'authentication failed') {
     throw new Error(
-      `The crates.io registry token resolved from the ${source} is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, replace the token of the ${source}, then retry the release.`
+      `The crates.io registry token resolved from the ${source} is invalid or was revoked: crates.io rejected it with "authentication failed". Create a new API token at https://crates.io/settings/tokens, update the ${source}, then retry the release.`
     )
   }
 
