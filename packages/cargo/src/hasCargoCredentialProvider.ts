@@ -2,14 +2,8 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
-import semver from 'semver'
-import {
-  readCargoConfigurationFile,
-  resolveCargoConfigurationFile,
-} from './readCargoConfigurationFile'
+import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
-import { resolveCargoHome } from './resolveCargoHome'
-import { resolveCargoVersion } from './resolveCargoVersion'
 
 /**
  * The built-in credential provider that reads the registry token from
@@ -181,17 +175,12 @@ async function resolveCredentialProviderSelection(
 
   // Cargo, through 1.100, merges the credentials file over the
   // configuration, so its specific provider replaces the
-  // configuration's. Cargo 1.101 stops reading registry
-  // configuration from the credentials file, keeping only its token,
-  // so its provider entries no longer reach the selection once the
-  // resolved version reaches 1.101; an unresolved version keeps them
-  // contributing, erring toward detecting a provider.
-  const version = await resolveCargoVersion(context)
-
-  const credentials =
-    version !== undefined && ignoresCredentialsRegistryConfig(version)
-      ? undefined
-      : await readCargoCredentials(context)
+  // configuration's. Cargo 1.101 stops reading registry configuration
+  // from the credentials file, keeping only its token, so its provider
+  // entries no longer reach the selection once the resolved version
+  // reaches 1.101; an unresolved version keeps them contributing,
+  // erring toward detecting a provider.
+  const credentials = (await readCargoCredentialsAsConfig(context))?.data
 
   const credentialsProvider = readCredentialProvider(credentials)
 
@@ -230,60 +219,6 @@ async function resolveCredentialProviderSelection(
   }
 
   return globalProviders.length > 0 ? globalProviders : [BUILTIN_TOKEN_PROVIDER]
-}
-
-/**
- * Read cargo's credentials file.
- *
- * Resolves the credentials file of the cargo home directory the way
- * cargo resolves it: `$CARGO_HOME/credentials`, or
- * `$CARGO_HOME/credentials.toml` when the extension-less file does
- * not exist, the extension-less file preferred when both exist.
- *
- * @param context Release context containing working directory,
- * environment variables, and logger
- * @returns The parsed TOML data, or undefined when the file is
- * missing, unreadable, or not valid TOML
- */
-async function readCargoCredentials(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
-): Promise<Record<string, unknown> | undefined> {
-  const cargoHome = resolveCargoHome(context.env, context.cwd)
-
-  // Cargo reads only the extension-less credentials file when both
-  // exist.
-  const credentialsFile = await resolveCargoConfigurationFile(
-    cargoHome,
-    'credentials'
-  )
-
-  return readCargoConfigurationFile(context, credentialsFile)
-}
-
-/**
- * The first cargo version that stops reading registry configuration
- * from the credentials file, keeping only its token.
- */
-const CREDENTIALS_REGISTRY_CONFIG_FLOOR = '1.101.0'
-
-/**
- * Decide whether a cargo version ignores the credentials file's
- * registry configuration.
- *
- * Cargo 1.101 stops reading registry configuration from the
- * credentials file, so the major and minor version alone decide; a
- * nightly from before the change landed still reads it, and the
- * version probe cannot tell that nightly apart.
- *
- * @param version The resolved cargo version
- * @returns True when the version ignores the credentials file's
- * registry configuration
- */
-function ignoresCredentialsRegistryConfig(version: string): boolean {
-  return semver.gte(
-    `${semver.major(version)}.${semver.minor(version)}.0`,
-    CREDENTIALS_REGISTRY_CONFIG_FLOOR
-  )
 }
 
 /**

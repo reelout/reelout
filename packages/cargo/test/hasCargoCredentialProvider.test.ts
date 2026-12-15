@@ -479,6 +479,53 @@ test('falls back to the credentials file when the cargo version cannot be resolv
   })
 })
 
+test('detects a credential provider an included configuration file contributes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, 'include = ["other.toml"]')
+    await writeCargoFile(
+      home,
+      'other.toml',
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('detects a credential provider the credentials file includes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'include = ["other.toml"]')
+    await writeCargoFile(
+      home,
+      'other.toml',
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(true)
+  })
+})
+
+test('stops following the credentials file includes once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(home, 'include = ["other.toml"]')
+    await writeCargoFile(
+      home,
+      'other.toml',
+      '[registry]\ncredential-provider = "cargo:macos-keychain"'
+    )
+
+    await expect(hasCargoCredentialProvider(context)).resolves.toBe(false)
+  })
+})
+
 test('does not detect the pre-1.73 credential-process key', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

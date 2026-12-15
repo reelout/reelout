@@ -227,3 +227,28 @@ test('logs a debug message when a configuration file cannot be read', async () =
     )
   })
 })
+
+test('follows the include entries of a discovered configuration file', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+    context.cwd = home
+
+    const cargoDirectory = path.join(home, '.cargo')
+
+    await writeConfiguration(
+      cargoDirectory,
+      'include = ["other.toml"]\n\n[registry]\ntoken = "own-token"'
+    )
+    await writeFile(
+      path.join(cargoDirectory, 'other.toml'),
+      '[registries.alternate]\ntoken = "included"\n'
+    )
+
+    const configurations = await readCargoConfigurations(context)
+
+    expect(configurations.at(-1)?.data).toEqual({
+      registry: { token: 'own-token' },
+      registries: { alternate: { token: 'included' } },
+    })
+  })
+})

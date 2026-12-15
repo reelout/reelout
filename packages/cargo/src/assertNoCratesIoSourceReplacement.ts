@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
 /** The crates.io index URL of cargo's default sparse registry protocol. */
@@ -41,8 +42,14 @@ interface CratesIoSourceReplacement {
  * `[source.crates-io]` tables of `$CARGO_HOME`'s configuration file
  * and of every `.cargo` directory between the filesystem root and the
  * working directory merge, deeper directories overriding shallower
- * ones. A `replace-with`, `local-registry`, `directory`, or `git`
- * entry replaces the registry, while a `registry` entry replaces it
+ * ones, every file following its `include` entries the way cargo
+ * follows them, and the credentials file contributes its entries
+ * while the installed cargo reads registry configuration from it
+ * (`cargo --version`, cached per release; cargo 1.101 stops reading
+ * it, keeping only its token), overriding the configuration's,
+ * because cargo, through 1.100, merges the credentials file over the
+ * configuration. A `replace-with`, `local-registry`, `directory`, or
+ * `git` entry replaces the registry, while a `registry` entry replaces it
  * unless it names the built-in crates.io index URL of the configured
  * protocol — `sparse+https://index.crates.io/` for the default sparse
  * protocol, `https://github.com/rust-lang/crates.io-index` for the
@@ -54,12 +61,12 @@ interface CratesIoSourceReplacement {
  * no source replacement.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and abort signal
  * @returns A promise that resolves when the crates.io source is not
  * replaced
  */
 export async function assertNoCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<void> {
   const replacement = await findCratesIoSourceReplacement(context)
 
@@ -75,36 +82,38 @@ export async function assertNoCratesIoSourceReplacement(
  * registry, if any.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and abort signal
  * @returns The replacing entry and its configuration file, or
  * undefined when the crates.io source is not replaced
  */
 async function findCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<CratesIoSourceReplacement | undefined> {
   const entries = new Map<string, { value: unknown; file: string }>()
 
   let protocol: string | undefined
 
   for (const { file, data } of await readCargoConfigurations(context)) {
-    const source = readSourceTable(data, 'crates-io')
-
-    for (const key of REPLACEMENT_KEYS) {
-      if (key in source) {
-        entries.set(key, { value: source[key], file })
-      }
-    }
-
-    const registry = readSourceEntry(source, 'registry')
-
-    if (registry !== undefined) {
-      entries.set('registry', { value: registry, file })
-    }
+    collectCratesIoSourceEntries(entries, data, file)
 
     const configuredProtocol = readRegistriesCratesIoProtocol(data)
 
     if (configuredProtocol !== undefined) {
       protocol = configuredProtocol
+    }
+  }
+
+  // Cargo, through 1.100, merges the credentials file over the
+  // configuration, so its entries override the configuration's.
+  const credentials = await readCargoCredentialsAsConfig(context)
+
+  if (credentials?.data !== undefined) {
+    collectCratesIoSourceEntries(entries, credentials.data, credentials.file)
+
+    const credentialsProtocol = readRegistriesCratesIoProtocol(credentials.data)
+
+    if (credentialsProtocol !== undefined) {
+      protocol = credentialsProtocol
     }
   }
 
@@ -137,6 +146,34 @@ async function findCratesIoSourceReplacement(
   }
 
   return undefined
+}
+
+/**
+ * Collect the replacement entries and the registry URL of the
+ * `[source.crates-io]` table of parsed cargo configuration data.
+ *
+ * @param entries The collected entries, keyed by their entry name
+ * @param data The parsed TOML data of a cargo configuration file
+ * @param file The configuration file the data was read from
+ */
+function collectCratesIoSourceEntries(
+  entries: Map<string, { value: unknown; file: string }>,
+  data: Record<string, unknown> | undefined,
+  file: string
+): void {
+  const source = readSourceTable(data, 'crates-io')
+
+  for (const key of REPLACEMENT_KEYS) {
+    if (key in source) {
+      entries.set(key, { value: source[key], file })
+    }
+  }
+
+  const registry = readSourceEntry(source, 'registry')
+
+  if (registry !== undefined) {
+    entries.set('registry', { value: registry, file })
+  }
 }
 
 /**

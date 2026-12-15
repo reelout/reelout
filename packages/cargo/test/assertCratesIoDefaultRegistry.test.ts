@@ -11,6 +11,8 @@ import { context } from '../../../test/mock/context'
 
 const readFile = vi.hoisted(() => vi.fn())
 
+const resolveCargoVersion = vi.hoisted(() => vi.fn())
+
 vi.mock('node:fs/promises', async (importActual) => {
   const actual = await importActual<Record<string, unknown>>()
 
@@ -23,14 +25,26 @@ vi.mock('node:fs/promises', async (importActual) => {
   }
 })
 
+vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
+  resolveCargoVersion,
+}))
+
 const writeCargoConfig = async (cargoHome: string, content: string) => {
   await fs.mkdir(cargoHome, { recursive: true })
 
   await fs.writeFile(path.join(cargoHome, 'config.toml'), `${content}\n`)
 }
 
+const writeCargoCredentials = async (cargoHome: string, content: string) => {
+  await fs.mkdir(cargoHome, { recursive: true })
+
+  await fs.writeFile(path.join(cargoHome, 'credentials.toml'), `${content}\n`)
+}
+
 beforeEach(async () => {
   vi.resetAllMocks()
+
+  resolveCargoVersion.mockResolvedValue(undefined)
 
   const actual =
     await vi.importActual<Record<string, unknown>>('node:fs/promises')
@@ -233,19 +247,85 @@ test('resolves when config.toml cannot be parsed', async () => {
 })
 
 test('logs a debug message when config.toml cannot be read', async () => {
-  const debugLogger = vi.fn()
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
 
-  context.env = {}
+    context.env = { HOME: home }
 
-  context.logger = createConsola({ mockFn: () => debugLogger })
+    context.logger = createConsola({ mockFn: () => debugLogger })
 
-  readFile.mockRejectedValueOnce(
-    Object.assign(new Error('permission denied'), { code: 'EACCES' })
-  )
+    readFile.mockRejectedValueOnce(
+      Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    )
 
-  await expect(assertCratesIoDefaultRegistry(context)).resolves.toBeUndefined()
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
 
-  expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('could not be read: permission denied')
-  )
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be read: permission denied')
+    )
+  })
+})
+
+test('fails when the credentials file defaults to another registry', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoCredentials(
+      cargoHome,
+      '[registry]\ndefault = "my-registry"'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'credentials.toml')}", then retry the release.`
+    )
+  })
+})
+
+test('prefers the credentials file default over the configuration one', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "crates-io"')
+    await writeCargoCredentials(
+      cargoHome,
+      '[registry]\ndefault = "my-registry"'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'credentials.toml')}", then retry the release.`
+    )
+  })
+})
+
+test('keeps the configuration default when the credentials file carries none', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "my-registry"')
+    await writeCargoCredentials(cargoHome, '[registry]\ntoken = "crates-token"')
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}", then retry the release.`
+    )
+  })
+})
+
+test('ignores the credentials file default once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "crates-io"')
+    await writeCargoCredentials(
+      cargoHome,
+      '[registry]\ndefault = "my-registry"'
+    )
+
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
+  })
 })

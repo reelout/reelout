@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
@@ -24,19 +25,26 @@ interface ConfiguredDefaultRegistry {
  * `.cargo` directory between the working directory and the filesystem
  * root, with the legacy extension-less file taking priority over
  * `config.toml` of the same directory when both exist and deeper
- * directories overriding shallower ones. A default registry other
- * than crates.io fails the release before anything is published,
- * because passing `--registry crates-io` would break cargo releases
- * older than 1.66 and `--index` would require the registry token on
- * the command line. A configuration file that is missing, unreadable,
- * or unparseable is treated as carrying no default registry.
+ * directories overriding shallower ones — every file following its
+ * `include` entries the way cargo follows them — and from the
+ * credentials file while the installed cargo reads registry
+ * configuration from it (`cargo --version`, cached per release;
+ * cargo 1.101 stops reading it, keeping only its token), its `[registry]`
+ * default entry overriding the configuration's, because cargo, through
+ * 1.100, merges the credentials file over the configuration. A default
+ * registry other than crates.io fails the release before anything is
+ * published, because passing `--registry crates-io` would break cargo
+ * releases older than 1.66 and `--index` would require the registry
+ * token on the command line. A configuration file that is missing,
+ * unreadable, or unparseable is treated as carrying no default
+ * registry.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and abort signal
  * @returns A promise that resolves when the default registry is crates.io
  */
 export async function assertCratesIoDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<void> {
   const envDefault = context.env.CARGO_REGISTRY_DEFAULT?.trim()
 
@@ -61,12 +69,12 @@ export async function assertCratesIoDefaultRegistry(
  * configuration, following cargo's configuration discovery.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and abort signal
  * @returns The effective default registry and its configuration file,
  * or undefined when no configuration carries one
  */
 async function findConfiguredDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<ConfiguredDefaultRegistry | undefined> {
   let configured: ConfiguredDefaultRegistry | undefined
 
@@ -76,6 +84,19 @@ async function findConfiguredDefaultRegistry(
     if (name !== undefined) {
       configured = { name, file }
     }
+  }
+
+  // Cargo, through 1.100, merges the credentials file over the
+  // configuration, so its default entry overrides the configuration's.
+  const credentials = await readCargoCredentialsAsConfig(context)
+
+  const name =
+    credentials?.data === undefined
+      ? undefined
+      : readRegistryDefault(credentials.data)
+
+  if (name !== undefined && credentials !== undefined) {
+    return { name, file: credentials.file }
   }
 
   return configured

@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { ignoresCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
 } from './readCargoConfigurationFile'
 import { readCargoConfigurations } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
+import { resolveCargoVersion } from './resolveCargoVersion'
 
 /**
  * The resolution of the crates.io registry token.
@@ -43,7 +45,7 @@ type TokenLookup =
  * the file carries no `[registry]` table, a token-less `[registry]`
  * table suppressing it (`$CARGO_HOME/credentials`, or
  * `$CARGO_HOME/credentials.toml` when the extension-less file does not
- * exist, cargo reading the extension-less file when both exist), or
+ * exist, cargo reading the extension-less file when both exist) — or
  * the `[registry]` token of cargo's configuration files — the home
  * configuration (`$CARGO_HOME/config`, or `$CARGO_HOME/config.toml`
  * when the extension-less file does not exist, cargo preferring the
@@ -51,7 +53,13 @@ type TokenLookup =
  * `~/.cargo`) and the configuration of every `.cargo` directory
  * between the filesystem root and the working directory, deeper
  * directories overriding shallower ones, the way cargo merges them.
- * A defined-but-blank value no longer falls through to a
+ * Every file follows its `include` entries the way cargo follows them,
+ * recursively, except the credentials file once the installed cargo
+ * reaches 1.101 (`cargo --version`, cached per release), which stops
+ * processing the credentials file's includes while reading its token,
+ * matching what that cargo reads; an unresolved cargo version keeps
+ * the includes, erring toward the token a pre-1.101 cargo reads. A
+ * defined-but-blank value no longer falls through to a
  * lower-precedence source: cargo's merging keeps the blank value, so
  * the resolution reports it as `blank`, naming the source that
  * carries it, and the caller decides how to surface it. The resolved
@@ -63,13 +71,13 @@ type TokenLookup =
  * `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing working directory,
- * environment variables, and logger
+ * environment variables, logger, and abort signal
  * @returns The resolution of the registry token: resolved with the
  * token and the source it was resolved from, blank with the source
  * that carries a blank token, or missing
  */
 export async function resolveCargoToken(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
 ): Promise<CargoTokenResolution> {
   const envToken = context.env.CARGO_REGISTRY_TOKEN
 
@@ -97,7 +105,21 @@ export async function resolveCargoToken(
     'credentials'
   )
 
-  const credentials = await readCargoConfigurationFile(context, credentialsFile)
+  // Cargo, through 1.100, follows the credentials file's `include`
+  // entries while reading its token; cargo 1.101 stops processing
+  // them, keeping the token of the file itself, and an unresolved
+  // cargo version keeps them, erring toward the token a pre-1.101
+  // cargo reads.
+  const version = await resolveCargoVersion(context)
+
+  const credentials = await readCargoConfigurationFile(
+    context,
+    credentialsFile,
+    {
+      includes:
+        version === undefined || !ignoresCredentialsRegistryConfig(version),
+    }
+  )
 
   // The credentials file may predate the `[registry]` table layout and
   // carry its token at the top level, which cargo still reads — but

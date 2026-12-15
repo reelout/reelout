@@ -61,7 +61,7 @@ const createPlan = (options: PlanOptions): ReleasePlan =>
   }) as ReleasePlan
 
 const exchangeEndpoint = (name: string): string =>
-  `${NPMJS}-/npm/v1/oidc/token/exchange/package/${encodeURIComponent(name)}`
+  `${NPMJS}-/npm/v1/oidc/token/exchange/package/${name.replace('/', '%2F')}`
 
 const mockExchange = (
   status = 200,

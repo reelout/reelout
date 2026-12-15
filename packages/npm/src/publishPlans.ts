@@ -29,7 +29,10 @@ import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
  * publishes, and names the packages a failed publish left
  * unpublished — a staged-publishing fallback that does not apply or fails
  * included — so the operator knows a re-run is safe: published packages are
- * detected and skipped.
+ * detected and skipped. A recovery that cannot verify the concurrent
+ * publication rethrows the original rejection without the naming, because
+ * the conflicting registry version re-fails a re-run's probe and a message
+ * claiming a re-run is safe would mislead.
  *
  * @param context Release context containing plans and logger
  * @param pluginName Name of the plugin whose plans are published
@@ -119,12 +122,28 @@ export async function publishPlans(
           throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {
-        await recoverFromAlreadyPublishedRejection(
-          context,
-          plan,
-          packageManager,
-          error
-        )
+        try {
+          await recoverFromAlreadyPublishedRejection(
+            context,
+            plan,
+            packageManager,
+            error
+          )
+        } catch (recoveryFailure) {
+          if (recoveryFailure === error) {
+            // A failed recovery rethrows the original rejection
+            // without the partway-failure wrapper: the conflicting
+            // registry version re-fails a re-run's probe, so a message
+            // claiming a re-run is safe would mislead.
+            throw error
+          }
+
+          // The recovery verified an identical concurrent publication —
+          // only a step after that verification failed — so a re-run
+          // detects the published package and skips it: name the
+          // packages the failure left unpublished.
+          throw partwayFailure(plan, unpublished, recoveryFailure)
+        }
       } else {
         if (isOtpRejection(error)) {
           throw otpRejectionError(

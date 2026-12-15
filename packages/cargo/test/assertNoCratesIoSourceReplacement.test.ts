@@ -10,9 +10,15 @@ import { context } from '../../../test/mock/context'
 
 const osHome = vi.hoisted(() => ({ dir: '/nonexistent-home' }))
 
+const resolveCargoVersion = vi.hoisted(() => vi.fn())
+
 vi.mock('node:os', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   homedir: () => osHome.dir,
+}))
+
+vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
+  resolveCargoVersion,
 }))
 
 const writeCargoFile = async (home: string, name: string, content: string) => {
@@ -24,8 +30,13 @@ const writeConfig = async (home: string, config: string) => {
   await writeCargoFile(home, 'config.toml', config)
 }
 
+const writeCredentials = async (home: string, credentials: string) => {
+  await writeCargoFile(home, 'credentials.toml', credentials)
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
+  resolveCargoVersion.mockResolvedValue(undefined)
 })
 
 test('passes without source configuration', async () => {
@@ -244,6 +255,54 @@ test('treats an unparseable configuration as carrying no replacement', async () 
     context.env = { HOME: home }
 
     await writeConfig(home, 'not = [valid')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('rejects a replacement the credentials file contributes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[source.crates-io]\nreplace-with = "my-mirror"'
+    )
+
+    const file = path.join(home, '.cargo', 'credentials.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}", so remove the replacement entry, then retry the release.`
+    )
+  })
+})
+
+test('keeps detecting a configuration replacement once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeConfig(home, '[source.crates-io]\nreplace-with = "my-mirror"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] replace-with entry'
+    )
+  })
+})
+
+test('ignores the credentials file replacement once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(
+      home,
+      '[source.crates-io]\nreplace-with = "my-mirror"'
+    )
 
     await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
       undefined
