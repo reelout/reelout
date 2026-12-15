@@ -41,7 +41,7 @@ export interface ReadCargoConfigurationFileOptions {
    * Whether the file's `include` entries are followed, defaulting to
    * true.
    */
-  readonly includes?: boolean | undefined
+  readonly followIncludes?: boolean | undefined
 }
 
 /**
@@ -98,7 +98,7 @@ export async function readCargoConfigurationFile(
     return undefined
   }
 
-  if (options?.includes === false) {
+  if (options?.followIncludes === false) {
     return read.data
   }
 
@@ -142,41 +142,84 @@ async function readCargoConfigurationFileData(
   try {
     const data = parse(content) as Record<string, unknown>
 
-    if (containsTomlDate(data)) {
+    const unsupported = findUnsupportedTomlValue(data)
+
+    if (unsupported !== undefined) {
       return {
         status: 'unparseable',
-        reason: 'unsupported TOML configuration type `datetime`',
+        reason: `unsupported TOML configuration type \`${unsupported}\``,
       }
     }
 
     return { status: 'read', data }
   } catch (error) {
-    return { status: 'unparseable', reason: String(formatError(error)) }
+    return {
+      status: 'unparseable',
+      reason: summarizeParseFailure(error),
+    }
   }
 }
 
 /**
- * Determine whether parsed TOML data carries a date or time value.
+ * Summarize why a TOML document could not be parsed.
  *
- * Cargo rejects a configuration file carrying one — its configuration
- * values are strings, booleans, integers, lists, and tables — while a
- * TOML parse produces date objects the merge would otherwise carry as
- * opaque scalars. A float is indistinguishable from an integer once
- * parsed, so cargo's rejection of floats cannot be mirrored here.
+ * The parser's message embeds a code block quoting the offending
+ * source lines, which the unparseable reason carries into debug logs
+ * — and a configuration or credentials file line can hold a registry
+ * token — so only the first line, the parser's summary, is kept.
+ *
+ * @param error The parse error to summarize
+ * @returns The first line of the error message
+ */
+function summarizeParseFailure(error: unknown): string {
+  return String(formatError(error)).split('\n')[0] ?? ''
+}
+
+/**
+ * Find a TOML value cargo's configuration reader rejects.
+ *
+ * Cargo's configuration values are strings, booleans, integers,
+ * lists, and tables, so its value conversion bails on a date or a
+ * float anywhere in the document. A TOML parse produces date objects
+ * the merge would otherwise carry as opaque scalars, and a
+ * non-integral number is a float, but an integral float parses to the
+ * same number as an integer, so only the detectable floats are
+ * rejected here.
  *
  * @param value The parsed TOML value to inspect
- * @returns True when the value carries a date or time value
+ * @returns The rejected TOML type name — `datetime` or `float` — or
+ * undefined when the value is a configuration value
  */
-function containsTomlDate(value: unknown): boolean {
+function findUnsupportedTomlValue(value: unknown): string | undefined {
   if (Array.isArray(value)) {
-    return value.some((element) => containsTomlDate(element))
+    for (const element of value) {
+      const unsupported = findUnsupportedTomlValue(element)
+
+      if (unsupported !== undefined) {
+        return unsupported
+      }
+    }
+
+    return undefined
   }
 
   if (isTable(value)) {
-    return Object.values(value).some((nested) => containsTomlDate(nested))
+    for (const nested of Object.values(value)) {
+      const unsupported = findUnsupportedTomlValue(nested)
+
+      if (unsupported !== undefined) {
+        return unsupported
+      }
+    }
+
+    return undefined
   }
 
-  return typeof value === 'object' && value !== null
+  if (typeof value === 'number' && !Number.isInteger(value)) {
+    return 'float'
+  }
+
+  return typeof value === 'object' && value !== null ? 'datetime' : undefined
 }
 
 /**
@@ -272,7 +315,7 @@ async function applyCargoConfigurationIncludes(
 
   if (conflict !== undefined) {
     context.logger.debug(
-      `The cargo configuration file "${file}" could not be read: its "${conflict}" entry conflicts with a table or list an included file defines.`
+      `The cargo configuration file "${file}" could not be read: its "${conflict}" entry conflicts with the included configuration's value of a different type.`
     )
 
     return undefined
@@ -425,7 +468,7 @@ async function readCargoConfigurationInclude(
 
   if (seen.has(includeFile)) {
     context.logger.debug(
-      `The cargo configuration file "${file}" includes the configuration file "${includeFile}" cyclically.`
+      `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which the include descent already loaded.`
     )
 
     return { status: 'failed' }

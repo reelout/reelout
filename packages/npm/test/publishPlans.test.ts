@@ -117,6 +117,38 @@ test('names the packages a failure after the verified recovery left unpublished'
   expect((failure as Error).cause).toBe(distTagError)
 })
 
+test('names a single package a failure after the verified recovery left unpublished', async () => {
+  const publishError = new Error(
+    'You cannot publish over the previously published versions: 1.2.3.'
+  )
+
+  const distTagError = new Error('the dist-tag command failed')
+
+  publishPackage.mockRejectedValueOnce(publishError)
+
+  isAlreadyPublishedRejection.mockReturnValueOnce(true)
+
+  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(distTagError)
+
+  context.plans = [createPlan('a'), createPlan('b')]
+
+  const failure = await publishPlans(
+    context,
+    PLUGIN_NAME,
+    packageManager,
+    {},
+    new Set<ReleasePlan>()
+  ).then(
+    () => undefined,
+    (error: unknown) => error
+  )
+
+  expect((failure as Error).message).toBe(
+    'Package "b" was not published because the recovery of the already-published rejection of "a@1.2.3" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect((failure as Error).cause).toBe(distTagError)
+})
+
 test('rethrows the recovery failure unwrapped when no plan remains unpublished', async () => {
   const publishError = new Error(
     'You cannot publish over the previously published versions: 1.2.3.'

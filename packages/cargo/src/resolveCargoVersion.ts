@@ -5,9 +5,13 @@ import type { ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
 import semver from 'semver'
 
+/** The context fields the version probe consumes, the signal optional. */
+type CargoVersionProbeContext = Pick<ReleaseContext, 'cwd' | 'env'> &
+  Partial<Pick<ReleaseContext, 'signal'>>
+
 /** Cache of probed cargo versions, keyed by release context. */
 const cargoVersions = new WeakMap<
-  Pick<ReleaseContext, 'cwd' | 'env'> & Partial<Pick<ReleaseContext, 'signal'>>,
+  CargoVersionProbeContext,
   Promise<string | undefined>
 >()
 
@@ -26,8 +30,7 @@ const cargoVersions = new WeakMap<
  * fails or the version cannot be parsed
  */
 export async function resolveCargoVersion(
-  context: Pick<ReleaseContext, 'cwd' | 'env'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoVersionProbeContext
 ): Promise<string | undefined> {
   let version = cargoVersions.get(context)
 
@@ -48,8 +51,7 @@ export async function resolveCargoVersion(
  * fails or the version cannot be parsed
  */
 async function probeCargoVersion(
-  context: Pick<ReleaseContext, 'cwd' | 'env'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoVersionProbeContext
 ): Promise<string | undefined> {
   try {
     return parseCargoVersion(

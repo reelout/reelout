@@ -375,6 +375,20 @@ test('stops following the credentials file includes once cargo reaches 1.101', a
   })
 })
 
+test('reads the credentials file token itself once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(home, '[registry]\ntoken = "own"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('own', credentialsSource(home))
+    )
+  })
+})
+
 test('reads the token from config.toml', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

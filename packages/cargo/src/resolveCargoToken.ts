@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { ignoresCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
+import { readsCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -116,8 +116,7 @@ export async function resolveCargoToken(
     context,
     credentialsFile,
     {
-      includes:
-        version === undefined || !ignoresCredentialsRegistryConfig(version),
+      followIncludes: readsCredentialsRegistryConfig(version),
     }
   )
 

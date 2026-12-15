@@ -189,11 +189,10 @@ function partwayFailure(
  * Describe the packages a failed recovery of an already-published
  * rejection left unpublished.
  *
- * The recovery verifies the rejected version's concurrent publication
- * as identical before its remaining step runs, so only a step after
- * that verification can fail this way: the failed plan itself is
- * published and a re-run detects and skips it, leaving the complete
- * plans behind it as the packages a re-run still publishes.
+ * Only a step after the recovery verified the rejected version's
+ * concurrent publication as identical can fail this way, so the failed
+ * plan itself is published and only the complete plans behind it
+ * remain unpublished.
  *
  * @param plan The complete plan whose recovery failed after the
  * verification
@@ -216,8 +215,13 @@ function recoveredPublicationFailure(
     .map((queued) => `"${queued.package.name}"`)
     .join(', ')
 
+  const remaining =
+    unpublished.length === 1
+      ? `Package ${names} was not published`
+      : `Packages ${names} were not published`
+
   return new Error(
-    `Packages ${names} were not published because the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.`,
+    `${remaining} because the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.`,
     { cause: recoveryFailure }
   )
 }

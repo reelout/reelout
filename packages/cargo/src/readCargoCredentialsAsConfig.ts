@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { ignoresCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
+import { readsCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -53,7 +53,7 @@ export async function readCargoCredentialsAsConfig(
 ): Promise<CargoCredentialsAsConfig | undefined> {
   const version = await resolveCargoVersion(context)
 
-  if (version !== undefined && ignoresCredentialsRegistryConfig(version)) {
+  if (!readsCredentialsRegistryConfig(version)) {
     return undefined
   }
 

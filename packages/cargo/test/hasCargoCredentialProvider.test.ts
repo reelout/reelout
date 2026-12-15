@@ -509,7 +509,7 @@ test('detects a credential provider the credentials file includes', async () => 
   })
 })
 
-test('stops following the credentials file includes once cargo reaches 1.101', async () => {
+test('does not detect a provider the credentials file includes once cargo reaches 1.101', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 

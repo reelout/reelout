@@ -237,7 +237,7 @@ test('resolves undefined on a cyclic include', async () => {
   ).resolves.toBe(undefined)
 
   expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('cyclically')
+    expect.stringContaining('already loaded')
   )
 })
 
@@ -258,7 +258,7 @@ test('resolves undefined when a file is included twice', async () => {
   ).resolves.toBe(undefined)
 
   expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('cyclically')
+    expect.stringContaining('already loaded')
   )
 })
 
@@ -289,6 +289,43 @@ test('resolves undefined when an include entry table carries no path', async () 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+})
+
+test('resolves undefined when an include entry path is not a string', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = [{ path = 1 }]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('include entry is invalid')
+  )
+})
+
+test('resolves undefined when an include entry optional flag is not a boolean', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = [{ path = "other.toml", optional = "yes" }]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('include entry is invalid')
+  )
 })
 
 test('resolves undefined when an include path does not end with .toml', async () => {
@@ -405,7 +442,9 @@ test('treats a quoted dotted registry name as one key part', async () => {
 
 test('reads a __proto__ table without replacing the object prototype', async () => {
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': '[__proto__]\npolluted = true',
+    '/home/user/.cargo/config.toml':
+      'include = ["other.toml"]\n\n[__proto__]\nown-key = true',
+    '/home/user/.cargo/other.toml': '[__proto__]\ninclude-key = true',
   })
 
   const data = await readCargoConfigurationFile(
@@ -415,23 +454,14 @@ test('reads a __proto__ table without replacing the object prototype', async () 
 
   expect(Object.keys(data ?? {})).toEqual(['__proto__'])
 
-  expect(({} as Record<string, unknown>).polluted).toBeUndefined()
-})
-
-test('merges a __proto__ table an include defines without polluting the prototype', async () => {
-  mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'include = ["other.toml"]',
-    '/home/user/.cargo/other.toml': '[__proto__]\npolluted = true',
+  expect(data?.['__proto__']).toEqual({
+    'include-key': true,
+    'own-key': true,
   })
 
-  const data = await readCargoConfigurationFile(
-    context,
-    '/home/user/.cargo/config.toml'
-  )
+  expect(Object.hasOwn(Object.prototype, 'own-key')).toBe(false)
 
-  expect(Object.keys(data ?? {})).toEqual(['__proto__'])
-
-  expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  expect(Object.hasOwn(Object.prototype, 'include-key')).toBe(false)
 })
 
 test('resolves undefined when the configuration carries a TOML date', async () => {
@@ -440,7 +470,8 @@ test('resolves undefined when the configuration carries a TOML date', async () =
   context.logger = createConsola({ mockFn: () => debugLogger })
 
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'when = 2024-01-01',
+    '/home/user/.cargo/config.toml':
+      '[registry]\nwhen = 2024-01-01\ndates = [2024-01-01]',
   })
 
   await expect(
@@ -448,8 +479,46 @@ test('resolves undefined when the configuration carries a TOML date', async () =
   ).resolves.toBe(undefined)
 
   expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('unsupported TOML configuration type')
+    expect.stringContaining('unsupported TOML configuration type `datetime`')
   )
+})
+
+test('resolves undefined when the configuration carries a TOML float', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'retry = 1.5',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('unsupported TOML configuration type `float`')
+  )
+})
+
+test('does not log the source line of an unparseable configuration', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'token = "cio-secret"\nbroken =',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  const logged = debugLogger.mock.calls.flat().join('\n')
+
+  expect(logged).toContain('could not be parsed')
+
+  expect(logged).not.toContain('cio-secret')
 })
 
 test('resolves undefined when an include conflicts with the including file', async () => {
@@ -470,6 +539,26 @@ test('resolves undefined when an include conflicts with the including file', asy
   expect(debugLogger).toHaveBeenCalledWith(expect.stringContaining('conflicts'))
 })
 
+test('resolves undefined when an including file conflicts with an included scalar', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = ["other.toml"]\n\n[registry]\ntoken = "own-token"',
+    '/home/user/.cargo/other.toml': 'registry = "scalar"',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining("conflicts with the included configuration's value")
+  )
+})
+
 test('reads the file without following its includes when disabled', async () => {
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml':
@@ -479,7 +568,7 @@ test('reads the file without following its includes when disabled', async () => 
 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml', {
-      includes: false,
+      followIncludes: false,
     })
   ).resolves.toEqual({ include: 'other.toml', 'own-key': 'own' })
 })

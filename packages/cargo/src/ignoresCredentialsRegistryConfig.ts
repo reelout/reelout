@@ -30,3 +30,21 @@ export function ignoresCredentialsRegistryConfig(version: string): boolean {
     CREDENTIALS_REGISTRY_CONFIG_FLOOR
   )
 }
+
+/**
+ * Decide whether the installed cargo reads the credentials file's
+ * registry configuration — its `include` entries included.
+ *
+ * An unresolved version keeps the credentials file contributing,
+ * erring toward the configuration a pre-1.101 cargo reads.
+ *
+ * @param version The resolved cargo version, or undefined when the
+ * probe could not resolve one
+ * @returns True when the version reads the credentials file's
+ * registry configuration
+ */
+export function readsCredentialsRegistryConfig(
+  version: string | undefined
+): boolean {
+  return version === undefined || !ignoresCredentialsRegistryConfig(version)
+}

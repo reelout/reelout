@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
@@ -91,7 +91,7 @@ const BUILTIN_TOKEN_PROVIDER = 'cargo:token'
  * credential provider, otherwise false
  */
 export async function hasCargoCredentialProvider(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: CargoRegistryContext
 ): Promise<boolean> {
   const selection = await resolveCredentialProviderSelection(context)
 
@@ -120,7 +120,7 @@ export async function hasCargoCredentialProvider(
  * false
  */
 export async function usesCargoTokenProvider(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: CargoRegistryContext
 ): Promise<boolean> {
   const selection = await resolveCredentialProviderSelection(context)
 
@@ -163,7 +163,7 @@ export async function usesCargoTokenProvider(
  * configuration entry
  */
 async function resolveCredentialProviderSelection(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: CargoRegistryContext
 ): Promise<string[]> {
   const envProvider = readProviderName(
     context.env.CARGO_REGISTRY_CREDENTIAL_PROVIDER
