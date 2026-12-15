@@ -24,7 +24,7 @@ const CREDENTIALS_REGISTRY_CONFIG_FLOOR = '1.101.0'
  * @returns True when the version ignores the credentials file's
  * registry configuration
  */
-export function ignoresCredentialsRegistryConfig(version: string): boolean {
+function ignoresCredentialsRegistryConfig(version: string): boolean {
   return semver.gte(
     `${semver.major(version)}.${semver.minor(version)}.0`,
     CREDENTIALS_REGISTRY_CONFIG_FLOOR

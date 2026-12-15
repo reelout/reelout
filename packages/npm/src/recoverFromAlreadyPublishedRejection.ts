@@ -11,31 +11,39 @@ import { proveSamePublication } from './proveSamePublication'
 import { syncDistTag } from './syncDistTag'
 
 /**
+ * The outcome of recovering from an already-published rejection.
+ *
+ * `recovered` when the concurrently published version was verified as
+ * identical content and the dist-tag synced, `unverifiable` when any
+ * other outcome left the publication unverified — the caller rethrows
+ * the original publish error then, because a re-run would meet the
+ * same registry state.
+ */
+export type AlreadyPublishedRecovery = 'recovered' | 'unverifiable'
+
+/**
  * Recover from an already-published rejection by verifying the
  * concurrently published version.
  *
  * Re-probes the registry and compares the published content with the local
  * package: an identical version completes the plan with its dist-tag synced,
- * while any other outcome rethrows the original publish error.
+ * while any other outcome reports the publication unverified.
  *
  * @param context Release context containing environment, plans, and logger
  * @param plan The publishable plan whose publish was rejected as already published
  * @param packageManager Information about the active package manager
  * @param originalError The publish error reporting the already-published version
- * @returns A promise that resolves when the concurrent publication is verified
- * @throws The original publish error — the very object passed as
- * `originalError`, rethrown verbatim — when the concurrent publication
- * cannot be verified as identical content; callers rely on that
- * identity to distinguish an unverifiable recovery, where re-running
- * the release is not safe, from a failure after the verified
- * publication
+ * @returns The recovery outcome: `recovered` when the concurrent
+ * publication was verified as identical, `unverifiable` otherwise
+ * @throws A step after the verified publication fails — the dist-tag
+ * sync — because the verified plan cannot complete
  */
 export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,
   plan: CompleteReleasePlan,
   packageManager: PackageManagerInfo,
   originalError: unknown
-): Promise<void> {
+): Promise<AlreadyPublishedRecovery> {
   const target = `${plan.package.name}@${plan.release.version}`
 
   const probe = await probePublishedVersion(
@@ -51,7 +59,7 @@ export async function recoverFromAlreadyPublishedRejection(
   })
 
   if (probe === null || probe.status === 'absent') {
-    throw originalError
+    return 'unverifiable'
   }
 
   const identical = await proveSamePublication(
@@ -63,7 +71,7 @@ export async function recoverFromAlreadyPublishedRejection(
   )
 
   if (!identical) {
-    throw originalError
+    return 'unverifiable'
   }
 
   context.logger.warn(
@@ -73,4 +81,6 @@ export async function recoverFromAlreadyPublishedRejection(
   )
 
   await syncDistTag(context, plan, packageManager, probe.distTags)
+
+  return 'recovered'
 }

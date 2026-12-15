@@ -334,14 +334,13 @@ test('ignores the credentials file default once cargo reaches 1.101', async () =
 
     resolveCargoVersion.mockResolvedValue('1.101.0')
 
-    await writeCargoConfig(cargoHome, '[registry]\ndefault = "crates-io"')
-    await writeCargoCredentials(
-      cargoHome,
-      '[registry]\ndefault = "my-registry"'
-    )
+    // The configuration default stays enforced — the credentials
+    // default is the one that must be ignored.
+    await writeCargoConfig(cargoHome, '[registry]\ndefault = "my-registry"')
+    await writeCargoCredentials(cargoHome, '[registry]\ndefault = "crates-io"')
 
-    await expect(
-      assertCratesIoDefaultRegistry(context)
-    ).resolves.toBeUndefined()
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}" or the configuration file it includes, then retry the release.`
+    )
   })
 })

@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
-import { readCargoConfigurations } from './readCargoConfigurations'
+import { readCargoRegistryConfiguration } from './readCargoRegistryConfiguration'
 
 /** The crates.io index URL of cargo's default sparse registry protocol. */
 const CRATES_IO_SPARSE_INDEX_URL = 'sparse+https://index.crates.io/'
@@ -89,11 +88,14 @@ export async function assertNoCratesIoSourceReplacement(
 async function findCratesIoSourceReplacement(
   context: CargoRegistryContext
 ): Promise<CratesIoSourceReplacement | undefined> {
+  const { configurations, credentials } =
+    await readCargoRegistryConfiguration(context)
+
   const entries = new Map<string, { value: unknown; file: string }>()
 
   let protocol: string | undefined
 
-  for (const { file, data } of await readCargoConfigurations(context)) {
+  for (const { file, data } of configurations) {
     collectCratesIoSourceEntries(entries, data, file)
 
     const configuredProtocol = readRegistriesCratesIoProtocol(data)
@@ -102,11 +104,6 @@ async function findCratesIoSourceReplacement(
       protocol = configuredProtocol
     }
   }
-
-  // The credentials file overlays the configuration while cargo reads
-  // it, so its entries win; readCargoCredentialsAsConfig owns the
-  // version details.
-  const credentials = await readCargoCredentialsAsConfig(context)
 
   if (credentials?.data !== undefined) {
     collectCratesIoSourceEntries(entries, credentials.data, credentials.file)

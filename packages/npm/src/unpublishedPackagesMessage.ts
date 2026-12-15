@@ -4,6 +4,18 @@
 import type { CompleteReleasePlan } from './isCompleteReleasePlan'
 
 /**
+ * Quote the package names of release plans for a message.
+ *
+ * @param plans The plans whose package names are quoted
+ * @returns The quoted names, joined with commas
+ */
+export function quotedPackageNames(
+  plans: ReadonlyArray<CompleteReleasePlan>
+): string {
+  return plans.map((plan) => `"${plan.package.name}"`).join(', ')
+}
+
+/**
  * Describe the packages a failed publish left unpublished.
  *
  * Names the failed plan and the complete plans behind it, so the
@@ -25,9 +37,5 @@ export function unpublishedPackagesMessage(
     return undefined
   }
 
-  return `Packages "${[plan, ...unpublished]
-    .map((queued) => queued.package.name)
-    .join(
-      '", "'
-    )}" were not published because the publish of "${plan.package.name}" failed. Re-running the release is safe: published packages are detected and skipped.`
+  return `Packages ${quotedPackageNames([plan, ...unpublished])} were not published because the publish of "${plan.package.name}" failed. Re-running the release is safe: published packages are detected and skipped.`
 }

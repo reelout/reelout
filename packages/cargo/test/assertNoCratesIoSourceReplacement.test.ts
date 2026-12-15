@@ -329,3 +329,26 @@ test('ignores the credentials file replacement once cargo reaches 1.101', async 
     )
   })
 })
+
+test('lets the credentials file protocol decide the built-in registry URL', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[registries.crates-io]\nprotocol = "sparse"\n\n[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      'The crates.io registry is replaced by the [source.crates-io] registry entry'
+    )
+
+    // The credentials file overlays the configuration, so its git
+    // protocol makes the git index URL the built-in one.
+    await writeCredentials(home, '[registries.crates-io]\nprotocol = "git"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})

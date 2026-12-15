@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
 import semver from 'semver'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 
 /** The context fields the version probe consumes, the signal optional. */
-type CargoVersionProbeContext = Pick<ReleaseContext, 'cwd' | 'env'> &
-  Partial<Pick<ReleaseContext, 'signal'>>
+type CargoVersionProbeContext = Omit<CargoRegistryContext, 'logger'>
 
 /** Cache of probed cargo versions, keyed by release context. */
 const cargoVersions = new WeakMap<

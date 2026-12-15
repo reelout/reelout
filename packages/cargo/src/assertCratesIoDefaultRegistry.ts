@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
-import { readCargoConfigurations } from './readCargoConfigurations'
+import { readCargoRegistryConfiguration } from './readCargoRegistryConfiguration'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
 interface ConfiguredDefaultRegistry {
@@ -76,20 +75,18 @@ export async function assertCratesIoDefaultRegistry(
 async function findConfiguredDefaultRegistry(
   context: CargoRegistryContext
 ): Promise<ConfiguredDefaultRegistry | undefined> {
+  const { configurations, credentials } =
+    await readCargoRegistryConfiguration(context)
+
   let configured: ConfiguredDefaultRegistry | undefined
 
-  for (const { file, data } of await readCargoConfigurations(context)) {
+  for (const { file, data } of configurations) {
     const name = readRegistryDefault(data)
 
     if (name !== undefined) {
       configured = { name, file }
     }
   }
-
-  // The credentials file overlays the configuration while cargo reads
-  // it, so its default entry wins; readCargoCredentialsAsConfig owns
-  // the version details.
-  const credentials = await readCargoCredentialsAsConfig(context)
 
   if (credentials?.data !== undefined) {
     const name = readRegistryDefault(credentials.data)

@@ -8,9 +8,12 @@ import { context } from '../../../test/mock/context'
 
 const readFile = vi.hoisted(() => vi.fn())
 
+const stat = vi.hoisted(() => vi.fn())
+
 vi.mock('node:fs/promises', () => ({
   readFile,
-  default: { readFile },
+  stat,
+  default: { readFile, stat },
 }))
 
 beforeEach(() => {
@@ -91,7 +94,7 @@ test('logs a debug message when the file is not valid TOML', async () => {
   )
 })
 
-const mockConfigurationFiles = (files: Record<string, string>) =>
+const mockConfigurationFiles = (files: Record<string, string>) => {
   readFile.mockImplementation(async (file: unknown) => {
     const content = files[file as string]
 
@@ -103,6 +106,17 @@ const mockConfigurationFiles = (files: Record<string, string>) =>
 
     return content
   })
+
+  stat.mockImplementation(async (file: unknown) => {
+    if (files[file as string] === undefined) {
+      throw Object.assign(new Error('no such file or directory'), {
+        code: 'ENOENT',
+      })
+    }
+
+    return {}
+  })
+}
 
 test('follows the include entries of a configuration file', async () => {
   mockConfigurationFiles({
@@ -172,6 +186,26 @@ test('keeps entries only an included file defines', async () => {
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toEqual({ 'included-key': 'included', 'own-key': 'own' })
+})
+
+test('fails an optional include that exists but cannot be parsed', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = [{ path = "other.toml", optional = true }]',
+    '/home/user/.cargo/other.toml': 'broken =',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('could not be parsed')
+  )
 })
 
 test('skips a missing optional include', async () => {
@@ -335,7 +369,6 @@ test('resolves undefined when an include path does not end with .toml', async ()
 
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml': 'include = ["other.conf"]',
-    '/home/user/.cargo/other.conf': 'key = "value"',
   })
 
   await expect(
@@ -354,7 +387,6 @@ test('resolves undefined when an include path hides the .toml extension', async 
 
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml': 'include = [".toml"]',
-    '/home/user/.cargo/.toml': 'key = "value"',
   })
 
   await expect(
@@ -407,6 +439,18 @@ test('replaces non-mergeable lists instead of concatenating', async () => {
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toEqual({ registry: { 'credential-provider': ['cargo:own'] } })
+})
+
+test('concatenates lists two included files define', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["first.toml", "second.toml"]',
+    '/home/user/.cargo/first.toml': '[foo]\nlist = ["first"]',
+    '/home/user/.cargo/second.toml': '[foo]\nlist = ["second"]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({ foo: { list: ['first', 'second'] } })
 })
 
 test('replaces a non-mergeable list an earlier include defines', async () => {
@@ -489,7 +533,7 @@ test('resolves undefined when the configuration carries a TOML float', async () 
   context.logger = createConsola({ mockFn: () => debugLogger })
 
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'retry = 1.5',
+    '/home/user/.cargo/config.toml': '[registry]\nretry = 1.5',
   })
 
   await expect(

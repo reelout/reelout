@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-test('rethrows the publish error when the version cannot be re-probed', async () => {
+test('reports the recovery unverifiable when the version cannot be re-probed', async () => {
   probePublishedVersion.mockRejectedValueOnce(new Error('probe failed'))
 
   const publishError = new Error('publish failed')
@@ -61,12 +61,12 @@ test('rethrows the publish error when the version cannot be re-probed', async ()
       packageManager,
       publishError
     )
-  ).rejects.toBe(publishError)
+  ).resolves.toBe('unverifiable')
 
   expect(proveSamePublication).not.toHaveBeenCalled()
 })
 
-test('rethrows the publish error when the re-probed version is absent', async () => {
+test('reports the recovery unverifiable when the re-probed version is absent', async () => {
   probePublishedVersion.mockResolvedValueOnce({ status: 'absent' })
 
   const publishError = new Error('publish failed')
@@ -78,12 +78,12 @@ test('rethrows the publish error when the re-probed version is absent', async ()
       packageManager,
       publishError
     )
-  ).rejects.toBe(publishError)
+  ).resolves.toBe('unverifiable')
 
   expect(proveSamePublication).not.toHaveBeenCalled()
 })
 
-test('rethrows the publish error when the concurrently published version differs', async () => {
+test('reports the recovery unverifiable when the concurrently published version differs', async () => {
   probePublishedVersion.mockResolvedValueOnce({
     status: 'published',
     tarballUrl: TARBALL_URL,
@@ -101,7 +101,7 @@ test('rethrows the publish error when the concurrently published version differs
       packageManager,
       publishError
     )
-  ).rejects.toBe(publishError)
+  ).resolves.toBe('unverifiable')
 
   expect(syncDistTag).not.toHaveBeenCalled()
 })
@@ -124,7 +124,7 @@ test('completes the plan and syncs the dist-tag when the concurrent publication 
       packageManager,
       publishError
     )
-  ).resolves.toBeUndefined()
+  ).resolves.toBe('recovered')
 
   expect(syncDistTag).toHaveBeenCalledWith(context, plan, packageManager, {
     latest: '1.0.0',
@@ -132,4 +132,29 @@ test('completes the plan and syncs the dist-tag when the concurrent publication 
   expect(logger).toHaveBeenCalledWith(
     expect.stringContaining('Treating publish of "a@1.2.3" as complete')
   )
+})
+
+test('rethrows the dist-tag failure after the verified publication', async () => {
+  probePublishedVersion.mockResolvedValueOnce({
+    status: 'published',
+    tarballUrl: TARBALL_URL,
+    integrity: 'sha512-recorded-digest',
+    distTags: { latest: '1.0.0' },
+  })
+  proveSamePublication.mockResolvedValueOnce(true)
+
+  const distTagError = new Error('the dist-tag command failed')
+
+  syncDistTag.mockRejectedValueOnce(distTagError)
+
+  const publishError = new Error('publish failed')
+
+  await expect(
+    recoverFromAlreadyPublishedRejection(
+      context,
+      plan,
+      packageManager,
+      publishError
+    )
+  ).rejects.toBe(distTagError)
 })

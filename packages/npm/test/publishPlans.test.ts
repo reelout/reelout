@@ -61,7 +61,7 @@ test('rethrows the original rejection without the unpublished naming when the re
 
   isAlreadyPublishedRejection.mockReturnValueOnce(true)
 
-  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(publishError)
+  recoverFromAlreadyPublishedRejection.mockResolvedValueOnce('unverifiable')
 
   const planA = createPlan('a')
 
@@ -187,7 +187,7 @@ test('continues publishing the remaining plans after a successful recovery', asy
 
   isAlreadyPublishedRejection.mockReturnValueOnce(true)
 
-  recoverFromAlreadyPublishedRejection.mockResolvedValueOnce(undefined)
+  recoverFromAlreadyPublishedRejection.mockResolvedValueOnce('recovered')
 
   context.plans = [createPlan('a'), createPlan('b'), createPlan('c')]
 
@@ -205,7 +205,7 @@ test('continues publishing the remaining plans after a successful recovery', asy
   expect(recoverFromAlreadyPublishedRejection).toHaveBeenCalledTimes(1)
 })
 
-test('names the packages a failed publish left unpublished', async () => {
+test('wraps a failed publish with the unpublished-packages naming and its cause', async () => {
   const publishError = new Error(
     "Command 'npm publish' failed (exit code 1) network unreachable"
   )

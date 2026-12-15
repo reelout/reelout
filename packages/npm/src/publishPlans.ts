@@ -13,8 +13,14 @@ import { isOtpRejection } from './isOtpRejection'
 import { isStageRequiredRejection } from './isStageRequiredRejection'
 import { otpRejectionError } from './otpRejectionError'
 import { publishPackage, type PublishPackageOptions } from './publishPackage'
-import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
-import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
+import {
+  recoverFromAlreadyPublishedRejection,
+  type AlreadyPublishedRecovery,
+} from './recoverFromAlreadyPublishedRejection'
+import {
+  quotedPackageNames,
+  unpublishedPackagesMessage,
+} from './unpublishedPackagesMessage'
 
 /**
  * Publish a plugin's release plans with the staged-publishing and
@@ -123,28 +129,28 @@ export async function publishPlans(
           throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {
+        let recovered: AlreadyPublishedRecovery
+
         try {
-          await recoverFromAlreadyPublishedRejection(
+          recovered = await recoverFromAlreadyPublishedRejection(
             context,
             plan,
             packageManager,
             error
           )
         } catch (recoveryFailure) {
-          if (recoveryFailure === error) {
-            // A recovery that cannot verify the concurrent publication
-            // rethrows the original rejection without the naming: the
-            // recovery could not establish that the rejected version
-            // was published, so the naming's promise that a re-run is
-            // safe cannot be made.
-            throw error
-          }
-
           // The recovery verified an identical concurrent publication —
           // only a step after that verification failed — so the plan
           // itself is published and a re-run detects and skips it: name
           // the packages the failure left unpublished.
           throw recoveredPublicationFailure(plan, unpublished, recoveryFailure)
+        }
+
+        if (recovered === 'unverifiable') {
+          // The recovery could not establish that the rejected version
+          // was published, so the naming's promise that a re-run is
+          // safe cannot be made: rethrow the original rejection.
+          throw error
         }
       } else {
         if (isOtpRejection(error)) {
@@ -211,9 +217,7 @@ function recoveredPublicationFailure(
     return recoveryFailure
   }
 
-  const names = unpublished
-    .map((queued) => `"${queued.package.name}"`)
-    .join(', ')
+  const names = quotedPackageNames(unpublished)
 
   const remaining =
     unpublished.length === 1

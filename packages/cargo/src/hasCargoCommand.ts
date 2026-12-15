@@ -9,17 +9,11 @@ import { execCommand } from '@reelout/core'
  *
  * Runs `cargo --version` so a missing or non-runnable Cargo
  * installation is detected before any Cargo operation is attempted.
- * This probe is deliberately separate from the version probe of
- * `resolveCargoVersion`, which also runs `cargo --version`: each
- * answers a different question with different failure semantics.
- * Availability asks only whether the command runs at all — any
- * successful exit counts, whatever the output carries — while the
- * version probe requires a parsable semantic version and treats
- * unparsable output as an unresolved version even when the command
- * exits successfully. Sharing one probe would silently turn a
- * parsable-version failure into an unavailable command, or an
- * unavailable command into an unresolved version, so the two probes
- * stay separate.
+ * Availability asks only whether the command exits successfully,
+ * whatever the output carries; `resolveCargoVersion` probes the same
+ * command but requires a parsable semantic version, so the two probes
+ * stay separate — sharing one would turn a parsable-version failure
+ * into an unavailable command, or the reverse.
  *
  * @param context Release context containing environment and working directory
  * @returns True when the `cargo` command runs successfully

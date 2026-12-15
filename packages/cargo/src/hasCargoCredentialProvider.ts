@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
-import { readCargoConfigurations } from './readCargoConfigurations'
+import { readCargoRegistryConfiguration } from './readCargoRegistryConfiguration'
 
 /**
  * The built-in credential provider that reads the registry token from
@@ -174,11 +173,14 @@ async function resolveCredentialProviderSelection(
   }
 
   // The credentials file overlays the configuration while cargo reads
-  // it, so its specific provider wins; readCargoCredentialsAsConfig
+  // it, so its specific provider wins; readCargoRegistryConfiguration
   // owns the version details.
-  const credentials = (await readCargoCredentialsAsConfig(context))?.data
+  const { configurations, credentials } =
+    await readCargoRegistryConfiguration(context)
 
-  const credentialsProvider = readCredentialProvider(credentials)
+  const credentialsData = credentials?.data
+
+  const credentialsProvider = readCredentialProvider(credentialsData)
 
   if (credentialsProvider !== undefined) {
     return [credentialsProvider]
@@ -191,7 +193,7 @@ async function resolveCredentialProviderSelection(
   // The configuration files come in ascending precedence, so the
   // last non-blank `credential-provider` definition replaces the
   // earlier ones, and the global lists of every layer concatenate.
-  for (const { data } of await readCargoConfigurations(context)) {
+  for (const { data } of configurations) {
     const provider = readCredentialProvider(data)
 
     if (provider !== undefined) {
@@ -205,7 +207,7 @@ async function resolveCredentialProviderSelection(
     return [specificProvider]
   }
 
-  globalProviders.push(...readGlobalCredentialProviders(credentials))
+  globalProviders.push(...readGlobalCredentialProviders(credentialsData))
 
   const envGlobalProviders =
     context.env.CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS?.trim()

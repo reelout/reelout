@@ -7,14 +7,9 @@ import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
 } from './readCargoConfigurationFile'
+import type { CargoConfiguration } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
 import { resolveCargoVersion } from './resolveCargoVersion'
-
-/** The credentials file of the cargo home, with its parsed data. */
-export interface CargoCredentialsAsConfig {
-  file: string
-  data: Record<string, unknown> | undefined
-}
 
 /**
  * Read cargo's credentials file as configuration, while the installed
@@ -44,13 +39,14 @@ export interface CargoCredentialsAsConfig {
  * @param context Release context containing working directory,
  * environment variables, and logger, with the optional abort signal
  * @returns The credentials file and its parsed TOML data — the data
- * undefined when the file is missing, unreadable, or not valid TOML —
- * or undefined once the installed cargo ignores the credentials file's
- * registry configuration
+ * undefined when the file, one of its includes, or the TOML itself
+ * cannot be read, the whole-file policy the configuration read
+ * applies — or undefined once the installed cargo ignores the
+ * credentials file's registry configuration
  */
 export async function readCargoCredentialsAsConfig(
   context: CargoRegistryContext
-): Promise<CargoCredentialsAsConfig | undefined> {
+): Promise<CargoConfiguration | undefined> {
   const version = await resolveCargoVersion(context)
 
   if (!readsCredentialsRegistryConfig(version)) {

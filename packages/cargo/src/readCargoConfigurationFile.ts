@@ -59,7 +59,7 @@ export interface ReadCargoConfigurationFileOptions {
  * overrides the file that includes it. Tables merge per entry, lists
  * concatenate — except the lists cargo replaces instead of
  * concatenating, such as `registry.credential-provider` — and a value
- * that changes type between a table or list and a scalar cannot merge.
+ * that changes type between a table, a list, or a scalar cannot merge.
  * A file that appears twice in one descent — a cycle, or the same file
  * included from two files — is refused the way cargo refuses it, so
  * every include chain stays a tree.
@@ -300,7 +300,7 @@ async function applyCargoConfigurationIncludes(
 
     if (conflict !== undefined) {
       context.logger.debug(
-        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${path.resolve(path.dirname(file), include.path)}" conflicts with an earlier merged entry.`
+        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${loaded.file}" conflicts with an earlier merged entry.`
       )
 
       return undefined
@@ -420,7 +420,7 @@ function readCargoConfigurationIncludes(
 type CargoConfigurationIncludeLoad =
   | { status: 'skipped' }
   | { status: 'failed' }
-  | { status: 'loaded'; data: Record<string, unknown> }
+  | { status: 'loaded'; file: string; data: Record<string, unknown> }
 
 /**
  * Load one `include` entry of a cargo configuration file.
@@ -428,15 +428,17 @@ type CargoConfigurationIncludeLoad =
  * Resolves the entry's path against the directory of the file that
  * includes it, reads the included file, and applies its own `include`
  * entries recursively, sharing the descent's `seen` set so a file
- * cannot load twice. An optional entry whose file is missing skips
- * silently; any other failure logs the reason and fails.
+ * cannot load twice. An optional entry whose path does not exist
+ * skips silently, the way cargo's existence check skips it; any other
+ * failure logs the reason and fails.
  *
  * @param context Release context containing the logger
  * @param file The configuration file the include belongs to
  * @param include The include entry to load
  * @param seen The files the descent has loaded so far
  * @returns The loaded include: skipped for a missing optional file,
- * failed for any load failure, or the loaded data
+ * failed for any load failure, or the resolved file and its loaded
+ * data
  */
 async function readCargoConfigurationInclude(
   context: Pick<ReleaseContext, 'logger'>,
@@ -446,13 +448,16 @@ async function readCargoConfigurationInclude(
 ): Promise<CargoConfigurationIncludeLoad> {
   const includeFile = path.resolve(path.dirname(file), include.path)
 
+  // Cargo resolves an optional include with an existence check, so any
+  // failed stat — a missing file, or an unreadable parent directory —
+  // skips it, while only an existing file is read.
+  if (include.optional && !(await fileExists(includeFile))) {
+    return { status: 'skipped' }
+  }
+
   const read = await readCargoConfigurationFileData(includeFile)
 
   if (read.status === 'missing') {
-    if (include.optional) {
-      return { status: 'skipped' }
-    }
-
     context.logger.debug(
       `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which does not exist.`
     )
@@ -483,7 +488,27 @@ async function readCargoConfigurationInclude(
     seen
   )
 
-  return data === undefined ? { status: 'failed' } : { status: 'loaded', data }
+  return data === undefined
+    ? { status: 'failed' }
+    : { status: 'loaded', file: includeFile, data }
+}
+
+/**
+ * Determine whether a path exists the way cargo's optional include
+ * check does: a stat that succeeds, whatever the entry is, with any
+ * failed stat — for whatever reason — counting as absent.
+ *
+ * @param file The path to inspect
+ * @returns True when the path's stat succeeds
+ */
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await fs.stat(file)
+
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
