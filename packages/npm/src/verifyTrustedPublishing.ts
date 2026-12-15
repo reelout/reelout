@@ -376,8 +376,9 @@ async function exchangeTrustedPublishingToken(
   packageName: string
 ): Promise<void> {
   // npm escapes only the scope separator of the package name — its
-  // `escapedName` — keeping the `@` of a scoped name literal, so the
-  // endpoint names the package the way npm's own exchange does.
+  // `escapedName` — keeping the `@` of a scoped name literal. The
+  // percent-encoding hex case is insignificant to the registry, which
+  // treats `%2F` and `%2f` alike.
   const endpoint = `${DEFAULT_REGISTRY}-/npm/v1/oidc/token/exchange/package/${packageName.replace('/', '%2F')}`
 
   const response = await fetch(endpoint, {

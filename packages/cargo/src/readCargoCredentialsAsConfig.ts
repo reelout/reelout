@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { ignoresCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
@@ -49,8 +49,7 @@ export interface CargoCredentialsAsConfig {
  * registry configuration
  */
 export async function readCargoCredentialsAsConfig(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<CargoCredentialsAsConfig | undefined> {
   const version = await resolveCargoVersion(context)
 

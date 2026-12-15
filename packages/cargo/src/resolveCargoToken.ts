@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { ignoresCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
@@ -77,8 +77,7 @@ type TokenLookup =
  * that carries a blank token, or missing
  */
 export async function resolveCargoToken(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<CargoTokenResolution> {
   const envToken = context.env.CARGO_REGISTRY_TOKEN
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
@@ -44,8 +44,7 @@ interface ConfiguredDefaultRegistry {
  * @returns A promise that resolves when the default registry is crates.io
  */
 export async function assertCratesIoDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<void> {
   const envDefault = context.env.CARGO_REGISTRY_DEFAULT?.trim()
 
@@ -75,8 +74,7 @@ export async function assertCratesIoDefaultRegistry(
  * or undefined when no configuration carries one
  */
 async function findConfiguredDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<ConfiguredDefaultRegistry | undefined> {
   let configured: ConfiguredDefaultRegistry | undefined
 

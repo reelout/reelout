@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readCargoCredentialsAsConfig } from './readCargoCredentialsAsConfig'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
@@ -66,8 +66,7 @@ interface CratesIoSourceReplacement {
  * replaced
  */
 export async function assertNoCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<void> {
   const replacement = await findCratesIoSourceReplacement(context)
 
@@ -88,8 +87,7 @@ export async function assertNoCratesIoSourceReplacement(
  * undefined when the crates.io source is not replaced
  */
 async function findCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
-    Partial<Pick<ReleaseContext, 'signal'>>
+  context: CargoRegistryContext
 ): Promise<CratesIoSourceReplacement | undefined> {
   const entries = new Map<string, { value: unknown; file: string }>()
 
