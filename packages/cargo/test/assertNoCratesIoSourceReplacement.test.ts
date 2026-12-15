@@ -61,7 +61,7 @@ test('rejects a replaced crates.io source', async () => {
     const file = path.join(home, '.cargo', 'config.toml')
 
     await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
-      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}", so remove the replacement entry, then retry the release.`
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
     )
   })
 })
@@ -274,7 +274,7 @@ test('rejects a replacement the credentials file contributes', async () => {
     const file = path.join(home, '.cargo', 'credentials.toml')
 
     await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
-      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}", so remove the replacement entry, then retry the release.`
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
     )
   })
 })
@@ -289,6 +289,26 @@ test('keeps detecting a configuration replacement once cargo reaches 1.101', asy
 
     await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
       '[source.crates-io] replace-with entry'
+    )
+  })
+})
+
+test('rejects a replacement the credentials file includes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'include = ["extra.toml"]')
+
+    await writeCargoFile(
+      home,
+      'extra.toml',
+      '[source.crates-io]\nreplace-with = "my-mirror"\n\n[source.my-mirror]\nregistry = "sparse+https://mirror.example.com/"'
+    )
+
+    const file = path.join(home, '.cargo', 'credentials.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
     )
   })
 })

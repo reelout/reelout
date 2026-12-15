@@ -40,11 +40,12 @@ interface ConfiguredDefaultRegistry {
  * registry.
  *
  * @param context Release context containing environment, working
- * directory, logger, and abort signal
+ * directory, logger, and the optional abort signal
  * @returns A promise that resolves when the default registry is crates.io
  */
 export async function assertCratesIoDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
+    Partial<Pick<ReleaseContext, 'signal'>>
 ): Promise<void> {
   const envDefault = context.env.CARGO_REGISTRY_DEFAULT?.trim()
 
@@ -59,7 +60,7 @@ export async function assertCratesIoDefaultRegistry(
   if (configured) {
     assertCratesIo(
       configured.name,
-      `Remove the [registry] default entry from "${configured.file}"`
+      `Remove the [registry] default entry from "${configured.file}" or the configuration file it includes`
     )
   }
 }
@@ -69,12 +70,13 @@ export async function assertCratesIoDefaultRegistry(
  * configuration, following cargo's configuration discovery.
  *
  * @param context Release context containing environment, working
- * directory, logger, and abort signal
+ * directory, logger, and the optional abort signal
  * @returns The effective default registry and its configuration file,
  * or undefined when no configuration carries one
  */
 async function findConfiguredDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
+    Partial<Pick<ReleaseContext, 'signal'>>
 ): Promise<ConfiguredDefaultRegistry | undefined> {
   let configured: ConfiguredDefaultRegistry | undefined
 

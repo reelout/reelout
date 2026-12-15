@@ -71,13 +71,14 @@ type TokenLookup =
  * `CARGO_REGISTRY_TOKEN`.
  *
  * @param context Release context containing working directory,
- * environment variables, logger, and abort signal
+ * environment variables, and logger, with the optional abort signal
  * @returns The resolution of the registry token: resolved with the
  * token and the source it was resolved from, blank with the source
  * that carries a blank token, or missing
  */
 export async function resolveCargoToken(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
+    Partial<Pick<ReleaseContext, 'signal'>>
 ): Promise<CargoTokenResolution> {
   const envToken = context.env.CARGO_REGISTRY_TOKEN
 

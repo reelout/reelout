@@ -242,16 +242,24 @@ test('resolves undefined on a cyclic include', async () => {
 })
 
 test('resolves undefined when a file is included twice', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml': 'include = ["first.toml", "second.toml"]',
-    '/home/user/.cargo/first.toml': 'include = "shared.toml"',
-    '/home/user/.cargo/second.toml': 'include = "shared.toml"',
+    '/home/user/.cargo/first.toml': 'include = ["shared.toml"]',
+    '/home/user/.cargo/second.toml': 'include = ["shared.toml"]',
     '/home/user/.cargo/shared.toml': 'key = "value"',
   })
 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('cyclically')
+  )
 })
 
 test('resolves undefined when the include entry is not a list', async () => {
@@ -284,35 +292,59 @@ test('resolves undefined when an include entry table carries no path', async () 
 })
 
 test('resolves undefined when an include path does not end with .toml', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'include = "other.conf"',
+    '/home/user/.cargo/config.toml': 'include = ["other.conf"]',
     '/home/user/.cargo/other.conf': 'key = "value"',
   })
 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('ending with .toml')
+  )
 })
 
 test('resolves undefined when an include path hides the .toml extension', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'include = ".toml"',
+    '/home/user/.cargo/config.toml': 'include = [".toml"]',
     '/home/user/.cargo/.toml': 'key = "value"',
   })
 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('ending with .toml')
+  )
 })
 
 test('resolves undefined when an include path carries a glob pattern', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
   mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'include = "*.toml"',
+    '/home/user/.cargo/config.toml': 'include = ["*.toml"]',
   })
 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('glob patterns or template braces')
+  )
 })
 
 test('concatenates lists an include and the including file define', async () => {
@@ -338,6 +370,86 @@ test('replaces non-mergeable lists instead of concatenating', async () => {
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toEqual({ registry: { 'credential-provider': ['cargo:own'] } })
+})
+
+test('replaces a non-mergeable list an earlier include defines', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["first.toml", "second.toml"]',
+    '/home/user/.cargo/first.toml':
+      '[registries.crates-io]\ncredential-provider = ["cargo:token"]',
+    '/home/user/.cargo/second.toml':
+      '[registries.crates-io]\ncredential-provider = ["cargo:libsecret"]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({
+    registries: { 'crates-io': { 'credential-provider': ['cargo:libsecret'] } },
+  })
+})
+
+test('treats a quoted dotted registry name as one key part', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = ["other.toml"]\n\n[registries."a.b"]\ncredential-provider = ["cargo:own"]',
+    '/home/user/.cargo/other.toml':
+      '[registries."a.b"]\ncredential-provider = ["cargo:included"]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({
+    registries: { 'a.b': { 'credential-provider': ['cargo:own'] } },
+  })
+})
+
+test('reads a __proto__ table without replacing the object prototype', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': '[__proto__]\npolluted = true',
+  })
+
+  const data = await readCargoConfigurationFile(
+    context,
+    '/home/user/.cargo/config.toml'
+  )
+
+  expect(Object.keys(data ?? {})).toEqual(['__proto__'])
+
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+})
+
+test('merges a __proto__ table an include defines without polluting the prototype', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["other.toml"]',
+    '/home/user/.cargo/other.toml': '[__proto__]\npolluted = true',
+  })
+
+  const data = await readCargoConfigurationFile(
+    context,
+    '/home/user/.cargo/config.toml'
+  )
+
+  expect(Object.keys(data ?? {})).toEqual(['__proto__'])
+
+  expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+})
+
+test('resolves undefined when the configuration carries a TOML date', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'when = 2024-01-01',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('unsupported TOML configuration type')
+  )
 })
 
 test('resolves undefined when an include conflicts with the including file', async () => {

@@ -48,8 +48,9 @@ environment variable, cargo's credentials file (`~/.cargo/credentials` or
 `~/.cargo/credentials.toml`, honoring `CARGO_HOME`), or the `[registry]`
 table of a cargo configuration file such as `~/.cargo/config.toml` or the
 project's `.cargo/config.toml`, following `include` entries the way cargo
-follows them; the token is verified against the registry before any
-manifest is written. On GitHub Actions without a registry token, and
+follows them; the token is verified against crates.io's `/api/v1/me`
+endpoint before any manifest is written. On GitHub Actions without a
+registry token, and
 while no credential provider authenticates cargo, crates.io trusted
 publishing exchanges the workflow's OIDC identity token for a
 short-lived publish token; outside GitHub Actions, the same flow runs

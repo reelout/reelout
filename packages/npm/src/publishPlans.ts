@@ -31,8 +31,9 @@ import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
  * included — so the operator knows a re-run is safe: published packages are
  * detected and skipped. A recovery that cannot verify the concurrent
  * publication rethrows the original rejection without the naming, because
- * the conflicting registry version re-fails a re-run's probe and a message
- * claiming a re-run is safe would mislead.
+ * the recovery could not establish that the rejected version was
+ * published, so the naming's promise that a re-run is safe cannot be
+ * made.
  *
  * @param context Release context containing plans and logger
  * @param pluginName Name of the plugin whose plans are published
@@ -131,18 +132,19 @@ export async function publishPlans(
           )
         } catch (recoveryFailure) {
           if (recoveryFailure === error) {
-            // A failed recovery rethrows the original rejection
-            // without the partway-failure wrapper: the conflicting
-            // registry version re-fails a re-run's probe, so a message
-            // claiming a re-run is safe would mislead.
+            // A recovery that cannot verify the concurrent publication
+            // rethrows the original rejection without the naming: the
+            // recovery could not establish that the rejected version
+            // was published, so the naming's promise that a re-run is
+            // safe cannot be made.
             throw error
           }
 
           // The recovery verified an identical concurrent publication —
-          // only a step after that verification failed — so a re-run
-          // detects the published package and skips it: name the
-          // packages the failure left unpublished.
-          throw partwayFailure(plan, unpublished, recoveryFailure)
+          // only a step after that verification failed — so the plan
+          // itself is published and a re-run detects and skips it: name
+          // the packages the failure left unpublished.
+          throw recoveredPublicationFailure(plan, unpublished, recoveryFailure)
         }
       } else {
         if (isOtpRejection(error)) {
@@ -181,4 +183,41 @@ function partwayFailure(
   const partway = unpublishedPackagesMessage(plan, unpublished)
 
   return partway !== undefined ? new Error(partway, { cause: error }) : error
+}
+
+/**
+ * Describe the packages a failed recovery of an already-published
+ * rejection left unpublished.
+ *
+ * The recovery verifies the rejected version's concurrent publication
+ * as identical before its remaining step runs, so only a step after
+ * that verification can fail this way: the failed plan itself is
+ * published and a re-run detects and skips it, leaving the complete
+ * plans behind it as the packages a re-run still publishes.
+ *
+ * @param plan The complete plan whose recovery failed after the
+ * verification
+ * @param unpublished The complete plans the failure left unpublished
+ * @param recoveryFailure The error the recovery raised after the
+ * verification
+ * @returns The error naming the unpublished packages, or the recovery
+ * failure when the failed plan was the last one
+ */
+function recoveredPublicationFailure(
+  plan: CompleteReleasePlan,
+  unpublished: ReadonlyArray<CompleteReleasePlan>,
+  recoveryFailure: unknown
+): unknown {
+  if (unpublished.length === 0) {
+    return recoveryFailure
+  }
+
+  const names = unpublished
+    .map((queued) => `"${queued.package.name}"`)
+    .join(', ')
+
+  return new Error(
+    `Packages ${names} were not published because the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.`,
+    { cause: recoveryFailure }
+  )
 }

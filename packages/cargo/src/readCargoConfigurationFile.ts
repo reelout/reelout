@@ -140,13 +140,43 @@ async function readCargoConfigurationFileData(
   }
 
   try {
-    return {
-      status: 'read',
-      data: parse(content) as Record<string, unknown>,
+    const data = parse(content) as Record<string, unknown>
+
+    if (containsTomlDate(data)) {
+      return {
+        status: 'unparseable',
+        reason: 'unsupported TOML configuration type `datetime`',
+      }
     }
+
+    return { status: 'read', data }
   } catch (error) {
     return { status: 'unparseable', reason: String(formatError(error)) }
   }
+}
+
+/**
+ * Determine whether parsed TOML data carries a date or time value.
+ *
+ * Cargo rejects a configuration file carrying one — its configuration
+ * values are strings, booleans, integers, lists, and tables — while a
+ * TOML parse produces date objects the merge would otherwise carry as
+ * opaque scalars. A float is indistinguishable from an integer once
+ * parsed, so cargo's rejection of floats cannot be mirrored here.
+ *
+ * @param value The parsed TOML value to inspect
+ * @returns True when the value carries a date or time value
+ */
+function containsTomlDate(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some((element) => containsTomlDate(element))
+  }
+
+  if (isTable(value)) {
+    return Object.values(value).some((nested) => containsTomlDate(nested))
+  }
+
+  return typeof value === 'object' && value !== null
 }
 
 /**
@@ -223,7 +253,7 @@ async function applyCargoConfigurationIncludes(
       return undefined
     }
 
-    const conflict = mergeCargoConfigurationData(merged, loaded.data, '')
+    const conflict = mergeCargoConfigurationData(merged, loaded.data, [])
 
     if (conflict !== undefined) {
       context.logger.debug(
@@ -238,7 +268,7 @@ async function applyCargoConfigurationIncludes(
 
   delete own.include
 
-  const conflict = mergeCargoConfigurationData(merged, own, '')
+  const conflict = mergeCargoConfigurationData(merged, own, [])
 
   if (conflict !== undefined) {
     context.logger.debug(
@@ -415,15 +445,16 @@ async function readCargoConfigurationInclude(
 
 /**
  * The configuration lists cargo replaces instead of concatenating when
- * configuration merges.
+ * configuration merges, as key parts — a quoted TOML key such as
+ * `registries."a.b"` stays one part, the way cargo matches it.
  */
-const NON_MERGEABLE_LISTS = [
-  'credential-alias.*',
-  'doc.browser',
-  'host.runner',
-  'registries.*.credential-provider',
-  'registry.credential-provider',
-  'target.*.runner',
+const NON_MERGEABLE_LISTS: ReadonlyArray<ReadonlyArray<string>> = [
+  ['credential-alias', '*'],
+  ['doc', 'browser'],
+  ['host', 'runner'],
+  ['registries', '*', 'credential-provider'],
+  ['registry', 'credential-provider'],
+  ['target', '*', 'runner'],
 ]
 
 /**
@@ -438,23 +469,22 @@ const NON_MERGEABLE_LISTS = [
  *
  * @param target The parsed data merged into, mutated in place
  * @param source The parsed data merged over the target
- * @param keyPath The dotted key path of the merged data, empty at the
- * root
+ * @param keyPath The key parts of the merged data, empty at the root
  * @returns The dotted key path whose values conflict, or undefined
  * when the data merged
  */
 function mergeCargoConfigurationData(
   target: Record<string, unknown>,
   source: Record<string, unknown>,
-  keyPath: string
+  keyPath: ReadonlyArray<string>
 ): string | undefined {
   for (const key of Object.keys(source)) {
-    const nestedPath = keyPath === '' ? key : `${keyPath}.${key}`
+    const nestedPath = [...keyPath, key]
 
     const incoming = source[key]
 
-    if (!(key in target)) {
-      target[key] = incoming
+    if (!Object.hasOwn(target, key)) {
+      assignConfigurationEntry(target, key, incoming)
 
       continue
     }
@@ -476,9 +506,11 @@ function mergeCargoConfigurationData(
     }
 
     if (Array.isArray(existing) && Array.isArray(incoming)) {
-      target[key] = isNonmergeableList(nestedPath)
-        ? incoming
-        : [...existing, ...incoming]
+      assignConfigurationEntry(
+        target,
+        key,
+        isNonmergeableList(nestedPath) ? incoming : [...existing, ...incoming]
+      )
 
       continue
     }
@@ -489,44 +521,59 @@ function mergeCargoConfigurationData(
       Array.isArray(existing) ||
       Array.isArray(incoming)
     ) {
-      return nestedPath
+      return nestedPath.join('.')
     }
 
-    target[key] = incoming
+    assignConfigurationEntry(target, key, incoming)
   }
 
   return undefined
 }
 
 /**
+ * Assign a configuration entry without triggering the `__proto__`
+ * accessor a plain object inherits, which would replace the object's
+ * prototype with configuration data instead of storing the entry.
+ *
+ * @param target The parsed data assigned into, mutated in place
+ * @param key The configuration key to assign
+ * @param value The configuration value to assign
+ */
+function assignConfigurationEntry(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown
+): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  })
+}
+
+/**
  * Determine whether a configuration list is one cargo replaces instead
  * of concatenating when configuration merges.
  *
- * @param keyPath The dotted key path of the list
+ * @param keyPath The key parts of the list
  * @returns True when the list is non-mergeable
  */
-function isNonmergeableList(keyPath: string): boolean {
-  const segments = keyPath.split('.')
-
-  return NON_MERGEABLE_LISTS.some((pattern) => {
-    const patternSegments = pattern.split('.')
-
-    return (
-      patternSegments.length === segments.length &&
-      patternSegments.every(
-        (segment, index) => segment === '*' || segment === segments[index]
-      )
-    )
-  })
+function isNonmergeableList(keyPath: ReadonlyArray<string>): boolean {
+  return NON_MERGEABLE_LISTS.some(
+    (pattern) =>
+      pattern.length === keyPath.length &&
+      pattern.every((part, index) => part === '*' || part === keyPath[index])
+  )
 }
 
 /**
  * Determine whether a parsed TOML value is a table.
  *
- * A stricter isJsonObject — which this package re-exports from
- * @reelout/core — the prototype check additionally rejects the date
- * and time objects a TOML parse produces, which the plain-object
- * check would treat as tables.
+ * Unlike `isJsonObject` — which this package re-exports from
+ * `@reelout/core` and accepts any non-null, non-array object — the
+ * prototype check also rejects the date and time objects a TOML parse
+ * produces, which cargo's configuration values never include.
  *
  * @param value The parsed TOML value to inspect
  * @returns True when the value is a table, false for every other value

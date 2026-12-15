@@ -61,18 +61,19 @@ interface CratesIoSourceReplacement {
  * no source replacement.
  *
  * @param context Release context containing environment, working
- * directory, logger, and abort signal
+ * directory, logger, and the optional abort signal
  * @returns A promise that resolves when the crates.io source is not
  * replaced
  */
 export async function assertNoCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
+    Partial<Pick<ReleaseContext, 'signal'>>
 ): Promise<void> {
   const replacement = await findCratesIoSourceReplacement(context)
 
   if (replacement) {
     throw new Error(
-      `The crates.io registry is replaced by the [source.crates-io] ${replacement.key} entry of "${replacement.file}", so remove the replacement entry, then retry the release.`
+      `The crates.io registry is replaced by the [source.crates-io] ${replacement.key} entry of "${replacement.file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
     )
   }
 }
@@ -82,12 +83,13 @@ export async function assertNoCratesIoSourceReplacement(
  * registry, if any.
  *
  * @param context Release context containing environment, working
- * directory, logger, and abort signal
+ * directory, logger, and the optional abort signal
  * @returns The replacing entry and its configuration file, or
  * undefined when the crates.io source is not replaced
  */
 async function findCratesIoSourceReplacement(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>
+  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'> &
+    Partial<Pick<ReleaseContext, 'signal'>>
 ): Promise<CratesIoSourceReplacement | undefined> {
   const entries = new Map<string, { value: unknown; file: string }>()
 
