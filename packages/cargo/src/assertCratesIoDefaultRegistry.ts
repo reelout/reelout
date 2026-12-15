@@ -86,17 +86,17 @@ async function findConfiguredDefaultRegistry(
     }
   }
 
-  // Cargo, through 1.100, merges the credentials file over the
-  // configuration, so its default entry overrides the configuration's.
+  // The credentials file overlays the configuration while cargo reads
+  // it, so its default entry wins; readCargoCredentialsAsConfig owns
+  // the version details.
   const credentials = await readCargoCredentialsAsConfig(context)
 
-  const name =
-    credentials?.data === undefined
-      ? undefined
-      : readRegistryDefault(credentials.data)
+  if (credentials?.data !== undefined) {
+    const name = readRegistryDefault(credentials.data)
 
-  if (name !== undefined && credentials !== undefined) {
-    return { name, file: credentials.file }
+    if (name !== undefined) {
+      return { name, file: credentials.file }
+    }
   }
 
   return configured

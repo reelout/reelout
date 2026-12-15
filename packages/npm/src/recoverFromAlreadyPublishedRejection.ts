@@ -23,8 +23,12 @@ import { syncDistTag } from './syncDistTag'
  * @param packageManager Information about the active package manager
  * @param originalError The publish error reporting the already-published version
  * @returns A promise that resolves when the concurrent publication is verified
- * @throws The original publish error when the concurrent publication cannot
- * be verified as identical content
+ * @throws The original publish error — the very object passed as
+ * `originalError`, rethrown verbatim — when the concurrent publication
+ * cannot be verified as identical content; callers rely on that
+ * identity to distinguish an unverifiable recovery, where re-running
+ * the release is not safe, from a failure after the verified
+ * publication
  */
 export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,

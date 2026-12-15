@@ -42,10 +42,10 @@ export interface CargoCredentialsAsConfig {
  *
  * @param context Release context containing working directory,
  * environment variables, logger, and abort signal
- * @returns The credentials file and its parsed TOML data, or undefined
- * once the installed cargo ignores the credentials file's registry
- * configuration, or when the file is missing, unreadable, or not valid
- * TOML
+ * @returns The credentials file and its parsed TOML data — the data
+ * undefined when the file is missing, unreadable, or not valid TOML —
+ * or undefined once the installed cargo ignores the credentials file's
+ * registry configuration
  */
 export async function readCargoCredentialsAsConfig(
   context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger' | 'signal'>

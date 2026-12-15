@@ -60,8 +60,24 @@ const createPlan = (options: PlanOptions): ReleasePlan =>
       : { type: 'patch', version: options.version ?? '1.2.3' },
   }) as ReleasePlan
 
-const exchangeEndpoint = (name: string): string =>
-  `${NPMJS}-/npm/v1/oidc/token/exchange/package/${name.replace('/', '%2F')}`
+// npm's escapedName: the scope separator escaped, the `@` kept literal.
+// Literal endpoints, so the expectations do not mirror the production
+// expression.
+const exchangeEndpoints: Record<string, string> = {
+  a: `${NPMJS}-/npm/v1/oidc/token/exchange/package/a`,
+  b: `${NPMJS}-/npm/v1/oidc/token/exchange/package/b`,
+  '@mock-scope/b': `${NPMJS}-/npm/v1/oidc/token/exchange/package/@mock-scope%2Fb`,
+}
+
+const exchangeEndpoint = (name: string): string => {
+  const endpoint = exchangeEndpoints[name]
+
+  if (endpoint === undefined) {
+    throw new Error(`no expected exchange endpoint for "${name}"`)
+  }
+
+  return endpoint
+}
 
 const mockExchange = (
   status = 200,

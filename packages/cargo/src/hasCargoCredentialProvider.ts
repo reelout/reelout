@@ -173,13 +173,9 @@ async function resolveCredentialProviderSelection(
     return [envProvider]
   }
 
-  // Cargo, through 1.100, merges the credentials file over the
-  // configuration, so its specific provider replaces the
-  // configuration's. Cargo 1.101 stops reading registry configuration
-  // from the credentials file, keeping only its token, so its provider
-  // entries no longer reach the selection once the resolved version
-  // reaches 1.101; an unresolved version keeps them contributing,
-  // erring toward detecting a provider.
+  // The credentials file overlays the configuration while cargo reads
+  // it, so its specific provider wins; readCargoCredentialsAsConfig
+  // owns the version details.
   const credentials = (await readCargoCredentialsAsConfig(context))?.data
 
   const credentialsProvider = readCredentialProvider(credentials)

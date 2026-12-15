@@ -103,8 +103,9 @@ async function findCratesIoSourceReplacement(
     }
   }
 
-  // Cargo, through 1.100, merges the credentials file over the
-  // configuration, so its entries override the configuration's.
+  // The credentials file overlays the configuration while cargo reads
+  // it, so its entries win; readCargoCredentialsAsConfig owns the
+  // version details.
   const credentials = await readCargoCredentialsAsConfig(context)
 
   if (credentials?.data !== undefined) {

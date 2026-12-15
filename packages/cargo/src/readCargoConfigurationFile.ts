@@ -93,9 +93,7 @@ export async function readCargoConfigurationFile(
   }
 
   if (read.status !== 'read') {
-    context.logger.debug(
-      `The cargo configuration file "${file}" could not be ${read.status === 'unreadable' ? 'read' : 'parsed'}: ${read.reason}`
-    )
+    context.logger.debug(describeConfigurationReadFailure(file, read))
 
     return undefined
   }
@@ -149,6 +147,22 @@ async function readCargoConfigurationFileData(
   } catch (error) {
     return { status: 'unparseable', reason: String(formatError(error)) }
   }
+}
+
+/**
+ * Describe why a cargo configuration file could not be read or parsed.
+ *
+ * @param file The configuration file whose data could not be read
+ * @param read The failed read of the configuration file
+ * @returns The debug message naming the file and its failure reason
+ */
+function describeConfigurationReadFailure(
+  file: string,
+  read:
+    | { status: 'unreadable'; reason: string }
+    | { status: 'unparseable'; reason: string }
+): string {
+  return `The cargo configuration file "${file}" could not be ${read.status === 'unreadable' ? 'read' : 'parsed'}: ${read.reason}`
 }
 
 /** A single `include` entry of a cargo configuration file. */
@@ -213,7 +227,7 @@ async function applyCargoConfigurationIncludes(
 
     if (conflict !== undefined) {
       context.logger.debug(
-        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of the configuration file "${path.resolve(path.dirname(file), include.path)}" it includes conflicts with a value another included file or the including file defines.`
+        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${path.resolve(path.dirname(file), include.path)}" conflicts with an earlier merged entry.`
       )
 
       return undefined
@@ -374,9 +388,7 @@ async function readCargoConfigurationInclude(
   }
 
   if (read.status !== 'read') {
-    context.logger.debug(
-      `The cargo configuration file "${includeFile}" could not be ${read.status === 'unreadable' ? 'read' : 'parsed'}: ${read.reason}`
-    )
+    context.logger.debug(describeConfigurationReadFailure(includeFile, read))
 
     return { status: 'failed' }
   }
@@ -510,6 +522,11 @@ function isNonmergeableList(keyPath: string): boolean {
 
 /**
  * Determine whether a parsed TOML value is a table.
+ *
+ * A stricter isJsonObject — which this package re-exports from
+ * @reelout/core — the prototype check additionally rejects the date
+ * and time objects a TOML parse produces, which the plain-object
+ * check would treat as tables.
  *
  * @param value The parsed TOML value to inspect
  * @returns True when the value is a table, false for every other value
