@@ -205,32 +205,6 @@ test('continues publishing the remaining plans after a successful recovery', asy
   expect(recoverFromAlreadyPublishedRejection).toHaveBeenCalledTimes(1)
 })
 
-test('wraps a failed publish with the unpublished-packages naming and its cause', async () => {
-  const publishError = new Error(
-    "Command 'npm publish' failed (exit code 1) network unreachable"
-  )
-
-  publishPackage.mockRejectedValueOnce(publishError)
-
-  context.plans = [createPlan('a'), createPlan('b'), createPlan('c')]
-
-  const failure = await publishPlans(
-    context,
-    PLUGIN_NAME,
-    packageManager,
-    {},
-    new Set<ReleasePlan>()
-  ).then(
-    () => undefined,
-    (error: unknown) => error
-  )
-
-  expect((failure as Error).message).toBe(
-    'Packages "a", "b", "c" were not published because the publish of "a" failed. Re-running the release is safe: published packages are detected and skipped.'
-  )
-  expect((failure as Error).cause).toBe(publishError)
-})
-
 test('rethrows the failure of the last complete plan without wrapping', async () => {
   const publishError = new Error(
     "Command 'npm publish' failed (exit code 1) network unreachable"

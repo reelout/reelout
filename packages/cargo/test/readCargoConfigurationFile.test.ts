@@ -316,6 +316,10 @@ test('resolves undefined when the include entry is not a list', async () => {
 })
 
 test('resolves undefined when an include entry table carries no path', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml': 'include = [{ optional = true }]',
   })
@@ -323,6 +327,10 @@ test('resolves undefined when an include entry table carries no path', async () 
   await expect(
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('missing field path')
+  )
 })
 
 test('resolves undefined when an include entry path is not a string', async () => {
@@ -469,6 +477,24 @@ test('replaces a non-mergeable list an earlier include defines', async () => {
   })
 })
 
+test('replaces every list cargo marks non-mergeable', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = ["other.toml"]\n\n[credential-alias]\nalias = ["own-alias"]\n\n[doc]\nbrowser = ["own-browser"]\n\n[host]\nrunner = ["own-host"]\n\n[target."cfg(unix)"]\nrunner = ["own-target"]',
+    '/home/user/.cargo/other.toml':
+      '[credential-alias]\nalias = ["included-alias"]\n\n[doc]\nbrowser = ["included-browser"]\n\n[host]\nrunner = ["included-host"]\n\n[target."cfg(unix)"]\nrunner = ["included-target"]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({
+    'credential-alias': { alias: ['own-alias'] },
+    doc: { browser: ['own-browser'] },
+    host: { runner: ['own-host'] },
+    target: { 'cfg(unix)': { runner: ['own-target'] } },
+  })
+})
+
 test('treats a quoted dotted registry name as one key part', async () => {
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml':
@@ -563,6 +589,26 @@ test('does not log the source line of an unparseable configuration', async () =>
   expect(logged).toContain('could not be parsed')
 
   expect(logged).not.toContain('cio-secret')
+})
+
+test('resolves undefined when two includes conflict', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["first.toml", "second.toml"]',
+    '/home/user/.cargo/first.toml': '[registry]\ntoken = "first"',
+    '/home/user/.cargo/second.toml': 'registry = "scalar"',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('conflicts with an earlier merged entry')
+  )
 })
 
 test('resolves undefined when an include conflicts with the including file', async () => {

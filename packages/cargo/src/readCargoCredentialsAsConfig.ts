@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readsCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
+import { readsCredentialsRegistryConfig } from './credentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
   resolveCargoConfigurationFile,
@@ -53,11 +53,26 @@ export async function readCargoCredentialsAsConfig(
     return undefined
   }
 
-  const cargoHome = resolveCargoHome(context.env, context.cwd)
-
-  // Cargo reads only the extension-less credentials file when both
-  // exist.
-  const file = await resolveCargoConfigurationFile(cargoHome, 'credentials')
+  const file = await resolveCargoCredentialsFile(
+    resolveCargoHome(context.env, context.cwd)
+  )
 
   return { file, data: await readCargoConfigurationFile(context, file) }
+}
+
+/**
+ * Resolve the credentials file of the cargo home the way cargo
+ * resolves it.
+ *
+ * Finds `credentials` or `credentials.toml` in the cargo home the way
+ * cargo finds its credential file: the file without the `.toml`
+ * extension is preferred when both exist.
+ *
+ * @param cargoHome The cargo home directory
+ * @returns The resolved credentials file
+ */
+export function resolveCargoCredentialsFile(
+  cargoHome: string
+): Promise<string> {
+  return resolveCargoConfigurationFile(cargoHome, 'credentials')
 }

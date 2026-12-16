@@ -15,12 +15,12 @@ export interface CargoRegistryConfiguration {
 /**
  * Read the configuration the cargo registry checks consume.
  *
- * Cargo, through 1.100, merges the credentials file over the
- * configuration per top-level key, so the credentials file overlays
- * the discovered configuration files; `readCargoCredentialsAsConfig`
- * owns the version details. A check reads the credentials value
- * first where cargo would, and the merged configuration files
- * otherwise.
+ * Cargo, through 1.100, merges the credentials file's keys into the
+ * configuration leaf by leaf, credentials leaves winning — but only
+ * once cargo loads the credentials file, so only the checks cargo
+ * reads after that load see the overlay; `readCargoCredentialsAsConfig`
+ * owns the version details. A check reads the credentials value first
+ * where cargo would, and the merged configuration files otherwise.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger, with the optional abort signal

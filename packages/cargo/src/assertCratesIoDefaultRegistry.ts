@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readCargoRegistryConfiguration } from './readCargoRegistryConfiguration'
+import { readCargoConfigurations } from './readCargoConfigurations'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
 interface ConfiguredDefaultRegistry {
@@ -25,12 +25,10 @@ interface ConfiguredDefaultRegistry {
  * root, with the legacy extension-less file taking priority over
  * `config.toml` of the same directory when both exist and deeper
  * directories overriding shallower ones — every file following its
- * `include` entries the way cargo follows them — and from the
- * credentials file while the installed cargo reads registry
- * configuration from it (`cargo --version`, cached per release;
- * cargo 1.101 stops reading it, keeping only its token), its `[registry]`
- * default entry overriding the configuration's, because cargo, through
- * 1.100, merges the credentials file over the configuration. A default
+ * `include` entries the way cargo follows them. Cargo resolves the
+ * default registry before it loads the credentials file, so a
+ * `[registry]` default entry of the credentials file does not decide
+ * the default registry. A default
  * registry other than crates.io fails the release before anything is
  * published, because passing `--registry crates-io` would break cargo
  * releases older than 1.66 and `--index` would require the registry
@@ -75,24 +73,13 @@ export async function assertCratesIoDefaultRegistry(
 async function findConfiguredDefaultRegistry(
   context: CargoRegistryContext
 ): Promise<ConfiguredDefaultRegistry | undefined> {
-  const { configurations, credentials } =
-    await readCargoRegistryConfiguration(context)
-
   let configured: ConfiguredDefaultRegistry | undefined
 
-  for (const { file, data } of configurations) {
+  for (const { file, data } of await readCargoConfigurations(context)) {
     const name = readRegistryDefault(data)
 
     if (name !== undefined) {
       configured = { name, file }
-    }
-  }
-
-  if (credentials?.data !== undefined) {
-    const name = readRegistryDefault(credentials.data)
-
-    if (name !== undefined) {
-      return { name, file: credentials.file }
     }
   }
 

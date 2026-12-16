@@ -2,12 +2,10 @@
 // Copyright (c) 2026 Fai
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
-import { readsCredentialsRegistryConfig } from './ignoresCredentialsRegistryConfig'
-import {
-  readCargoConfigurationFile,
-  resolveCargoConfigurationFile,
-} from './readCargoConfigurationFile'
+import { readsCredentialsRegistryConfig } from './credentialsRegistryConfig'
+import { readCargoConfigurationFile } from './readCargoConfigurationFile'
 import { readCargoConfigurations } from './readCargoConfigurations'
+import { resolveCargoCredentialsFile } from './readCargoCredentialsAsConfig'
 import { resolveCargoHome } from './resolveCargoHome'
 import { resolveCargoVersion } from './resolveCargoVersion'
 
@@ -96,13 +94,8 @@ export async function resolveCargoToken(
         }
   }
 
-  const cargoHome = resolveCargoHome(context.env, context.cwd)
-
-  // Cargo reads only the extension-less credentials file when both
-  // exist.
-  const credentialsFile = await resolveCargoConfigurationFile(
-    cargoHome,
-    'credentials'
+  const credentialsFile = await resolveCargoCredentialsFile(
+    resolveCargoHome(context.env, context.cwd)
   )
 
   // Cargo, through 1.100, follows the credentials file's `include`

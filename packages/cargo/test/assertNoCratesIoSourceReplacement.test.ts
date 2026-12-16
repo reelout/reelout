@@ -330,7 +330,7 @@ test('ignores the credentials file replacement once cargo reaches 1.101', async 
   })
 })
 
-test('lets the credentials file protocol decide the built-in registry URL', async () => {
+test('ignores the credentials file protocol when deciding the built-in registry URL', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
 
@@ -343,12 +343,13 @@ test('lets the credentials file protocol decide the built-in registry URL', asyn
       'The crates.io registry is replaced by the [source.crates-io] registry entry'
     )
 
-    // The credentials file overlays the configuration, so its git
-    // protocol makes the git index URL the built-in one.
+    // Cargo resolves the registry setup before it loads the
+    // credentials file (verified against cargo 1.100.1), so the
+    // credentials protocol changes nothing.
     await writeCredentials(home, '[registries.crates-io]\nprotocol = "git"')
 
-    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
-      undefined
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      'The crates.io registry is replaced by the [source.crates-io] registry entry'
     )
   })
 })

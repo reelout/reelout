@@ -18,8 +18,8 @@ import {
   type AlreadyPublishedRecovery,
 } from './recoverFromAlreadyPublishedRejection'
 import {
-  quotedPackageNames,
   unpublishedPackagesMessage,
+  unpublishedPackagesSentence,
 } from './unpublishedPackagesMessage'
 
 /**
@@ -217,15 +217,11 @@ function recoveredPublicationFailure(
     return recoveryFailure
   }
 
-  const names = quotedPackageNames(unpublished)
-
-  const remaining =
-    unpublished.length === 1
-      ? `Package ${names} was not published`
-      : `Packages ${names} were not published`
-
   return new Error(
-    `${remaining} because the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.`,
+    unpublishedPackagesSentence(
+      unpublished,
+      `the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified`
+    ),
     { cause: recoveryFailure }
   )
 }

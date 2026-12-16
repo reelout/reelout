@@ -45,16 +45,17 @@ interface CratesIoSourceReplacement {
  * follows them, and the credentials file contributes its entries
  * while the installed cargo reads registry configuration from it
  * (`cargo --version`, cached per release; cargo 1.101 stops reading
- * it, keeping only its token), overriding the configuration's,
- * because cargo, through 1.100, merges the credentials file over the
- * configuration. A `replace-with`, `local-registry`, `directory`, or
- * `git` entry replaces the registry, while a `registry` entry replaces it
- * unless it names the built-in crates.io index URL of the configured
- * protocol — `sparse+https://index.crates.io/` for the default sparse
- * protocol, `https://github.com/rust-lang/crates.io-index` for the
- * `git` protocol of the `registries.crates-io.protocol` entry or the
- * `CARGO_REGISTRIES_CRATES_IO_PROTOCOL` environment variable — so the
- * historical sparse opt-in configuration keeps working. The `[source]`
+ * it, keeping only its token). A `replace-with`, `local-registry`,
+ * `directory`, or `git` entry replaces the registry, while a
+ * `registry` entry replaces it unless it names the built-in crates.io
+ * index URL of the configured protocol — `sparse+https://index.crates.io/`
+ * for the default sparse protocol,
+ * `https://github.com/rust-lang/crates.io-index` for the `git`
+ * protocol of the `registries.crates-io.protocol` entry or the
+ * `CARGO_REGISTRIES_CRATES_IO_PROTOCOL` environment variable, both
+ * read from the configuration, because cargo resolves the registry
+ * setup before it loads the credentials file — so the historical
+ * sparse opt-in configuration keeps working. The `[source]`
  * table supports no environment variables, and a configuration file
  * that is missing, unreadable, or unparseable is treated as carrying
  * no source replacement.
@@ -107,12 +108,6 @@ async function findCratesIoSourceReplacement(
 
   if (credentials?.data !== undefined) {
     collectCratesIoSourceEntries(entries, credentials.data, credentials.file)
-
-    const credentialsProtocol = readRegistriesCratesIoProtocol(credentials.data)
-
-    if (credentialsProtocol !== undefined) {
-      protocol = credentialsProtocol
-    }
   }
 
   const envProtocol = context.env.CARGO_REGISTRIES_CRATES_IO_PROTOCOL?.trim()

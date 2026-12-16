@@ -16,8 +16,8 @@ import { syncDistTag } from './syncDistTag'
  * `recovered` when the concurrently published version was verified as
  * identical content and the dist-tag synced, `unverifiable` when any
  * other outcome left the publication unverified — the caller rethrows
- * the original publish error then, because a re-run would meet the
- * same registry state.
+ * the original publish error then, because the recovery could not
+ * establish that the rejected version was published.
  */
 export type AlreadyPublishedRecovery = 'recovered' | 'unverifiable'
 
@@ -33,10 +33,12 @@ export type AlreadyPublishedRecovery = 'recovered' | 'unverifiable'
  * @param plan The publishable plan whose publish was rejected as already published
  * @param packageManager Information about the active package manager
  * @param originalError The publish error reporting the already-published version
+ * A step after the verified publication — the dist-tag sync — rejects
+ * the returned promise when it fails, because the verified plan cannot
+ * complete then.
+ *
  * @returns The recovery outcome: `recovered` when the concurrent
  * publication was verified as identical, `unverifiable` otherwise
- * @throws A step after the verified publication fails — the dist-tag
- * sync — because the verified plan cannot complete
  */
 export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,

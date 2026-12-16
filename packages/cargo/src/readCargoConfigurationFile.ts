@@ -172,7 +172,11 @@ async function readCargoConfigurationFileData(
  * @returns The first line of the error message
  */
 function summarizeParseFailure(error: unknown): string {
-  return String(formatError(error)).split('\n')[0] ?? ''
+  const message = String(formatError(error))
+
+  const newline = message.indexOf('\n')
+
+  return newline === -1 ? message : message.slice(0, newline)
 }
 
 /**
@@ -190,7 +194,9 @@ function summarizeParseFailure(error: unknown): string {
  * @returns The rejected TOML type name — `datetime` or `float` — or
  * undefined when the value is a configuration value
  */
-function findUnsupportedTomlValue(value: unknown): string | undefined {
+function findUnsupportedTomlValue(
+  value: unknown
+): 'datetime' | 'float' | undefined {
   if (Array.isArray(value)) {
     for (const element of value) {
       const unsupported = findUnsupportedTomlValue(element)
@@ -300,7 +306,7 @@ async function applyCargoConfigurationIncludes(
 
     if (conflict !== undefined) {
       context.logger.debug(
-        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${loaded.file}" conflicts with an earlier merged entry.`
+        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${loaded.file}" (or of a file it includes) conflicts with an earlier merged entry.`
       )
 
       return undefined
@@ -577,7 +583,7 @@ function mergeCargoConfigurationData(
       assignConfigurationEntry(
         target,
         key,
-        isNonmergeableList(nestedPath) ? incoming : [...existing, ...incoming]
+        isNonMergeableList(nestedPath) ? incoming : [...existing, ...incoming]
       )
 
       continue
@@ -627,7 +633,7 @@ function assignConfigurationEntry(
  * @param keyPath The key parts of the list
  * @returns True when the list is non-mergeable
  */
-function isNonmergeableList(keyPath: ReadonlyArray<string>): boolean {
+function isNonMergeableList(keyPath: ReadonlyArray<string>): boolean {
   return NON_MERGEABLE_LISTS.some(
     (pattern) =>
       pattern.length === keyPath.length &&
