@@ -5,7 +5,7 @@ import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readsCredentialsRegistryConfig } from './credentialsRegistryConfig'
 import {
   readCargoConfigurationFile,
-  resolveCargoConfigurationFile,
+  resolveCargoCredentialsFile,
 } from './readCargoConfigurationFile'
 import type { CargoConfiguration } from './readCargoConfigurations'
 import { resolveCargoHome } from './resolveCargoHome'
@@ -58,21 +58,4 @@ export async function readCargoCredentialsAsConfig(
   )
 
   return { file, data: await readCargoConfigurationFile(context, file) }
-}
-
-/**
- * Resolve the credentials file of the cargo home the way cargo
- * resolves it.
- *
- * Finds `credentials` or `credentials.toml` in the cargo home the way
- * cargo finds its credential file: the file without the `.toml`
- * extension is preferred when both exist.
- *
- * @param cargoHome The cargo home directory
- * @returns The resolved credentials file
- */
-export function resolveCargoCredentialsFile(
-  cargoHome: string
-): Promise<string> {
-  return resolveCargoConfigurationFile(cargoHome, 'credentials')
 }

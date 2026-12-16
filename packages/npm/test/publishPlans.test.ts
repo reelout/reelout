@@ -44,6 +44,30 @@ const createPlan = (name: string, isPrivate = false): CompleteReleasePlan => ({
   release: { type: 'patch', version: '1.2.3' },
 })
 
+const captureFailure = (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
+    () => undefined,
+    (error: unknown) => error
+  )
+
+const setupRecoveryFailure = (plans: CompleteReleasePlan[]) => {
+  const publishError = new Error(
+    'You cannot publish over the previously published versions: 1.2.3.'
+  )
+
+  const distTagError = new Error('the dist-tag command failed')
+
+  publishPackage.mockRejectedValueOnce(publishError)
+
+  isAlreadyPublishedRejection.mockReturnValueOnce(true)
+
+  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(distTagError)
+
+  context.plans = plans
+
+  return { publishError, distTagError }
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
 
@@ -86,29 +110,14 @@ test('rethrows the original rejection without the unpublished naming when the re
 })
 
 test('names the packages a failure after the verified recovery left unpublished', async () => {
-  const publishError = new Error(
-    'You cannot publish over the previously published versions: 1.2.3.'
-  )
+  const { distTagError } = setupRecoveryFailure([
+    createPlan('a'),
+    createPlan('b'),
+    createPlan('c'),
+  ])
 
-  const distTagError = new Error('the dist-tag command failed')
-
-  publishPackage.mockRejectedValueOnce(publishError)
-
-  isAlreadyPublishedRejection.mockReturnValueOnce(true)
-
-  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(distTagError)
-
-  context.plans = [createPlan('a'), createPlan('b'), createPlan('c')]
-
-  const failure = await publishPlans(
-    context,
-    PLUGIN_NAME,
-    packageManager,
-    {},
-    new Set<ReleasePlan>()
-  ).then(
-    () => undefined,
-    (error: unknown) => error
+  const failure = await captureFailure(
+    publishPlans(context, PLUGIN_NAME, packageManager, {}, new Set())
   )
 
   expect((failure as Error).message).toBe(
@@ -118,29 +127,13 @@ test('names the packages a failure after the verified recovery left unpublished'
 })
 
 test('names a single package a failure after the verified recovery left unpublished', async () => {
-  const publishError = new Error(
-    'You cannot publish over the previously published versions: 1.2.3.'
-  )
+  const { distTagError } = setupRecoveryFailure([
+    createPlan('a'),
+    createPlan('b'),
+  ])
 
-  const distTagError = new Error('the dist-tag command failed')
-
-  publishPackage.mockRejectedValueOnce(publishError)
-
-  isAlreadyPublishedRejection.mockReturnValueOnce(true)
-
-  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(distTagError)
-
-  context.plans = [createPlan('a'), createPlan('b')]
-
-  const failure = await publishPlans(
-    context,
-    PLUGIN_NAME,
-    packageManager,
-    {},
-    new Set<ReleasePlan>()
-  ).then(
-    () => undefined,
-    (error: unknown) => error
+  const failure = await captureFailure(
+    publishPlans(context, PLUGIN_NAME, packageManager, {}, new Set())
   )
 
   expect((failure as Error).message).toBe(
@@ -150,29 +143,13 @@ test('names a single package a failure after the verified recovery left unpublis
 })
 
 test('rethrows the recovery failure unwrapped when no plan remains unpublished', async () => {
-  const publishError = new Error(
-    'You cannot publish over the previously published versions: 1.2.3.'
+  const { distTagError } = setupRecoveryFailure([createPlan('a')])
+
+  const failure = await captureFailure(
+    publishPlans(context, PLUGIN_NAME, packageManager, {}, new Set())
   )
 
-  const distTagError = new Error('the dist-tag command failed')
-
-  publishPackage.mockRejectedValueOnce(publishError)
-
-  isAlreadyPublishedRejection.mockReturnValueOnce(true)
-
-  recoverFromAlreadyPublishedRejection.mockRejectedValueOnce(distTagError)
-
-  context.plans = [createPlan('a')]
-
-  await expect(
-    publishPlans(
-      context,
-      PLUGIN_NAME,
-      packageManager,
-      {},
-      new Set<ReleasePlan>()
-    )
-  ).rejects.toBe(distTagError)
+  expect(failure).toBe(distTagError)
 })
 
 test('continues publishing the remaining plans after a successful recovery', async () => {

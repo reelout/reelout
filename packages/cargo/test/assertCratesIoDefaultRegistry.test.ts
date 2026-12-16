@@ -11,8 +11,6 @@ import { context } from '../../../test/mock/context'
 
 const readFile = vi.hoisted(() => vi.fn())
 
-const resolveCargoVersion = vi.hoisted(() => vi.fn())
-
 vi.mock('node:fs/promises', async (importActual) => {
   const actual = await importActual<Record<string, unknown>>()
 
@@ -24,10 +22,6 @@ vi.mock('node:fs/promises', async (importActual) => {
     default: { ...actual, readFile },
   }
 })
-
-vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
-  resolveCargoVersion,
-}))
 
 const writeCargoConfig = async (cargoHome: string, content: string) => {
   await fs.mkdir(cargoHome, { recursive: true })
@@ -43,8 +37,6 @@ const writeCargoCredentials = async (cargoHome: string, content: string) => {
 
 beforeEach(async () => {
   vi.resetAllMocks()
-
-  resolveCargoVersion.mockResolvedValue(undefined)
 
   const actual =
     await vi.importActual<Record<string, unknown>>('node:fs/promises')
@@ -285,19 +277,19 @@ test('ignores the credentials file default', async () => {
   })
 })
 
-test('ignores a credentials default entry an include defines', async () => {
+test('rejects a default entry an included configuration file defines', async () => {
   await temporaryDirectoryTask(async (cargoHome) => {
     context.env = { CARGO_HOME: cargoHome }
 
-    await writeCargoCredentials(cargoHome, 'include = ["extra.toml"]')
+    await writeCargoConfig(cargoHome, 'include = ["extra.toml"]')
     await fs.writeFile(
       path.join(cargoHome, 'extra.toml'),
       '[registry]\ndefault = "my-registry"\n'
     )
 
-    await expect(
-      assertCratesIoDefaultRegistry(context)
-    ).resolves.toBeUndefined()
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}" or the configuration file it includes, then retry the release.`
+    )
   })
 })
 

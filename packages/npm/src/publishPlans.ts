@@ -186,9 +186,27 @@ function partwayFailure(
   unpublished: ReadonlyArray<CompleteReleasePlan>,
   error: unknown
 ): unknown {
-  const partway = unpublishedPackagesMessage(plan, unpublished)
+  return wrappedUnpublishedFailure(
+    unpublishedPackagesMessage(plan, unpublished),
+    error
+  )
+}
 
-  return partway !== undefined ? new Error(partway, { cause: error }) : error
+/**
+ * Wrap a failure with the message naming the packages it left
+ * unpublished.
+ *
+ * @param message The sentence naming the unpublished packages, or
+ * undefined when no plan remains unpublished
+ * @param cause The failure the naming wraps
+ * @returns The naming error carrying the failure as its cause, or the
+ * failure itself when no plan remains unpublished
+ */
+function wrappedUnpublishedFailure(
+  message: string | undefined,
+  cause: unknown
+): unknown {
+  return message !== undefined ? new Error(message, { cause }) : cause
 }
 
 /**
@@ -213,15 +231,13 @@ function recoveredPublicationFailure(
   unpublished: ReadonlyArray<CompleteReleasePlan>,
   recoveryFailure: unknown
 ): unknown {
-  if (unpublished.length === 0) {
-    return recoveryFailure
-  }
-
-  return new Error(
-    unpublishedPackagesSentence(
-      unpublished,
-      `the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified`
-    ),
-    { cause: recoveryFailure }
+  return wrappedUnpublishedFailure(
+    unpublished.length === 0
+      ? undefined
+      : unpublishedPackagesSentence(
+          unpublished,
+          `the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified`
+        ),
+    recoveryFailure
   )
 }

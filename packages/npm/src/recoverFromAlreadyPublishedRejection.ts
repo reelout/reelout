@@ -29,14 +29,14 @@ export type AlreadyPublishedRecovery = 'recovered' | 'unverifiable'
  * package: an identical version completes the plan with its dist-tag synced,
  * while any other outcome reports the publication unverified.
  *
- * @param context Release context containing environment, plans, and logger
- * @param plan The publishable plan whose publish was rejected as already published
- * @param packageManager Information about the active package manager
- * @param originalError The publish error reporting the already-published version
  * A step after the verified publication — the dist-tag sync — rejects
  * the returned promise when it fails, because the verified plan cannot
  * complete then.
  *
+ * @param context Release context containing environment, plans, and logger
+ * @param plan The publishable plan whose publish was rejected as already published
+ * @param packageManager Information about the active package manager
+ * @param originalError The publish error reporting the already-published version
  * @returns The recovery outcome: `recovered` when the concurrent
  * publication was verified as identical, `unverifiable` otherwise
  */

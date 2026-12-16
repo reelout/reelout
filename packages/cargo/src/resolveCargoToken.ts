@@ -3,9 +3,11 @@
 
 import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readsCredentialsRegistryConfig } from './credentialsRegistryConfig'
-import { readCargoConfigurationFile } from './readCargoConfigurationFile'
+import {
+  readCargoConfigurationFile,
+  resolveCargoCredentialsFile,
+} from './readCargoConfigurationFile'
 import { readCargoConfigurations } from './readCargoConfigurations'
-import { resolveCargoCredentialsFile } from './readCargoCredentialsAsConfig'
 import { resolveCargoHome } from './resolveCargoHome'
 import { resolveCargoVersion } from './resolveCargoVersion'
 

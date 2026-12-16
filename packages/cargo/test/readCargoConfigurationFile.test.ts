@@ -208,6 +208,33 @@ test('fails an optional include that exists but cannot be parsed', async () => {
   )
 })
 
+test('loads an include whose path carries a trailing dot segment', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["other.toml/."]',
+    '/home/user/.cargo/other.toml': 'included-key = "included"',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({ 'included-key': 'included' })
+})
+
+test('skips an optional include whose path stat fails for another reason', async () => {
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = [{ path = "other.toml", optional = true }]\nown-key = "own"',
+    '/home/user/.cargo/other.toml': 'included-key = "included"',
+  })
+
+  stat.mockRejectedValueOnce(
+    Object.assign(new Error('permission denied'), { code: 'EACCES' })
+  )
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toEqual({ 'own-key': 'own' })
+})
+
 test('skips a missing optional include', async () => {
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml':
@@ -411,17 +438,26 @@ test('resolves undefined when an include path carries a glob pattern', async () 
 
   context.logger = createConsola({ mockFn: () => debugLogger })
 
-  mockConfigurationFiles({
-    '/home/user/.cargo/config.toml': 'include = ["*.toml"]',
-  })
+  for (const includePath of [
+    '*.toml',
+    'other?.toml',
+    'other[0].toml',
+    '{a,b}.toml',
+  ]) {
+    debugLogger.mockClear()
 
-  await expect(
-    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
-  ).resolves.toBe(undefined)
+    mockConfigurationFiles({
+      '/home/user/.cargo/config.toml': `include = ["${includePath}"]`,
+    })
 
-  expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('glob patterns or template braces')
-  )
+    await expect(
+      readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+    ).resolves.toBe(undefined)
+
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('glob patterns or template braces')
+    )
+  }
 })
 
 test('concatenates lists an include and the including file define', async () => {
@@ -529,9 +565,9 @@ test('reads a __proto__ table without replacing the object prototype', async () 
     'own-key': true,
   })
 
-  expect(Object.hasOwn(Object.prototype, 'own-key')).toBe(false)
+  expect(Object.getPrototypeOf(data as object)).toBe(Object.prototype)
 
-  expect(Object.hasOwn(Object.prototype, 'include-key')).toBe(false)
+  expect(Object.hasOwn(data ?? {}, '__proto__')).toBe(true)
 })
 
 test('resolves undefined when the configuration carries a TOML date', async () => {
@@ -626,7 +662,9 @@ test('resolves undefined when an include conflicts with the including file', asy
     readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
   ).resolves.toBe(undefined)
 
-  expect(debugLogger).toHaveBeenCalledWith(expect.stringContaining('conflicts'))
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining("conflicts with the included configuration's value")
+  )
 })
 
 test('resolves undefined when an including file conflicts with an included scalar', async () => {

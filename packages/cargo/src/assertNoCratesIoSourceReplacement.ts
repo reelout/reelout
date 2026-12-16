@@ -52,10 +52,10 @@ interface CratesIoSourceReplacement {
  * for the default sparse protocol,
  * `https://github.com/rust-lang/crates.io-index` for the `git`
  * protocol of the `registries.crates-io.protocol` entry or the
- * `CARGO_REGISTRIES_CRATES_IO_PROTOCOL` environment variable, both
- * read from the configuration, because cargo resolves the registry
- * setup before it loads the credentials file — so the historical
- * sparse opt-in configuration keeps working. The `[source]`
+ * `CARGO_REGISTRIES_CRATES_IO_PROTOCOL` environment variable — read
+ * from the configuration files and the environment, because cargo
+ * resolves the registry setup before it loads the credentials file —
+ * so the historical sparse opt-in configuration keeps working. The `[source]`
  * table supports no environment variables, and a configuration file
  * that is missing, unreadable, or unparseable is treated as carrying
  * no source replacement.
