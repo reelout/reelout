@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.8.0...%40reelout%2Fcargo%400.9.0) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+- **cargo,npm:** follow cargo's include and credentials semantics and rethrow unverifiable publish recoveries ([#71](https://github.com/reelout/reelout/issues/71))
+
+### Bug Fixes
+
+- **cargo,npm:** follow cargo's include and credentials semantics and rethrow unverifiable publish recoveries ([#71](https://github.com/reelout/reelout/issues/71)) ([720bfb2](https://github.com/reelout/reelout/commit/720bfb2a82b058e796d156998059a9c608b2885b))
+
 ## [0.8.0](https://github.com/reelout/reelout/compare/%40reelout%2Fcargo%400.7.0...%40reelout%2Fcargo%400.8.0) (2026-12-14)
 
 ### ⚠ BREAKING CHANGES

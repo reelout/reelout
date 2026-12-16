@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.12](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.10.11...%40reelout%2Fcontext%400.10.12) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+- **cargo,npm:** follow cargo's include and credentials semantics and rethrow unverifiable publish recoveries ([#71](https://github.com/reelout/reelout/issues/71))
+
+### Bug Fixes
+
+- **cargo,npm:** follow cargo's include and credentials semantics and rethrow unverifiable publish recoveries ([#71](https://github.com/reelout/reelout/issues/71)) ([720bfb2](https://github.com/reelout/reelout/commit/720bfb2a82b058e796d156998059a9c608b2885b))
+
 ## [0.10.11](https://github.com/reelout/reelout/compare/%40reelout%2Fcontext%400.10.10...%40reelout%2Fcontext%400.10.11) (2026-12-14)
 
 ### ⚠ BREAKING CHANGES
