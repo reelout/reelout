@@ -7,8 +7,13 @@ import { execCommand } from '@reelout/core'
 /**
  * Determine whether the `cargo` command is available.
  *
- * Runs `cargo --version` so a missing or broken Cargo installation is
- * detected before any Cargo operation is attempted.
+ * Runs `cargo --version` so a missing or non-runnable Cargo
+ * installation is detected before any Cargo operation is attempted.
+ * Availability asks only whether the command exits successfully,
+ * whatever the output carries; `resolveCargoVersion` probes the same
+ * command but requires a parsable semantic version, so the two probes
+ * stay separate — sharing one would turn a parsable-version failure
+ * into an unavailable command, or the reverse.
  *
  * @param context Release context containing environment and working directory
  * @returns True when the `cargo` command runs successfully

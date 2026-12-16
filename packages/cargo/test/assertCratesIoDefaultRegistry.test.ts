@@ -29,6 +29,12 @@ const writeCargoConfig = async (cargoHome: string, content: string) => {
   await fs.writeFile(path.join(cargoHome, 'config.toml'), `${content}\n`)
 }
 
+const writeCargoCredentials = async (cargoHome: string, content: string) => {
+  await fs.mkdir(cargoHome, { recursive: true })
+
+  await fs.writeFile(path.join(cargoHome, 'credentials.toml'), `${content}\n`)
+}
+
 beforeEach(async () => {
   vi.resetAllMocks()
 
@@ -91,7 +97,7 @@ test('fails when config.toml defaults to another registry', async () => {
     await writeCargoConfig(cargoHome, '[registry]\ndefault = "my-registry"')
 
     await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
-      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}", then retry the release.`
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}" or from a configuration file it includes, then retry the release.`
     )
   })
 })
@@ -108,7 +114,7 @@ test('fails when the extension-less legacy config file defaults to another regis
     )
 
     await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
-      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}", then retry the release.`
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}" or from a configuration file it includes, then retry the release.`
     )
   })
 })
@@ -125,7 +131,7 @@ test('prefers the legacy config file over config.toml of the same directory', as
     )
 
     await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
-      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}", then retry the release.`
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config')}" or from a configuration file it includes, then retry the release.`
     )
   })
 })
@@ -160,7 +166,7 @@ test('fails when a project-level config.toml defaults to another registry', asyn
     )
 
     await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
-      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(project, '.cargo', 'config.toml')}", then retry the release.`
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(project, '.cargo', 'config.toml')}" or from a configuration file it includes, then retry the release.`
     )
   })
 })
@@ -233,19 +239,56 @@ test('resolves when config.toml cannot be parsed', async () => {
 })
 
 test('logs a debug message when config.toml cannot be read', async () => {
-  const debugLogger = vi.fn()
+  await temporaryDirectoryTask(async (home) => {
+    const debugLogger = vi.fn()
 
-  context.env = {}
+    context.env = { HOME: home }
 
-  context.logger = createConsola({ mockFn: () => debugLogger })
+    context.logger = createConsola({ mockFn: () => debugLogger })
 
-  readFile.mockRejectedValueOnce(
-    Object.assign(new Error('permission denied'), { code: 'EACCES' })
-  )
+    readFile.mockRejectedValueOnce(
+      Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    )
 
-  await expect(assertCratesIoDefaultRegistry(context)).resolves.toBeUndefined()
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
 
-  expect(debugLogger).toHaveBeenCalledWith(
-    expect.stringContaining('could not be read: permission denied')
-  )
+    expect(debugLogger).toHaveBeenCalledWith(
+      expect.stringContaining('could not be read: permission denied')
+    )
+  })
+})
+
+test('ignores the credentials file default', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    // Cargo resolves the default registry before it loads the
+    // credentials file (verified against cargo 1.100.1).
+    await writeCargoCredentials(
+      cargoHome,
+      '[registry]\ndefault = "my-registry"'
+    )
+
+    await expect(
+      assertCratesIoDefaultRegistry(context)
+    ).resolves.toBeUndefined()
+  })
+})
+
+test('rejects a default entry an included configuration file defines', async () => {
+  await temporaryDirectoryTask(async (cargoHome) => {
+    context.env = { CARGO_HOME: cargoHome }
+
+    await writeCargoConfig(cargoHome, 'include = ["extra.toml"]')
+    await fs.writeFile(
+      path.join(cargoHome, 'extra.toml'),
+      '[registry]\ndefault = "my-registry"\n'
+    )
+
+    await expect(assertCratesIoDefaultRegistry(context)).rejects.toThrow(
+      `The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "${path.join(cargoHome, 'config.toml')}" or from a configuration file it includes, then retry the release.`
+    )
+  })
 })

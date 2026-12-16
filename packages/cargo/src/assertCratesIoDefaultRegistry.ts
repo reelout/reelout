@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
+import type { CargoRegistryContext } from './cargoRegistryContext'
 import { readCargoConfigurations } from './readCargoConfigurations'
 
 /** A `[registry]` default entry found in a cargo configuration file. */
@@ -24,19 +24,24 @@ interface ConfiguredDefaultRegistry {
  * `.cargo` directory between the working directory and the filesystem
  * root, with the legacy extension-less file taking priority over
  * `config.toml` of the same directory when both exist and deeper
- * directories overriding shallower ones. A default registry other
- * than crates.io fails the release before anything is published,
- * because passing `--registry crates-io` would break cargo releases
- * older than 1.66 and `--index` would require the registry token on
- * the command line. A configuration file that is missing, unreadable,
- * or unparseable is treated as carrying no default registry.
+ * directories overriding shallower ones — every file following its
+ * `include` entries the way cargo follows them. Cargo resolves the
+ * default registry before it loads the credentials file, so a
+ * `[registry]` default entry of the credentials file does not decide
+ * the default registry. A default registry other than crates.io
+ * fails the release before anything is published, because passing
+ * `--registry crates-io` would break cargo releases older than 1.66
+ * and `--index` would require the registry token on the command line.
+ * A configuration file that is missing,
+ * unreadable, or unparseable is treated as carrying no default
+ * registry.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and the optional abort signal
  * @returns A promise that resolves when the default registry is crates.io
  */
 export async function assertCratesIoDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: CargoRegistryContext
 ): Promise<void> {
   const envDefault = context.env.CARGO_REGISTRY_DEFAULT?.trim()
 
@@ -51,7 +56,7 @@ export async function assertCratesIoDefaultRegistry(
   if (configured) {
     assertCratesIo(
       configured.name,
-      `Remove the [registry] default entry from "${configured.file}"`
+      `Remove the [registry] default entry from "${configured.file}" or from a configuration file it includes`
     )
   }
 }
@@ -61,12 +66,12 @@ export async function assertCratesIoDefaultRegistry(
  * configuration, following cargo's configuration discovery.
  *
  * @param context Release context containing environment, working
- * directory, and logger
+ * directory, logger, and the optional abort signal
  * @returns The effective default registry and its configuration file,
  * or undefined when no configuration carries one
  */
 async function findConfiguredDefaultRegistry(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'logger'>
+  context: CargoRegistryContext
 ): Promise<ConfiguredDefaultRegistry | undefined> {
   let configured: ConfiguredDefaultRegistry | undefined
 

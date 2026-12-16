@@ -13,8 +13,14 @@ import { isOtpRejection } from './isOtpRejection'
 import { isStageRequiredRejection } from './isStageRequiredRejection'
 import { otpRejectionError } from './otpRejectionError'
 import { publishPackage, type PublishPackageOptions } from './publishPackage'
-import { recoverFromAlreadyPublishedRejection } from './recoverFromAlreadyPublishedRejection'
-import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
+import {
+  recoverFromAlreadyPublishedRejection,
+  type AlreadyPublishedRecovery,
+} from './recoverFromAlreadyPublishedRejection'
+import {
+  unpublishedPackagesMessage,
+  unpublishedPackagesSentence,
+} from './unpublishedPackagesMessage'
 
 /**
  * Publish a plugin's release plans with the staged-publishing and
@@ -29,7 +35,11 @@ import { unpublishedPackagesMessage } from './unpublishedPackagesMessage'
  * publishes, and names the packages a failed publish left
  * unpublished — a staged-publishing fallback that does not apply or fails
  * included — so the operator knows a re-run is safe: published packages are
- * detected and skipped.
+ * detected and skipped. A recovery that cannot verify the concurrent
+ * publication rethrows the original rejection without the naming, because
+ * the recovery could not establish that the rejected version was
+ * published, so the naming's promise that a re-run is safe cannot be
+ * made.
  *
  * @param context Release context containing plans and logger
  * @param pluginName Name of the plugin whose plans are published
@@ -119,12 +129,28 @@ export async function publishPlans(
           throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {
-        await recoverFromAlreadyPublishedRejection(
-          context,
-          plan,
-          packageManager,
-          error
-        )
+        let recovered: AlreadyPublishedRecovery
+
+        try {
+          recovered = await recoverFromAlreadyPublishedRejection(
+            context,
+            plan,
+            packageManager
+          )
+        } catch (recoveryFailure) {
+          // The recovery verified an identical concurrent publication —
+          // only a step after that verification failed — so the plan
+          // itself is published and a re-run detects and skips it: name
+          // the packages the failure left unpublished.
+          throw recoveredPublicationFailure(plan, unpublished, recoveryFailure)
+        }
+
+        if (recovered === 'unverifiable') {
+          // The recovery could not establish that the rejected version
+          // was published, so the naming's promise that a re-run is
+          // safe cannot be made: rethrow the original rejection.
+          throw error
+        }
       } else {
         if (isOtpRejection(error)) {
           throw otpRejectionError(
@@ -159,7 +185,58 @@ function partwayFailure(
   unpublished: ReadonlyArray<CompleteReleasePlan>,
   error: unknown
 ): unknown {
-  const partway = unpublishedPackagesMessage(plan, unpublished)
+  return wrappedUnpublishedFailure(
+    unpublishedPackagesMessage(plan, unpublished),
+    error
+  )
+}
 
-  return partway !== undefined ? new Error(partway, { cause: error }) : error
+/**
+ * Wrap a failure with the message naming the packages it left
+ * unpublished.
+ *
+ * @param message The sentence naming the unpublished packages, or
+ * undefined when no plan remains unpublished
+ * @param cause The failure the naming wraps
+ * @returns The naming error carrying the failure as its cause, or the
+ * failure itself when no plan remains unpublished
+ */
+function wrappedUnpublishedFailure(
+  message: string | undefined,
+  cause: unknown
+): unknown {
+  return message !== undefined ? new Error(message, { cause }) : cause
+}
+
+/**
+ * Describe the packages a failed recovery of an already-published
+ * rejection left unpublished.
+ *
+ * Only a step after the recovery verified the rejected version's
+ * concurrent publication as identical can fail this way, so the failed
+ * plan itself is published and only the complete plans behind it
+ * remain unpublished.
+ *
+ * @param plan The complete plan whose recovery failed after the
+ * verification
+ * @param unpublished The complete plans the failure left unpublished
+ * @param recoveryFailure The error the recovery raised after the
+ * verification
+ * @returns The error naming the unpublished packages, or the recovery
+ * failure when the failed plan was the last one
+ */
+function recoveredPublicationFailure(
+  plan: CompleteReleasePlan,
+  unpublished: ReadonlyArray<CompleteReleasePlan>,
+  recoveryFailure: unknown
+): unknown {
+  return wrappedUnpublishedFailure(
+    unpublished.length === 0
+      ? undefined
+      : unpublishedPackagesSentence(
+          unpublished,
+          `the recovery of the already-published rejection of "${plan.package.name}@${plan.release.version}" failed after the concurrent publication was verified`
+        ),
+    recoveryFailure
+  )
 }

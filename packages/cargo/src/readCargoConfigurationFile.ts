@@ -6,6 +6,10 @@ import { formatError } from '@reelout/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parse } from 'smol-toml'
+import {
+  isTable,
+  mergeCargoConfigurationData,
+} from './mergeCargoConfigurationData'
 
 /**
  * Resolve the configuration file cargo reads for a directory and file
@@ -35,46 +39,505 @@ export async function resolveCargoConfigurationFile(
   }
 }
 
+/** Options for reading a cargo configuration file. */
+export interface ReadCargoConfigurationFileOptions {
+  /**
+   * Whether the file's `include` entries are followed, defaulting to
+   * true.
+   */
+  readonly followIncludes?: boolean | undefined
+}
+
+/**
+ * Resolve the credentials file of the cargo home the way cargo
+ * resolves it.
+ *
+ * Finds `credentials` or `credentials.toml` in the cargo home the way
+ * cargo finds its credential file: the file without the `.toml`
+ * extension is preferred when both exist.
+ *
+ * @param cargoHome The cargo home directory
+ * @returns The resolved credentials file
+ */
+export function resolveCargoCredentialsFile(
+  cargoHome: string
+): Promise<string> {
+  return resolveCargoConfigurationFile(cargoHome, 'credentials')
+}
+
 /**
  * Read and parse a cargo configuration file.
  *
- * Reads the file and parses it as TOML, logging a debug message when
- * the file cannot be read or parsed. A missing file is skipped
- * silently, because absent configuration is the common case, while any
- * other read failure — a permission error, for example — or a parse
- * failure logs the reason and resolves to undefined.
+ * Reads the file and parses it as TOML, following its `include`
+ * entries the way cargo follows them: every entry names another
+ * configuration file, its path relative to the directory of the file
+ * that includes it and ending in `.toml`, without glob patterns or
+ * template braces, and an entry may be a string or a table with a
+ * `path` and an `optional` flag that skips a missing file. The
+ * included files load recursively, their own `include` entries
+ * included, and merge left to right, the including file's own values —
+ * without the `include` entry — merged last, so an included file never
+ * overrides the file that includes it. Tables merge per entry, lists
+ * concatenate — except the lists cargo replaces instead of
+ * concatenating, such as `registry.credential-provider` — and a value
+ * that changes type between a table, a list, or a scalar cannot merge.
+ * A file that appears twice in one descent — a cycle, or the same file
+ * included from two files — is refused the way cargo refuses it, so
+ * every include chain stays a tree.
+ *
+ * A missing file is skipped silently, because absent configuration is
+ * the common case, while any other read failure — a permission error,
+ * for example — or a parse failure logs the reason and resolves to
+ * undefined, and so does any include failure: a missing or unreadable
+ * included file, an invalid `include` entry, a cyclic inclusion, or a
+ * merge conflict. Cargo fails its whole configuration read on those,
+ * and a release that ignored half a file's configuration could publish
+ * against a configuration cargo itself rejects, so the whole file
+ * resolves to undefined instead.
  *
  * @param context Release context containing the logger
  * @param file The TOML configuration file to read
- * @returns The parsed TOML data, or undefined when the file is missing,
- * unreadable, or not valid TOML
+ * @param options Options controlling include handling, `include`
+ * entries followed by default
+ * @returns The parsed TOML data, or undefined when the file is
+ * missing, unreadable, not valid TOML, or fails its include descent
  */
 export async function readCargoConfigurationFile(
   context: Pick<ReleaseContext, 'logger'>,
-  file: string
+  file: string,
+  options?: ReadCargoConfigurationFileOptions
 ): Promise<Record<string, unknown> | undefined> {
+  const read = await readCargoConfigurationFileData(file)
+
+  if (read.status === 'missing') {
+    return undefined
+  }
+
+  if (read.status !== 'read') {
+    context.logger.debug(describeConfigurationReadFailure(file, read))
+
+    return undefined
+  }
+
+  if (options?.followIncludes === false) {
+    return read.data
+  }
+
+  return applyCargoConfigurationIncludes(
+    context,
+    file,
+    read.data,
+    new Set([path.resolve(file)])
+  )
+}
+
+/** The raw result of reading one cargo configuration file. */
+type CargoConfigurationFileData =
+  | { status: 'read'; data: Record<string, unknown> }
+  | { status: 'missing' }
+  | { status: 'unreadable'; reason: string }
+  | { status: 'unparseable'; reason: string }
+
+/**
+ * Read and parse a cargo configuration file without following its
+ * `include` entries.
+ *
+ * @param file The TOML configuration file to read
+ * @returns The raw result of reading and parsing the file
+ */
+async function readCargoConfigurationFileData(
+  file: string
+): Promise<CargoConfigurationFileData> {
   let content: string
 
   try {
     content = await fs.readFile(file, 'utf-8')
   } catch (error) {
-    if (!isMissingFileError(error)) {
-      context.logger.debug(
-        `The cargo configuration file "${file}" could not be read: ${formatError(error)}`
-      )
+    if (isMissingFileError(error)) {
+      return { status: 'missing' }
+    }
+
+    return { status: 'unreadable', reason: String(formatError(error)) }
+  }
+
+  try {
+    const data = parse(content) as Record<string, unknown>
+
+    const unsupported = findUnsupportedTomlValue(data)
+
+    if (unsupported !== undefined) {
+      return {
+        status: 'unparseable',
+        reason: `unsupported TOML configuration type \`${unsupported}\``,
+      }
+    }
+
+    return { status: 'read', data }
+  } catch (error) {
+    return {
+      status: 'unparseable',
+      reason: summarizeParseFailure(error),
+    }
+  }
+}
+
+/**
+ * Summarize why a TOML document could not be parsed.
+ *
+ * The parser's message embeds a code block quoting the offending
+ * source lines, which the unparseable reason carries into debug logs
+ * — and a configuration or credentials file line can hold a registry
+ * token — so only the first line, the parser's summary, is kept.
+ *
+ * @param error The parse error to summarize
+ * @returns The first line of the error message
+ */
+function summarizeParseFailure(error: unknown): string {
+  const message = String(formatError(error))
+
+  const newline = message.indexOf('\n')
+
+  return newline === -1 ? message : message.slice(0, newline)
+}
+
+/**
+ * Find a TOML value cargo's configuration reader rejects.
+ *
+ * Cargo's configuration values are strings, booleans, integers,
+ * lists, and tables, so its value conversion bails on a date or a
+ * float anywhere in the document. A TOML parse produces date objects
+ * the merge would otherwise carry as opaque scalars, and a
+ * non-integral number is a float, but an integral float parses to the
+ * same number as an integer, so only the detectable floats are
+ * rejected here.
+ *
+ * @param value The parsed TOML value to inspect
+ * @returns The rejected TOML type name — `datetime` or `float` — or
+ * undefined when the value is a configuration value
+ */
+function findUnsupportedTomlValue(
+  value: unknown
+): 'datetime' | 'float' | undefined {
+  if (Array.isArray(value)) {
+    for (const element of value) {
+      const unsupported = findUnsupportedTomlValue(element)
+
+      if (unsupported !== undefined) {
+        return unsupported
+      }
     }
 
     return undefined
   }
 
-  try {
-    return parse(content) as Record<string, unknown>
-  } catch (error) {
+  if (isTable(value)) {
+    for (const nested of Object.values(value)) {
+      const unsupported = findUnsupportedTomlValue(nested)
+
+      if (unsupported !== undefined) {
+        return unsupported
+      }
+    }
+
+    return undefined
+  }
+
+  if (typeof value === 'number' && !Number.isInteger(value)) {
+    return 'float'
+  }
+
+  return typeof value === 'object' && value !== null ? 'datetime' : undefined
+}
+
+/**
+ * Describe why a cargo configuration file could not be read or parsed.
+ *
+ * @param file The configuration file whose data could not be read
+ * @param read The failed read of the configuration file
+ * @returns The debug message naming the file and its failure reason
+ */
+function describeConfigurationReadFailure(
+  file: string,
+  read: Exclude<CargoConfigurationFileData, { status: 'read' | 'missing' }>
+): string {
+  return `The cargo configuration file "${file}" could not be ${read.status === 'unreadable' ? 'read' : 'parsed'}: ${read.reason}`
+}
+
+/** A single `include` entry of a cargo configuration file. */
+interface CargoConfigurationInclude {
+  path: string
+  optional: boolean
+}
+
+/**
+ * Merge the `include` entries of a cargo configuration file into its
+ * data, the way cargo merges them.
+ *
+ * The included files merge left to right, the including file's own
+ * values — without the `include` entry — merged last, so they win over
+ * everything they include. The `seen` set carries every file of the
+ * descent, so a file included twice — a cycle, or the same file
+ * reached from two others — fails instead of loading again.
+ *
+ * @param context Release context containing the logger
+ * @param file The configuration file whose includes are applied
+ * @param data The parsed TOML data of the configuration file
+ * @param seen The files the descent has loaded so far, seeded with the
+ * top-level file
+ * @returns The merged TOML data, or undefined when the include descent
+ * fails
+ */
+async function applyCargoConfigurationIncludes(
+  context: Pick<ReleaseContext, 'logger'>,
+  file: string,
+  data: Record<string, unknown>,
+  seen: Set<string>
+): Promise<Record<string, unknown> | undefined> {
+  const includes = readCargoConfigurationIncludes(data)
+
+  if (includes.status === 'invalid') {
     context.logger.debug(
-      `The cargo configuration file "${file}" could not be parsed: ${formatError(error)}`
+      `The cargo configuration file "${file}" could not be read: its include entry is invalid: ${includes.reason}`
     )
 
     return undefined
+  }
+
+  const merged: Record<string, unknown> = {}
+
+  for (const include of includes.includes) {
+    const loaded = await readCargoConfigurationInclude(
+      context,
+      file,
+      include,
+      seen
+    )
+
+    if (loaded.status === 'skipped') {
+      continue
+    }
+
+    if (loaded.status === 'failed') {
+      return undefined
+    }
+
+    const conflict = mergeCargoConfigurationData(merged, loaded.data, [])
+
+    if (conflict !== undefined) {
+      context.logger.debug(
+        `The cargo configuration file "${file}" could not be read: the "${conflict}" entry of its included file "${loaded.file}" (or of a file it includes) conflicts with an earlier merged entry.`
+      )
+
+      return undefined
+    }
+  }
+
+  const own = { ...data }
+
+  delete own.include
+
+  const conflict = mergeCargoConfigurationData(merged, own, [])
+
+  if (conflict !== undefined) {
+    context.logger.debug(
+      `The cargo configuration file "${file}" could not be read: its "${conflict}" entry conflicts with the included configuration's value of a different type.`
+    )
+
+    return undefined
+  }
+
+  return merged
+}
+
+/** The `include` entries of a cargo configuration file, once read. */
+type CargoConfigurationIncludes =
+  | { status: 'entries'; includes: CargoConfigurationInclude[] }
+  | { status: 'invalid'; reason: string }
+
+/**
+ * Read the `include` entries of parsed cargo configuration data.
+ *
+ * The entry is a list of strings or tables, the way cargo reads it: a
+ * string names a required file, a table carries a `path` string and an
+ * `optional` flag that defaults to false, and every path ends in
+ * `.toml` — a path such as `.toml` that hides the extension does not —
+ * and carries no glob pattern or template brace characters.
+ *
+ * @param data The parsed TOML data of a cargo configuration file
+ * @returns The include entries, or the reason the entry is invalid
+ */
+function readCargoConfigurationIncludes(
+  data: Record<string, unknown>
+): CargoConfigurationIncludes {
+  const include = data.include
+
+  if (include === undefined) {
+    return { status: 'entries', includes: [] }
+  }
+
+  if (!Array.isArray(include)) {
+    return {
+      status: 'invalid',
+      reason: 'expected a list of strings or a list of tables',
+    }
+  }
+
+  const includes: CargoConfigurationInclude[] = []
+
+  for (const entry of include) {
+    if (typeof entry === 'string') {
+      includes.push({ path: entry, optional: false })
+
+      continue
+    }
+
+    if (!isTable(entry)) {
+      return {
+        status: 'invalid',
+        reason: `expected a string or a table at include[${includes.length}]`,
+      }
+    }
+
+    const includePath = entry.path
+
+    if (typeof includePath !== 'string') {
+      return {
+        status: 'invalid',
+        reason:
+          includePath === undefined
+            ? `missing field path at include[${includes.length}]`
+            : `expected a string at include[${includes.length}].path`,
+      }
+    }
+
+    const optional = entry.optional ?? false
+
+    if (typeof optional !== 'boolean') {
+      return {
+        status: 'invalid',
+        reason: `expected a boolean at include[${includes.length}].optional`,
+      }
+    }
+
+    includes.push({ path: includePath, optional })
+  }
+
+  for (const { path: includePath } of includes) {
+    // Cargo checks the extension of the normalized path, so a
+    // trailing `/.` does not hide it.
+    if (path.extname(path.normalize(includePath)) !== '.toml') {
+      return {
+        status: 'invalid',
+        reason: `expected a config include path ending with .toml, but found "${includePath}"`,
+      }
+    }
+
+    if (/[*?[\]{}]/.test(includePath)) {
+      return {
+        status: 'invalid',
+        reason: `expected a config include path without glob patterns or template braces, but found "${includePath}"`,
+      }
+    }
+  }
+
+  return { status: 'entries', includes }
+}
+
+/** The result of loading one `include` entry of a cargo file. */
+type CargoConfigurationIncludeLoad =
+  | { status: 'skipped' }
+  | { status: 'failed' }
+  | { status: 'loaded'; file: string; data: Record<string, unknown> }
+
+/**
+ * Load one `include` entry of a cargo configuration file.
+ *
+ * Resolves the entry's path against the directory of the file that
+ * includes it, reads the included file, and applies its own `include`
+ * entries recursively, sharing the descent's `seen` set so a file
+ * cannot load twice — the check runs before the read, the way cargo
+ * records the file before loading it. An optional entry whose path
+ * does not exist skips silently, the way cargo's existence check
+ * skips it; any other failure logs the reason and fails.
+ *
+ * @param context Release context containing the logger
+ * @param file The configuration file the include belongs to
+ * @param include The include entry to load
+ * @param seen The files the descent has loaded so far
+ * @returns The loaded include: skipped for a missing optional file,
+ * failed for any load failure, or the resolved file and its loaded
+ * data
+ */
+async function readCargoConfigurationInclude(
+  context: Pick<ReleaseContext, 'logger'>,
+  file: string,
+  include: CargoConfigurationInclude,
+  seen: Set<string>
+): Promise<CargoConfigurationIncludeLoad> {
+  const includeFile = path.resolve(path.dirname(file), include.path)
+
+  // Cargo resolves an optional include with an existence check, so any
+  // failed stat — a missing file, or an unreadable parent directory —
+  // skips it, while only an existing file is loaded.
+  if (include.optional && !(await fileExists(includeFile))) {
+    return { status: 'skipped' }
+  }
+
+  // Cargo records a file in its seen set before loading it, so a file
+  // the descent already loaded fails here instead of loading twice.
+  if (seen.has(includeFile)) {
+    context.logger.debug(
+      `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which the include descent already loaded.`
+    )
+
+    return { status: 'failed' }
+  }
+
+  seen.add(includeFile)
+
+  const read = await readCargoConfigurationFileData(includeFile)
+
+  if (read.status === 'missing') {
+    context.logger.debug(
+      `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which does not exist.`
+    )
+
+    return { status: 'failed' }
+  }
+
+  if (read.status !== 'read') {
+    context.logger.debug(describeConfigurationReadFailure(includeFile, read))
+
+    return { status: 'failed' }
+  }
+
+  const data = await applyCargoConfigurationIncludes(
+    context,
+    includeFile,
+    read.data,
+    seen
+  )
+
+  return data === undefined
+    ? { status: 'failed' }
+    : { status: 'loaded', file: includeFile, data }
+}
+
+/**
+ * Determine whether a path exists the way cargo's optional include
+ * check does: a stat that succeeds, whatever the entry is, with any
+ * failed stat — for whatever reason — counting as absent.
+ *
+ * @param file The path to inspect
+ * @returns True when the path's stat succeeds
+ */
+async function fileExists(file: string): Promise<boolean> {
+  try {
+    await fs.stat(file)
+
+    return true
+  } catch {
+    return false
   }
 }
 

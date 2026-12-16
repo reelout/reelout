@@ -973,7 +973,7 @@ test('fails the release when the default registry is not crates.io', async () =>
 
   assertCratesIoDefaultRegistry.mockRejectedValueOnce(
     new Error(
-      'The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from the cargo configuration, then retry the release.'
+      'The cargo default registry is set to "my-registry" instead of crates.io: ReelOut publishes crates to crates.io only. Remove the [registry] default entry from "/repo/.cargo/config.toml" or the configuration file it includes, then retry the release.'
     )
   )
 
@@ -996,7 +996,7 @@ test('fails the release when the crates.io source is replaced', async () => {
 
   assertNoCratesIoSourceReplacement.mockRejectedValueOnce(
     new Error(
-      'The crates.io registry is replaced by the [source.crates-io] replace-with entry of "/repo/.cargo/config.toml".'
+      'The crates.io registry is replaced by the [source.crates-io] replace-with entry of "/repo/.cargo/config.toml" (or of a configuration file it includes), so remove the replacement entry, then retry the release.'
     )
   )
 

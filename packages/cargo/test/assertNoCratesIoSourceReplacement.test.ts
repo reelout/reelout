@@ -10,9 +10,15 @@ import { context } from '../../../test/mock/context'
 
 const osHome = vi.hoisted(() => ({ dir: '/nonexistent-home' }))
 
+const resolveCargoVersion = vi.hoisted(() => vi.fn())
+
 vi.mock('node:os', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   homedir: () => osHome.dir,
+}))
+
+vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
+  resolveCargoVersion,
 }))
 
 const writeCargoFile = async (home: string, name: string, content: string) => {
@@ -24,8 +30,13 @@ const writeConfig = async (home: string, config: string) => {
   await writeCargoFile(home, 'config.toml', config)
 }
 
+const writeCredentials = async (home: string, credentials: string) => {
+  await writeCargoFile(home, 'credentials.toml', credentials)
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
+  resolveCargoVersion.mockResolvedValue(undefined)
 })
 
 test('passes without source configuration', async () => {
@@ -50,7 +61,7 @@ test('rejects a replaced crates.io source', async () => {
     const file = path.join(home, '.cargo', 'config.toml')
 
     await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
-      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}", so remove the replacement entry, then retry the release.`
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
     )
   })
 })
@@ -247,6 +258,116 @@ test('treats an unparseable configuration as carrying no replacement', async () 
 
     await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
       undefined
+    )
+  })
+})
+
+test('rejects a replacement the credentials file contributes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(
+      home,
+      '[source.crates-io]\nreplace-with = "my-mirror"'
+    )
+
+    const file = path.join(home, '.cargo', 'credentials.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
+    )
+  })
+})
+
+test('keeps detecting a configuration replacement once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeConfig(home, '[source.crates-io]\nreplace-with = "my-mirror"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      '[source.crates-io] replace-with entry'
+    )
+  })
+})
+
+test('rejects a replacement the credentials file includes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'include = ["extra.toml"]')
+
+    await writeCargoFile(
+      home,
+      'extra.toml',
+      '[source.crates-io]\nreplace-with = "my-mirror"\n\n[source.my-mirror]\nregistry = "sparse+https://mirror.example.com/"'
+    )
+
+    const file = path.join(home, '.cargo', 'credentials.toml')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      `The crates.io registry is replaced by the [source.crates-io] replace-with entry of "${file}" (or of a configuration file it includes), so remove the replacement entry, then retry the release.`
+    )
+  })
+})
+
+test('ignores the credentials file replacement once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(
+      home,
+      '[source.crates-io]\nreplace-with = "my-mirror"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('honors the protocol an included configuration file defines', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, 'include = ["extra.toml"]')
+
+    await writeCargoFile(
+      home,
+      'extra.toml',
+      '[registries.crates-io]\nprotocol = "git"\n\n[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
+test('ignores the credentials file protocol when deciding the built-in registry URL', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(
+      home,
+      '[registries.crates-io]\nprotocol = "sparse"\n\n[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      'The crates.io registry is replaced by the [source.crates-io] registry entry'
+    )
+
+    // Cargo resolves the registry setup before it loads the
+    // credentials file (verified against cargo 1.100.1), so the
+    // credentials protocol changes nothing.
+    await writeCredentials(home, '[registries.crates-io]\nprotocol = "git"')
+
+    await expect(assertNoCratesIoSourceReplacement(context)).rejects.toThrow(
+      'The crates.io registry is replaced by the [source.crates-io] registry entry'
     )
   })
 })

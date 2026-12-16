@@ -2777,6 +2777,68 @@ test('treats a mid-publish already-published rejection with identical content as
   expect(context.outcome?.status).toBe('success')
 })
 
+test('names the packages a failed dist-tag sync after a verified recovery left unpublished', async () => {
+  provideOidcEnvironmentTokens()
+
+  context.releaseChannel = 'next'
+
+  mountPackageFixture()
+
+  context.plans = [
+    createCompleteReleasePlan(),
+    createCompleteReleasePlan({ name: 'b', location: 'b' }),
+  ]
+
+  let aViews = 0
+
+  execCommand.mockImplementation(
+    async (command: string, args: readonly string[]) => {
+      if (args.includes('whoami')) return ''
+
+      if (args.includes('dist-tag')) {
+        throw new Error('the dist-tag command failed')
+      }
+
+      if (args.includes('view') || args.includes('info')) {
+        if (args[0] === 'view' && args[1] === 'a@1.2.3') {
+          aViews += 1
+
+          if (aViews === 1) {
+            throw notFoundError()
+          }
+
+          return publishedManifest()
+        }
+
+        throw notFoundError()
+      }
+
+      if (args.includes('pack')) {
+        await writePackedTarball(args, 'packed-tarball')
+        return ''
+      }
+
+      return ''
+    }
+  )
+
+  downloadPublishedTarball.mockResolvedValue(Buffer.from('published-tarball'))
+
+  isPackageTarballIdentical.mockReturnValue(true)
+
+  publishPackage.mockRejectedValueOnce(publishOverError())
+
+  const failure = await executeReleaseWorkflow(context, [plugin()]).then(
+    () => undefined,
+    (error: unknown) => error
+  )
+
+  expect((failure as Error).message).toBe(
+    'Package "b" was not published because the recovery of the already-published rejection of "a@1.2.3" failed after the concurrent publication was verified. Re-running the release is safe: published packages are detected and skipped.'
+  )
+  expect(publishPackage).toHaveBeenCalledTimes(1)
+})
+
 test('rethrows the original publish error when the mid-publish race published different content', async () => {
   provideOidcEnvironmentTokens()
 

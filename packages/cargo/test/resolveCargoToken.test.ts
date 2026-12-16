@@ -11,9 +11,15 @@ import { context } from '../../../test/mock/context'
 
 const osHome = vi.hoisted(() => ({ dir: '' }))
 
+const resolveCargoVersion = vi.hoisted(() => vi.fn())
+
 vi.mock('node:os', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   homedir: () => osHome.dir,
+}))
+
+vi.mock(import('@reelout/cargo/resolveCargoVersion'), () => ({
+  resolveCargoVersion,
 }))
 
 const writeCargoFile = async (home: string, name: string, content: string) => {
@@ -36,16 +42,17 @@ const missing = { status: 'missing' }
 const blankAt = (source: string) => ({ status: 'blank', source })
 
 const credentialsSource = (home: string, name = 'credentials.toml') =>
-  `[registry] token of the credentials file "${path.join(home, '.cargo', name)}"`
+  `[registry] token of the credentials file "${path.join(home, '.cargo', name)}" (or of a file it includes)`
 
 const topLevelCredentialsSource = (home: string, name = 'credentials.toml') =>
-  `top-level token of the credentials file "${path.join(home, '.cargo', name)}"`
+  `top-level token of the credentials file "${path.join(home, '.cargo', name)}" (or of a file it includes)`
 
 const configSource = (directory: string, name = 'config.toml') =>
-  `[registry] token of the cargo configuration file "${path.join(directory, '.cargo', name)}"`
+  `[registry] token of the cargo configuration file "${path.join(directory, '.cargo', name)}" (or of a file it includes)`
 
 beforeEach(() => {
   vi.resetAllMocks()
+  resolveCargoVersion.mockResolvedValue(undefined)
 })
 
 test('prefers the CARGO_REGISTRY_TOKEN environment variable', async () => {
@@ -101,7 +108,7 @@ test('prefers CARGO_HOME for the credentials file', async () => {
     await expect(resolveCargoToken(context)).resolves.toEqual(
       resolved(
         'credentials-token',
-        `[registry] token of the credentials file "${path.join(cargoHome, 'credentials.toml')}"`
+        `[registry] token of the credentials file "${path.join(cargoHome, 'credentials.toml')}" (or of a file it includes)`
       )
     )
   })
@@ -327,6 +334,61 @@ test('ignores credentials.toml when the legacy credentials file carries no token
   })
 })
 
+test('reads the token from a file the credentials file includes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCredentials(home, 'include = ["other.toml"]')
+    await writeCargoFile(home, 'other.toml', '[registry]\ntoken = "included"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('included', credentialsSource(home))
+    )
+  })
+})
+
+test('keeps following the credentials file includes through cargo 1.100', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.100.1')
+
+    await writeCredentials(home, 'include = ["other.toml"]')
+    await writeCargoFile(home, 'other.toml', '[registry]\ntoken = "included"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('included', credentialsSource(home))
+    )
+  })
+})
+
+test('stops following the credentials file includes once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(home, 'include = ["other.toml"]')
+    await writeCargoFile(home, 'other.toml', '[registry]\ntoken = "included"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(missing)
+  })
+})
+
+test('reads the credentials file token itself once cargo reaches 1.101', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    resolveCargoVersion.mockResolvedValue('1.101.0')
+
+    await writeCredentials(home, '[registry]\ntoken = "own"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('own', credentialsSource(home))
+    )
+  })
+})
+
 test('reads the token from config.toml', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }
@@ -335,6 +397,19 @@ test('reads the token from config.toml', async () => {
 
     await expect(resolveCargoToken(context)).resolves.toEqual(
       resolved('config', configSource(home))
+    )
+  })
+})
+
+test('reads the token from a file the configuration file includes', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeCargoFile(home, 'config.toml', 'include = ["other.toml"]')
+    await writeCargoFile(home, 'other.toml', '[registry]\ntoken = "included"')
+
+    await expect(resolveCargoToken(context)).resolves.toEqual(
+      resolved('included', configSource(home))
     )
   })
 })

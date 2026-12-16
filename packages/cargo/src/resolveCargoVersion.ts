@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import type { ReleaseContext } from '@reelout/core'
 import { execCommand } from '@reelout/core'
 import semver from 'semver'
+import type { CargoRegistryContext } from './cargoRegistryContext'
+
+/** The context fields the version probe consumes, the signal optional. */
+type CargoVersionProbeContext = Omit<CargoRegistryContext, 'logger'>
 
 /** Cache of probed cargo versions, keyed by release context. */
 const cargoVersions = new WeakMap<
-  Pick<ReleaseContext, 'cwd' | 'env' | 'signal'>,
+  CargoVersionProbeContext,
   Promise<string | undefined>
 >()
 
@@ -20,13 +23,13 @@ const cargoVersions = new WeakMap<
  * output without a parsable semantic version — resolves undefined,
  * leaving callers on the behavior of an unversioned cargo.
  *
- * @param context Release context containing working directory,
- * environment variables, and abort signal
+ * @param context Release context containing working directory and
+ * environment variables, with the optional abort signal
  * @returns The resolved cargo version, or undefined when the probe
  * fails or the version cannot be parsed
  */
 export async function resolveCargoVersion(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'signal'>
+  context: CargoVersionProbeContext
 ): Promise<string | undefined> {
   let version = cargoVersions.get(context)
 
@@ -41,13 +44,13 @@ export async function resolveCargoVersion(
 /**
  * Probe the version of the `cargo` command.
  *
- * @param context Release context containing working directory,
- * environment variables, and abort signal
+ * @param context Release context containing working directory and
+ * environment variables, with the optional abort signal
  * @returns The probed cargo version, or undefined when the probe
  * fails or the version cannot be parsed
  */
 async function probeCargoVersion(
-  context: Pick<ReleaseContext, 'cwd' | 'env' | 'signal'>
+  context: CargoVersionProbeContext
 ): Promise<string | undefined> {
   try {
     return parseCargoVersion(
