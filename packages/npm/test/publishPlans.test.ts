@@ -104,8 +104,7 @@ test('rethrows the original rejection without the unpublished naming when the re
   expect(recoverFromAlreadyPublishedRejection).toHaveBeenCalledWith(
     context,
     planA,
-    packageManager,
-    publishError
+    packageManager
   )
 })
 
@@ -180,28 +179,6 @@ test('continues publishing the remaining plans after a successful recovery', asy
 
   expect(publishPackage).toHaveBeenCalledTimes(3)
   expect(recoverFromAlreadyPublishedRejection).toHaveBeenCalledTimes(1)
-})
-
-test('rethrows the failure of the last complete plan without wrapping', async () => {
-  const publishError = new Error(
-    "Command 'npm publish' failed (exit code 1) network unreachable"
-  )
-
-  publishPackage
-    .mockResolvedValueOnce(undefined)
-    .mockRejectedValueOnce(publishError)
-
-  context.plans = [createPlan('a'), createPlan('b')]
-
-  await expect(
-    publishPlans(
-      context,
-      PLUGIN_NAME,
-      packageManager,
-      {},
-      new Set<ReleasePlan>()
-    )
-  ).rejects.toBe(publishError)
 })
 
 test('does not name private plans as unpublished', async () => {

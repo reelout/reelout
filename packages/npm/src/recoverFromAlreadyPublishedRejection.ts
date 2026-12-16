@@ -36,15 +36,13 @@ export type AlreadyPublishedRecovery = 'recovered' | 'unverifiable'
  * @param context Release context containing environment, plans, and logger
  * @param plan The publishable plan whose publish was rejected as already published
  * @param packageManager Information about the active package manager
- * @param originalError The publish error reporting the already-published version
  * @returns The recovery outcome: `recovered` when the concurrent
  * publication was verified as identical, `unverifiable` otherwise
  */
 export async function recoverFromAlreadyPublishedRejection(
   context: ReleaseContext,
   plan: CompleteReleasePlan,
-  packageManager: PackageManagerInfo,
-  originalError: unknown
+  packageManager: PackageManagerInfo
 ): Promise<AlreadyPublishedRecovery> {
   const target = `${plan.package.name}@${plan.release.version}`
 

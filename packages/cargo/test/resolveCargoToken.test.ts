@@ -42,13 +42,13 @@ const missing = { status: 'missing' }
 const blankAt = (source: string) => ({ status: 'blank', source })
 
 const credentialsSource = (home: string, name = 'credentials.toml') =>
-  `[registry] token of the credentials file "${path.join(home, '.cargo', name)}"`
+  `[registry] token of the credentials file "${path.join(home, '.cargo', name)}" (or of a file it includes)`
 
 const topLevelCredentialsSource = (home: string, name = 'credentials.toml') =>
-  `top-level token of the credentials file "${path.join(home, '.cargo', name)}"`
+  `top-level token of the credentials file "${path.join(home, '.cargo', name)}" (or of a file it includes)`
 
 const configSource = (directory: string, name = 'config.toml') =>
-  `[registry] token of the cargo configuration file "${path.join(directory, '.cargo', name)}"`
+  `[registry] token of the cargo configuration file "${path.join(directory, '.cargo', name)}" (or of a file it includes)`
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -108,7 +108,7 @@ test('prefers CARGO_HOME for the credentials file', async () => {
     await expect(resolveCargoToken(context)).resolves.toEqual(
       resolved(
         'credentials-token',
-        `[registry] token of the credentials file "${path.join(cargoHome, 'credentials.toml')}"`
+        `[registry] token of the credentials file "${path.join(cargoHome, 'credentials.toml')}" (or of a file it includes)`
       )
     )
   })

@@ -28,11 +28,11 @@ interface ConfiguredDefaultRegistry {
  * `include` entries the way cargo follows them. Cargo resolves the
  * default registry before it loads the credentials file, so a
  * `[registry]` default entry of the credentials file does not decide
- * the default registry. A default
- * registry other than crates.io fails the release before anything is
- * published, because passing `--registry crates-io` would break cargo
- * releases older than 1.66 and `--index` would require the registry
- * token on the command line. A configuration file that is missing,
+ * the default registry. A default registry other than crates.io
+ * fails the release before anything is published, because passing
+ * `--registry crates-io` would break cargo releases older than 1.66
+ * and `--index` would require the registry token on the command line.
+ * A configuration file that is missing,
  * unreadable, or unparseable is treated as carrying no default
  * registry.
  *
@@ -56,7 +56,7 @@ export async function assertCratesIoDefaultRegistry(
   if (configured) {
     assertCratesIo(
       configured.name,
-      `Remove the [registry] default entry from "${configured.file}" or the configuration file it includes`
+      `Remove the [registry] default entry from "${configured.file}" or from a configuration file it includes`
     )
   }
 }

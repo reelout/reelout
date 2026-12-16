@@ -135,8 +135,7 @@ export async function publishPlans(
           recovered = await recoverFromAlreadyPublishedRejection(
             context,
             plan,
-            packageManager,
-            error
+            packageManager
           )
         } catch (recoveryFailure) {
           // The recovery verified an identical concurrent publication —

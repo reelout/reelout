@@ -102,9 +102,8 @@ export async function resolveCargoToken(
 
   // Cargo, through 1.100, follows the credentials file's `include`
   // entries while reading its token; cargo 1.101 stops processing
-  // them, keeping the token of the file itself, and an unresolved
-  // cargo version keeps them, erring toward the token a pre-1.101
-  // cargo reads.
+  // them, keeping the token of the file itself —
+  // `readsCredentialsRegistryConfig` owns the version details.
   const version = await resolveCargoVersion(context)
 
   const credentials = await readCargoConfigurationFile(
@@ -132,8 +131,8 @@ export async function resolveCargoToken(
       status: 'resolved',
       token: credentialsToken.token,
       source: usesRegistryTable
-        ? `[registry] token of the credentials file "${credentialsFile}"`
-        : `top-level token of the credentials file "${credentialsFile}"`,
+        ? `[registry] token of the credentials file "${credentialsFile}" (or of a file it includes)`
+        : `top-level token of the credentials file "${credentialsFile}" (or of a file it includes)`,
     }
   }
 
@@ -141,8 +140,8 @@ export async function resolveCargoToken(
     return {
       status: 'blank',
       source: usesRegistryTable
-        ? `[registry] token of the credentials file "${credentialsFile}"`
-        : `top-level token of the credentials file "${credentialsFile}"`,
+        ? `[registry] token of the credentials file "${credentialsFile}" (or of a file it includes)`
+        : `top-level token of the credentials file "${credentialsFile}" (or of a file it includes)`,
     }
   }
 
@@ -167,11 +166,11 @@ export async function resolveCargoToken(
       ? {
           status: 'resolved',
           token: configToken.token,
-          source: `[registry] token of the cargo configuration file "${configFile}"`,
+          source: `[registry] token of the cargo configuration file "${configFile}" (or of a file it includes)`,
         }
       : {
           status: 'blank',
-          source: `[registry] token of the cargo configuration file "${configFile}"`,
+          source: `[registry] token of the cargo configuration file "${configFile}" (or of a file it includes)`,
         }
   }
 

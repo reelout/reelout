@@ -330,6 +330,24 @@ test('ignores the credentials file replacement once cargo reaches 1.101', async 
   })
 })
 
+test('honors the protocol an included configuration file defines', async () => {
+  await temporaryDirectoryTask(async (home) => {
+    context.env = { HOME: home }
+
+    await writeConfig(home, 'include = ["extra.toml"]')
+
+    await writeCargoFile(
+      home,
+      'extra.toml',
+      '[registries.crates-io]\nprotocol = "git"\n\n[source.crates-io]\nregistry = "https://github.com/rust-lang/crates.io-index"'
+    )
+
+    await expect(assertNoCratesIoSourceReplacement(context)).resolves.toBe(
+      undefined
+    )
+  })
+})
+
 test('ignores the credentials file protocol when deciding the built-in registry URL', async () => {
   await temporaryDirectoryTask(async (home) => {
     context.env = { HOME: home }

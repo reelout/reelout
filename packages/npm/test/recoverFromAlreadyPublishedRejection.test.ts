@@ -52,15 +52,8 @@ beforeEach(() => {
 test('reports the recovery unverifiable when the version cannot be re-probed', async () => {
   probePublishedVersion.mockRejectedValueOnce(new Error('probe failed'))
 
-  const publishError = new Error('publish failed')
-
   await expect(
-    recoverFromAlreadyPublishedRejection(
-      context,
-      plan,
-      packageManager,
-      publishError
-    )
+    recoverFromAlreadyPublishedRejection(context, plan, packageManager)
   ).resolves.toBe('unverifiable')
 
   expect(proveSamePublication).not.toHaveBeenCalled()
@@ -69,15 +62,8 @@ test('reports the recovery unverifiable when the version cannot be re-probed', a
 test('reports the recovery unverifiable when the re-probed version is absent', async () => {
   probePublishedVersion.mockResolvedValueOnce({ status: 'absent' })
 
-  const publishError = new Error('publish failed')
-
   await expect(
-    recoverFromAlreadyPublishedRejection(
-      context,
-      plan,
-      packageManager,
-      publishError
-    )
+    recoverFromAlreadyPublishedRejection(context, plan, packageManager)
   ).resolves.toBe('unverifiable')
 
   expect(proveSamePublication).not.toHaveBeenCalled()
@@ -92,15 +78,8 @@ test('reports the recovery unverifiable when the concurrently published version 
   })
   proveSamePublication.mockResolvedValueOnce(false)
 
-  const publishError = new Error('publish failed')
-
   await expect(
-    recoverFromAlreadyPublishedRejection(
-      context,
-      plan,
-      packageManager,
-      publishError
-    )
+    recoverFromAlreadyPublishedRejection(context, plan, packageManager)
   ).resolves.toBe('unverifiable')
 
   expect(syncDistTag).not.toHaveBeenCalled()
@@ -115,15 +94,8 @@ test('completes the plan and syncs the dist-tag when the concurrent publication 
   })
   proveSamePublication.mockResolvedValueOnce(true)
 
-  const publishError = new Error('publish failed')
-
   await expect(
-    recoverFromAlreadyPublishedRejection(
-      context,
-      plan,
-      packageManager,
-      publishError
-    )
+    recoverFromAlreadyPublishedRejection(context, plan, packageManager)
   ).resolves.toBe('recovered')
 
   expect(syncDistTag).toHaveBeenCalledWith(context, plan, packageManager, {
@@ -147,14 +119,7 @@ test('rethrows the dist-tag failure after the verified publication', async () =>
 
   syncDistTag.mockRejectedValueOnce(distTagError)
 
-  const publishError = new Error('publish failed')
-
   await expect(
-    recoverFromAlreadyPublishedRejection(
-      context,
-      plan,
-      packageManager,
-      publishError
-    )
+    recoverFromAlreadyPublishedRejection(context, plan, packageManager)
   ).rejects.toBe(distTagError)
 })

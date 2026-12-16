@@ -235,6 +235,34 @@ test('skips an optional include whose path stat fails for another reason', async
   ).resolves.toEqual({ 'own-key': 'own' })
 })
 
+test('fails an optional include whose file exists but cannot be read', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml':
+      'include = [{ path = "other.toml", optional = true }]',
+    '/home/user/.cargo/other.toml': 'key = "value"',
+  })
+
+  readFile.mockImplementation(async (file: unknown) => {
+    if (file === '/home/user/.cargo/other.toml') {
+      throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    }
+
+    return 'include = [{ path = "other.toml", optional = true }]'
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('could not be read: permission denied')
+  )
+})
+
 test('skips a missing optional include', async () => {
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml':
@@ -578,6 +606,25 @@ test('resolves undefined when the configuration carries a TOML date', async () =
   mockConfigurationFiles({
     '/home/user/.cargo/config.toml':
       '[registry]\nwhen = 2024-01-01\ndates = [2024-01-01]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('unsupported TOML configuration type `datetime`')
+  )
+})
+
+test('resolves undefined when an included configuration carries a TOML date', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["other.toml"]',
+    '/home/user/.cargo/other.toml': 'when = 2024-01-01',
   })
 
   await expect(

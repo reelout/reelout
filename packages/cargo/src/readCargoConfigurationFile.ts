@@ -258,9 +258,7 @@ function findUnsupportedTomlValue(
  */
 function describeConfigurationReadFailure(
   file: string,
-  read:
-    | { status: 'unreadable'; reason: string }
-    | { status: 'unparseable'; reason: string }
+  read: Exclude<CargoConfigurationFileData, { status: 'read' | 'missing' }>
 ): string {
   return `The cargo configuration file "${file}" could not be ${read.status === 'unreadable' ? 'read' : 'parsed'}: ${read.reason}`
 }
@@ -457,9 +455,10 @@ type CargoConfigurationIncludeLoad =
  * Resolves the entry's path against the directory of the file that
  * includes it, reads the included file, and applies its own `include`
  * entries recursively, sharing the descent's `seen` set so a file
- * cannot load twice. An optional entry whose path does not exist
- * skips silently, the way cargo's existence check skips it; any other
- * failure logs the reason and fails.
+ * cannot load twice — the check runs before the read, the way cargo
+ * records the file before loading it. An optional entry whose path
+ * does not exist skips silently, the way cargo's existence check
+ * skips it; any other failure logs the reason and fails.
  *
  * @param context Release context containing the logger
  * @param file The configuration file the include belongs to
@@ -479,10 +478,22 @@ async function readCargoConfigurationInclude(
 
   // Cargo resolves an optional include with an existence check, so any
   // failed stat — a missing file, or an unreadable parent directory —
-  // skips it, while only an existing file is read.
+  // skips it, while only an existing file is loaded.
   if (include.optional && !(await fileExists(includeFile))) {
     return { status: 'skipped' }
   }
+
+  // Cargo records a file in its seen set before loading it, so a file
+  // the descent already loaded fails here instead of loading twice.
+  if (seen.has(includeFile)) {
+    context.logger.debug(
+      `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which the include descent already loaded.`
+    )
+
+    return { status: 'failed' }
+  }
+
+  seen.add(includeFile)
 
   const read = await readCargoConfigurationFileData(includeFile)
 
@@ -499,16 +510,6 @@ async function readCargoConfigurationInclude(
 
     return { status: 'failed' }
   }
-
-  if (seen.has(includeFile)) {
-    context.logger.debug(
-      `The cargo configuration file "${file}" includes the configuration file "${includeFile}", which the include descent already loaded.`
-    )
-
-    return { status: 'failed' }
-  }
-
-  seen.add(includeFile)
 
   const data = await applyCargoConfigurationIncludes(
     context,
