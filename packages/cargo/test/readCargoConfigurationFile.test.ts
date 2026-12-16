@@ -388,6 +388,42 @@ test('resolves undefined when an include entry table carries no path', async () 
   )
 })
 
+test('resolves undefined when a configuration carries a date in a list', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'dates = [2024-01-01]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('unsupported TOML configuration type `datetime`')
+  )
+})
+
+test('resolves undefined when an include entry is neither a string nor a table', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = [1]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('expected a string or a table at include[0]')
+  )
+})
+
 test('resolves undefined when an include entry path is not a string', async () => {
   const debugLogger = vi.fn()
 
@@ -672,6 +708,26 @@ test('does not log the source line of an unparseable configuration', async () =>
   expect(logged).toContain('could not be parsed')
 
   expect(logged).not.toContain('cio-secret')
+})
+
+test('resolves undefined when two includes conflict in a nested table', async () => {
+  const debugLogger = vi.fn()
+
+  context.logger = createConsola({ mockFn: () => debugLogger })
+
+  mockConfigurationFiles({
+    '/home/user/.cargo/config.toml': 'include = ["first.toml", "second.toml"]',
+    '/home/user/.cargo/first.toml': '[registry.nested]\ntoken = "first"',
+    '/home/user/.cargo/second.toml': '[registry.nested]\ntoken = ["list"]',
+  })
+
+  await expect(
+    readCargoConfigurationFile(context, '/home/user/.cargo/config.toml')
+  ).resolves.toBe(undefined)
+
+  expect(debugLogger).toHaveBeenCalledWith(
+    expect.stringContaining('conflicts with an earlier merged entry')
+  )
 })
 
 test('resolves undefined when two includes conflict', async () => {
