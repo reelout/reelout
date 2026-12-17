@@ -47,10 +47,12 @@
     "@reelout/gitlab": "workspace:^",
     "@yarnpkg/core": "catalog:",
     "@yarnpkg/fslib": "catalog:",
+    "@yarnpkg/lockfile": "catalog:",
     "@yarnpkg/plugin-npm": "catalog:",
     "consola": "catalog:",
     "glob": "catalog:",
     "hosted-git-info": "catalog:",
+    "ini": "catalog:",
     "lodash-es": "catalog:",
     "semver": "catalog:",
     "sort-package-json": "catalog:",
@@ -59,9 +61,11 @@
   },
   "devDependencies": {
     "@types/hosted-git-info": "catalog:",
+    "@types/ini": "catalog:",
     "@types/lodash-es": "catalog:",
     "@types/npmcli__config": "catalog:",
-    "@types/semver": "catalog:"
+    "@types/semver": "catalog:",
+    "@types/yarnpkg__lockfile": "catalog:"
   },
   "engines": {
     "node": ">=24.15"

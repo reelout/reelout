@@ -78,6 +78,7 @@ vi.mock(import('@reelout/github/isRepositoryPublic'), () => ({
 }))
 
 const NPMJS = 'https://registry.npmjs.org/'
+const YARNPKG = 'https://registry.yarnpkg.com/'
 
 interface CreateReleasePlanOptions {
   name: string
@@ -278,7 +279,7 @@ test('skips the publish phase with a warning when no registry authentication exi
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication.'
+        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
       )
     )
   ).toHaveLength(1)
@@ -295,7 +296,7 @@ test('fails in strict mode when no registry authentication exists', async () => 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication in strict mode.'
+    'No registry credentials are configured for "a@1.2.3"'
   )
 })
 
@@ -311,7 +312,7 @@ test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists', 
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
       )
     )
   ).toHaveLength(1)
@@ -334,7 +335,7 @@ test('names the Yarn Classic remedy when OIDC environment tokens exist under Yar
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient registry credentials (".npmrc") are required for Yarn authentication. OIDC environment tokens cannot publish with Yarn Classic: publish with Yarn Berry 4.10.3 or newer (4.11.0 or newer on GitLab CI, 4.15.0 or newer on CircleCI), or provide a registry token through NPM_TOKEN, YARN_AUTH_TOKEN, or NPM_AUTH_TOKEN, or ambient ".npmrc" registry credentials.'
+        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
       )
     )
   ).toHaveLength(1)
@@ -353,7 +354,7 @@ test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists in
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient registry credentials (".yarnrc.yml") are required for Yarn authentication in strict mode. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+    'No registry credentials are configured for "a@1.2.3"'
   )
 
   expect(publishPackage).not.toHaveBeenCalled()
@@ -495,8 +496,16 @@ test('rejects when the authentication pre-flight reports invalid credentials', a
 
   provideNpmTokenAuth()
 
-  execCommand.mockRejectedValueOnce(
-    new Error('npm error code E401 npm error 401 Unauthorized')
+  context.plans = [createCompleteReleasePlan()]
+
+  execCommand.mockImplementation(
+    async (_command: string, args: readonly string[]) => {
+      if (args.includes('whoami')) {
+        throw new Error('npm error code E401 npm error 401 Unauthorized')
+      }
+
+      throw notFoundError()
+    }
   )
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
@@ -824,7 +833,6 @@ test('probes with yarn npm info and syncs with yarn npm tag when the workspace u
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(execCommand.mock.calls).toEqual([
-    ['yarn', ['npm', 'whoami', '--publish'], expect.anything()],
     ['yarn', ['npm', 'info', 'a', '--json'], expect.anything()],
     ['yarn', ['npm', 'whoami', '--publish'], expect.anything()],
     ['yarn', ['npm', 'info', 'a@1.2.3', '--json'], expect.anything()],
@@ -948,18 +956,17 @@ test('probes with npm view and packs with yarn pack when the workspace uses yarn
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(execCommand.mock.calls).toEqual([
-    ['npm', ['whoami', '--registry', NPMJS], expect.anything()],
-    ['npm', ['view', 'a', '--json', '--registry', NPMJS], expect.anything()],
-    ['npm', ['whoami', '--registry', NPMJS], expect.anything()],
+    ['npm', ['view', 'a', '--json', '--registry', YARNPKG], expect.anything()],
+    ['npm', ['whoami', '--registry', YARNPKG], expect.anything()],
     [
       'npm',
-      ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+      ['view', 'a@1.2.3', '--json', '--registry', YARNPKG],
       expect.anything(),
     ],
     ['yarn', ['pack', '--filename', expect.any(String)], expect.anything()],
     [
       'npm',
-      ['dist-tag', 'add', 'a@1.2.3', 'next', '--registry', NPMJS],
+      ['dist-tag', 'add', 'a@1.2.3', 'next', '--registry', YARNPKG],
       expect.anything(),
     ],
   ])

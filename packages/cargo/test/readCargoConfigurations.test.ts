@@ -3,7 +3,7 @@
 
 import { readCargoConfigurations } from '@reelout/cargo'
 import { createConsola } from 'consola/core'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
@@ -252,3 +252,32 @@ test('follows the include entries of a discovered configuration file', async () 
     })
   })
 })
+
+test.skipIf(process.platform === 'win32')(
+  'reads a symlinked cargo home once at its ancestor-chain position',
+  async () => {
+    await temporaryDirectoryTask(async (base) => {
+      const home = path.join(base, 'home')
+      const project = path.join(base, 'project')
+
+      await mkdir(project, { recursive: true })
+      await writeConfiguration(path.join(home, '.cargo'), 'key = "home"')
+      await symlink(
+        path.join(home, '.cargo'),
+        path.join(project, '.cargo'),
+        'dir'
+      )
+
+      context.env = { CARGO_HOME: path.join(home, '.cargo'), HOME: base }
+      context.cwd = project
+
+      const files = (await readCargoConfigurations(context))
+        .filter(({ data }) => data !== undefined)
+        .map(({ file }) => file)
+
+      const canonical = await realpath(path.join(home, '.cargo', 'config.toml'))
+
+      expect(files.filter((file) => file === canonical)).toHaveLength(1)
+    })
+  }
+)

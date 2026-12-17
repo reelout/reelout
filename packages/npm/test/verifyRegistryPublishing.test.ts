@@ -78,7 +78,7 @@ beforeEach(() => {
   hasPackageManifest.mockResolvedValue(true)
   inspectVersionedPackageManager.mockResolvedValue(packageManager)
   verifyTrustedPublishing.mockResolvedValue(new Set<string>())
-  verifyPublishAccess.mockResolvedValue(undefined)
+  verifyPublishAccess.mockResolvedValue(new Map())
 })
 
 test('skips the verification when the plugin is inactive', async () => {
@@ -158,9 +158,11 @@ test('verifies trusted publishing and publish access for the publishable plans',
   const trustedPublishing = new Set<string>(['a'])
 
   verifyTrustedPublishing.mockResolvedValue(trustedPublishing)
+  verifyPublishAccess.mockResolvedValue(new Map([[publishable, 'allowed']]))
 
-  await verifyRegistryPublishing(context, verification)
+  const result = await verifyRegistryPublishing(context, verification)
 
+  expect(result).toEqual({ publishSkipped: false })
   expect(inspectVersionedPackageManager).toHaveBeenCalledWith(context)
   expect(verifyTrustedPublishing).toHaveBeenCalledWith(
     context,
@@ -174,5 +176,41 @@ test('verifies trusted publishing and publish access for the publishable plans',
     packageManager,
     PLUGIN_NAME,
     trustedPublishing
+  )
+})
+
+test('fails a strict release when a publishable plan has no registry credentials', async () => {
+  const context = createMockContext()
+
+  context.strict = true
+  context.plans = [createPlan({ name: 'a' })]
+
+  verifyPublishAccess.mockResolvedValue(
+    new Map([[context.plans[0]!, 'unauthenticated']])
+  )
+
+  await expect(verifyRegistryPublishing(context, verification)).rejects.toThrow(
+    'No registry credentials are configured for "a@1.2.3" (https://registry.npmjs.org/) in strict mode'
+  )
+})
+
+test('skips the publish phase when a non-strict release has a plan without registry credentials', async () => {
+  const context = createMockContext()
+
+  const plan = createPlan({ name: 'a' })
+
+  context.plans = [plan]
+
+  verifyPublishAccess.mockResolvedValue(new Map([[plan, 'unauthenticated']]))
+
+  const warn = vi.spyOn(context.logger, 'warn').mockImplementation(() => {})
+
+  const result = await verifyRegistryPublishing(context, verification)
+
+  expect(result).toEqual({ publishSkipped: true })
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining(
+      'Packages will not be published: no registry credentials are configured for "a@1.2.3" (https://registry.npmjs.org/)'
+    )
   )
 })

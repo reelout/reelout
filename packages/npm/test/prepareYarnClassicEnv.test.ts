@@ -4,89 +4,82 @@
 import '../../../test/mock/env'
 
 import { prepareYarnClassicEnv } from '@reelout/npm'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { temporaryDirectoryTask } from 'tempy'
+import { expect, test } from 'vitest'
 import { createMockContext } from '../../../test/mock/context'
-
-const loadConfig = vi.hoisted(() => vi.fn())
-
-vi.mock(import('@reelout/npm/loadConfig'), () => ({
-  loadConfig,
-}))
 
 const NPMJS = 'https://registry.npmjs.org/'
 
-const pkg = { location: '/repo', name: 'a' }
-
-beforeEach(() => {
-  vi.resetAllMocks()
-})
+const pkg = { location: '.', name: 'a' }
 
 test('maps the Yarn Classic environment token onto the npm configuration key', async () => {
-  const context = createMockContext()
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
 
-  context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
 
-  loadConfig.mockResolvedValue({
-    getCredentialsByURI: () => undefined,
-  })
+    const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
 
-  const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
-
-  expect(env).toMatchObject({
-    'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+    expect(env).toMatchObject({
+      'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+    })
   })
 })
 
 test('maps the NPM_AUTH_TOKEN fallback when Yarn Classic carries no YARN_AUTH_TOKEN', async () => {
-  const context = createMockContext()
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
 
-  context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
+    context.cwd = cwd
+    context.env = { NPM_AUTH_TOKEN: 'mock-npm-auth-token' }
 
-  loadConfig.mockResolvedValue({
-    getCredentialsByURI: () => undefined,
-  })
+    const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
 
-  const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
-
-  expect(env).toMatchObject({
-    'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-auth-token',
+    expect(env).toMatchObject({
+      'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-auth-token',
+    })
   })
 })
 
-test('returns undefined when the npm configuration already authenticates the registry', async () => {
-  const context = createMockContext()
+test('maps the file credential that outranks the Yarn Classic environment token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
 
-  context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+    context.cwd = cwd
+    context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
 
-  loadConfig.mockResolvedValue({
-    getCredentialsByURI: () => ({ token: 'configured-token' }),
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=file-token\n'
+    )
+
+    const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
+
+    expect(env).toMatchObject({
+      'npm_config_//registry.npmjs.org/:_authToken': 'file-token',
+    })
   })
-
-  expect(await prepareYarnClassicEnv(context, pkg, NPMJS)).toBeUndefined()
 })
 
-test('returns undefined when the npm configuration carries basic credentials', async () => {
-  const context = createMockContext()
+test('maps the Yarn Classic basic-auth credential onto the npm configuration key', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
 
-  context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
+    context.cwd = cwd
+    context.env = {}
 
-  loadConfig.mockResolvedValue({
-    getCredentialsByURI: () => ({ auth: 'dXNlcjpwYXNz' }),
-  })
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_auth=dXNlcjpwYXNz\n'
+    )
 
-  expect(await prepareYarnClassicEnv(context, pkg, NPMJS)).toBeUndefined()
-})
+    const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
 
-test('still maps the token when the npm configuration cannot be loaded', async () => {
-  const context = createMockContext()
-
-  context.env = { YARN_AUTH_TOKEN: 'mock-yarn-token' }
-
-  loadConfig.mockRejectedValue(new Error('The npm CLI could not be resolved.'))
-
-  const env = await prepareYarnClassicEnv(context, pkg, NPMJS)
-
-  expect(env).toMatchObject({
-    'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
+    expect(env).toMatchObject({
+      'npm_config_//registry.npmjs.org/:_auth': 'dXNlcjpwYXNz',
+    })
   })
 })

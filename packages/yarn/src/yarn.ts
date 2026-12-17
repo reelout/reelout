@@ -12,8 +12,6 @@ import {
 } from '@reelout/core'
 import {
   bumpPackageDependencies,
-  formatMissingAuthRemedies,
-  describeYarnOidcVersionBlocker,
   hasPackageManifest,
   inspectVersionedPackageManager,
   isCompleteReleasePlan,
@@ -23,7 +21,6 @@ import {
   resolveGitRepositoryFromPackage,
   resolveProvenance,
   resolveWorkspaceMembers,
-  verifyAuth,
   verifyRegistryPublishing,
   type PublishAccess,
   type PublishPackageOptions,
@@ -47,13 +44,8 @@ export interface PluginOptions {
  * - `configure`: Leaves the plugin inactive when the working directory holds
  *   no root `package.json` or the workspace is not managed by Yarn.
  *   Otherwise resolves and attaches Git repository metadata from root
- *   package configuration, then verifies registry authentication,
- *   failing with a version diagnosis in strict mode and warning
- *   otherwise when OIDC environment tokens exist but the Yarn release
- *   predates the trusted-publishing exchange, and failing in strict
- *   mode or skipping the publish phase when no credentials exist,
- *   appending the missing-authentication remedies for the detected
- *   configuration.
+ *   package configuration. Registry authentication is verified per package
+ *   in the verify stage, where the real publish registries are known.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
  *   workspace member packages, filters them against the `filter` patterns,
  *   and loads package metadata into context.
@@ -67,8 +59,10 @@ export interface PluginOptions {
  *   before anything is written, failing when the registry rejects it.
  *   Verifies each publishable package's publish permission against its
  *   resolved registry, failing when access is definitively missing and
- *   warning when it cannot be confirmed. Runs before manifests are
- *   bumped or the release commit is created, so authentication and
+ *   warning when it cannot be confirmed, failing a strict release or
+ *   skipping a non-strict release's publish phase when a package's
+ *   registry has no configured credentials at all. Runs before manifests
+ *   are bumped or the release commit is created, so authentication and
  *   permission failures leave no release state behind.
  * - `publish`: Authenticates and probes each publishable package version
  *   before publishing, skipping versions the registry already holds with
@@ -81,7 +75,7 @@ export interface PluginOptions {
  *   requirement and the `stage` option does not disable the fallback,
  *   summarizing the staged publications at the end. Skips entirely when
  *   no Yarn workspace was found, another package manager is active, or
- *   configure-stage verification found no registry authentication.
+ *   verify-stage verification found no registry authentication.
  *
  * @param options Configuration options for Yarn workspace discovery and publishing behavior.
  * @returns A release plugin configured for Yarn workspace management and package publication.
@@ -115,46 +109,6 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
 
       const repo = await resolveGitRepositoryFromPackage(context.cwd)
       context.repository = repo ?? context.repository
-
-      const authKind = await verifyAuth(context, packageManager)
-
-      if (authKind === 'none') {
-        const oidcVersionDiagnosis = describeYarnOidcVersionBlocker(
-          packageManager,
-          context.env
-        )
-
-        if (oidcVersionDiagnosis) {
-          if (context.strict) {
-            throw new Error(oidcVersionDiagnosis)
-          }
-
-          context.logger.warn(colors.yellow(oidcVersionDiagnosis))
-        }
-
-        const remedySuffix = formatMissingAuthRemedies(context, packageManager)
-
-        // Yarn Berry reads registry credentials from ".yarnrc.yml" and
-        // Yarn Classic from ".npmrc", so the message names the file the
-        // active release family reads.
-        const ambientCredentialFile = packageManager.isYarnBerry
-          ? '(".yarnrc.yml")'
-          : '(".npmrc")'
-
-        if (context.strict) {
-          throw new Error(
-            `NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication in strict mode.${remedySuffix}`
-          )
-        }
-
-        publishSkipped = true
-
-        context.logger.warn(
-          colors.yellow(
-            `Packages will not be published: NPM_TOKEN or ambient registry credentials ${ambientCredentialFile} are required for Yarn authentication.${remedySuffix}`
-          )
-        )
-      }
 
       return next(context)
     },
@@ -203,12 +157,14 @@ const yarn = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     verify: async (context, next) => {
-      await verifyRegistryPublishing(context, {
+      const verification = await verifyRegistryPublishing(context, {
         inactiveReason,
         publishSkipped,
         pluginName: PLUGIN_NAME,
         label: 'Yarn',
       })
+
+      publishSkipped = verification.publishSkipped
 
       return next(context)
     },

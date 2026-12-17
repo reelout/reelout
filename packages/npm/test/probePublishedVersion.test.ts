@@ -8,6 +8,7 @@ import type { PackageManagerInfo } from '@reelout/npm'
 import {
   markVerifiedRegistryCredentials,
   probePublishedVersion,
+  storeTrustedPublishingToken,
   writePackageJson,
 } from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -67,6 +68,7 @@ const scopedPlan = {
 } as ReleasePlan
 
 const NPMJS = 'https://registry.npmjs.org/'
+const YARNPKG = 'https://registry.yarnpkg.com/'
 
 const MIRROR = 'https://mirror.example.com/'
 
@@ -595,12 +597,12 @@ test('maps the Yarn Classic environment token onto the version probe', async () 
   expect(prepareYarnClassicEnv).toHaveBeenCalledWith(
     context,
     plan.package,
-    NPMJS
+    YARNPKG
   )
 
   expect(execCommand).toHaveBeenCalledWith(
     'npm',
-    ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+    ['view', 'a@1.2.3', '--json', '--registry', YARNPKG],
     expect.objectContaining({
       env: expect.objectContaining({
         'npm_config_//registry.npmjs.org/:_authToken': 'mock-yarn-token',
@@ -615,4 +617,28 @@ test('does not map the Yarn Classic environment token for npm releases', async (
   await probePublishedVersion(context, plan, packageManager)
 
   expect(prepareYarnClassicEnv).not.toHaveBeenCalled()
+})
+
+test('authenticates the probe with the exchanged trusted-publishing token', async () => {
+  storeTrustedPublishingToken(context, pkg.name, 'oidc-token', undefined)
+
+  execCommand.mockResolvedValueOnce(
+    JSON.stringify({
+      name: 'a',
+      version: '1.2.3',
+      'dist-tags': { latest: '1.2.3' },
+    })
+  )
+
+  await probePublishedVersion(context, plan, packageManager)
+
+  expect(execCommand).toHaveBeenCalledWith(
+    'npm',
+    ['view', 'a@1.2.3', '--json', '--registry', NPMJS],
+    expect.objectContaining({
+      env: expect.objectContaining({
+        'npm_config_//registry.npmjs.org/:_authToken': 'oidc-token',
+      }),
+    })
+  )
 })

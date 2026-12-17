@@ -5,7 +5,7 @@ import '../../../test/mock/env'
 
 import type { ReleasePlan } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
-import { syncDistTag } from '@reelout/npm'
+import { storeTrustedPublishingToken, syncDistTag } from '@reelout/npm'
 import path from 'node:path'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { context } from '../../../test/mock/context'
@@ -185,4 +185,46 @@ test('does not map the Yarn Classic environment token for other package managers
   await syncDistTag(context, plan, createPackageManager(), {})
 
   expect(prepareYarnClassicEnv).not.toHaveBeenCalled()
+})
+
+test('authenticates the dist-tag with the exchanged trusted-publishing token', async () => {
+  storeTrustedPublishingToken(
+    context,
+    plan.package.name,
+    'oidc-token',
+    undefined
+  )
+
+  await syncDistTag(context, plan, createPackageManager(), { latest: '1.2.0' })
+
+  expect(execCommand).toHaveBeenCalledWith(
+    'npm',
+    ['dist-tag', 'add', 'a@1.2.3', 'latest', '--registry', NPMJS],
+    expect.objectContaining({
+      env: expect.objectContaining({
+        'npm_config_//registry.npmjs.org/:_authToken': 'oidc-token',
+      }),
+    })
+  )
+})
+
+test('warns instead of failing when an OIDC dist-tag sync is rejected', async () => {
+  storeTrustedPublishingToken(
+    context,
+    plan.package.name,
+    'oidc-token',
+    undefined
+  )
+
+  execCommand.mockRejectedValue(new Error('E403 Forbidden'))
+
+  const warn = vi.spyOn(context.logger, 'warn').mockImplementation(() => {})
+
+  await expect(
+    syncDistTag(context, plan, createPackageManager(), { latest: '1.2.0' })
+  ).resolves.toBeUndefined()
+
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('Could not sync the "latest" dist-tag to "a@1.2.3"')
+  )
 })

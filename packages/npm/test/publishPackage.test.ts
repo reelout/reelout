@@ -556,7 +556,7 @@ test('omits provenance flags when provenance is explicitly disabled on yarn', as
           "env": {
             "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
-            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "npm_config_//registry.yarnpkg.com/:_authToken": "mock-npm-token",
           },
         },
       ],
@@ -744,7 +744,7 @@ test('publishes package successfully using yarn version 1 with supported options
           "env": {
             "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
-            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "npm_config_//registry.yarnpkg.com/:_authToken": "mock-npm-token",
           },
         },
       ],
@@ -760,7 +760,7 @@ test('publishes package successfully using yarn version 1 with supported options
           "env": {
             "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
-            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "npm_config_//registry.yarnpkg.com/:_authToken": "mock-npm-token",
           },
         },
       ],
@@ -776,7 +776,7 @@ test('publishes package successfully using yarn version 1 with supported options
           "env": {
             "NPM_AUTH_TOKEN": "mock-npm-token",
             "NPM_TOKEN": "mock-npm-token",
-            "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+            "npm_config_//registry.yarnpkg.com/:_authToken": "mock-npm-token",
           },
         },
       ],

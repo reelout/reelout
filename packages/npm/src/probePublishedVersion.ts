@@ -11,6 +11,7 @@ import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
 import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
+import { trustedPublishingTokenEnv } from './trustedPublishingTokens'
 import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
@@ -48,9 +49,10 @@ export const NOT_FOUND_PATTERN =
  * Queries `<name>@<version>` with the package manager's metadata command in
  * the plan's package directory, targeting the plan's resolved publish
  * registry and using the same authentication environment a publish would
- * use. Yarn Classic's environment registry token is mapped onto the npm
- * CLI's registry token key, which the spawned npm CLI would otherwise not
- * read. Yarn Berry receives its registry through the environment, because
+ * use. Yarn Classic's file or environment registry credential is mapped
+ * onto the npm CLI's registry token key, which the spawned npm CLI would
+ * otherwise not read. A trusted-publishing release authenticates the probe
+ * with the package's exchanged registry token. Yarn Berry receives its registry through the environment, because
  * `yarn npm info` otherwise resolves its own default registry instead of
  * the manifest's publish registry. A not-found response reports the
  * version as absent, while any other command failure propagates so
@@ -126,14 +128,25 @@ export async function probePublishedVersion(
 
   await using env = await prepareAuth(context, plan.package, packageManager)
 
-  // Yarn Classic reads its registry token straight from the environment,
-  // while the spawned npm CLI resolves registry credentials only from
-  // npm configuration, so the environment token is mapped onto the
-  // npm CLI's registry token key for the spawned command.
+  // Yarn Classic resolves its registry credential from its `.npmrc`
+  // files and ancestors, or its environment token, while the spawned npm
+  // CLI resolves registry credentials only from npm configuration, so the
+  // credential is mapped onto the npm CLI's registry token key for the
+  // spawned command.
   await using yarnClassicEnv =
     packageManager.isYarnClassic && env === undefined
       ? await prepareYarnClassicEnv(context, plan.package, registry)
       : undefined
+
+  // Trusted-publishing releases keep the registry token they exchanged,
+  // so the probe authenticates with the same package-scoped credential
+  // the publish uses — private packages included.
+  const oidcEnv = trustedPublishingTokenEnv(
+    context,
+    plan.package,
+    packageManager,
+    registry
+  )
 
   let stdout: string
 
@@ -141,7 +154,12 @@ export async function probePublishedVersion(
     if (packageManager.isYarnBerry) {
       stdout = await execCommand('yarn', ['npm', 'info', target, '--json'], {
         cwd: packageDir,
-        env: { ...context.env, ...env, YARN_NPM_REGISTRY_SERVER: registry },
+        env: {
+          ...context.env,
+          ...env,
+          ...oidcEnv,
+          YARN_NPM_REGISTRY_SERVER: registry,
+        },
         signal: context.signal,
       })
     } else {
@@ -150,7 +168,7 @@ export async function probePublishedVersion(
         ['view', target, '--json', '--registry', registry],
         {
           cwd: packageDir,
-          env: { ...context.env, ...env, ...yarnClassicEnv },
+          env: { ...context.env, ...env, ...yarnClassicEnv, ...oidcEnv },
           signal: context.signal,
         }
       )

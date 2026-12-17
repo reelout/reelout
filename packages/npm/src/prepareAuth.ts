@@ -13,22 +13,17 @@ import {
   hasTrustedPublishingAuth,
   isGitHubActionsOrGitLabCI,
   MINIMUM_PNPM_OIDC_VERSION,
-  readYarnClassicEnvToken,
   resolveConfiguredAuth,
   usesOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
-import { loadConfig } from './loadConfig'
 import { loadYarnConfig } from './loadYarnConfig'
-import {
-  getRegistryCredentialAliases,
-  normalizeRegistry,
-} from './normalizeRegistry'
+import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
+import { loadYarnClassicConfig } from './yarnClassicConfig'
 import {
   DEFAULT_REGISTRY,
-  DEFAULT_YARN_REGISTRY,
   resolvePublishRegistry,
 } from './resolvePublishRegistry'
 
@@ -209,9 +204,9 @@ export function getTokenInjectionFailure(
 /**
  * Record the credential source a registry's lookups tested.
  *
- * `verifyAuth` and the publish access checks call this before spawning
- * their registry lookups, so a rejected lookup reports the credentials
- * that actually failed.
+ * The publish access checks call this before spawning their registry
+ * lookups, so a rejected lookup reports the credentials that actually
+ * failed.
  *
  * @param context Release context the tested source is recorded for
  * @param registry Registry URL the lookups run against
@@ -252,14 +247,11 @@ export function getTestedCredentialSource(
  * Configure target registry authentication tokens in the runtime environment.
  *
  * Verifies authentication state and applies environment overrides: Yarn
- * Berry receives `YARN_NPM_AUTH_TOKEN` when its publish registry matches
- * Yarn's configured default registry (`npmPublishRegistry` or
- * `npmRegistryServer`, falling back to Yarn's built-in default) — Yarn
- * Berry applies the token to every registry
- * without its own credentials, so other registries are skipped with a
- * warning, and a matching registry whose `npmRegistries` entry carries no
- * credentials is skipped too, because the entry would shadow the injected
- * token — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
+ * Berry receives `YARN_NPM_AUTH_TOKEN`, which Yarn applies to the publish
+ * registry unless the registry's `npmRegistries` entry or the package
+ * scope carries its own credentials; a registry whose `npmRegistries`
+ * entry carries no credentials is skipped, because the entry would
+ * shadow the injected token — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
  * and `npm_config_<authTokenKey>` for npm CLI commands, pnpm receives
  * both `npm_config_<authTokenKey>` and `pnpm_config_<authTokenKey>`,
  * because pnpm releases read the two prefixes differently, and npm
@@ -343,21 +335,6 @@ export async function prepareAuth(
 
   if (packageManager.isYarnBerry) {
     const configuration = await loadYarnConfig(packageDirectory(context, pkg))
-
-    const defaultRegistry =
-      normalizeRegistry(configuration.get('npmPublishRegistry')) ??
-      normalizeRegistry(configuration.get('npmRegistryServer')) ??
-      DEFAULT_YARN_REGISTRY
-
-    if (!getRegistryCredentialAliases(defaultRegistry).includes(registry)) {
-      reportTokenInjectionFailure(
-        context,
-        registry,
-        'Yarn Berry would apply it to every registry without its own credentials.'
-      )
-
-      return
-    }
 
     const registryConfiguration = npmConfigUtils.getRegistryConfiguration(
       registry,
@@ -448,48 +425,42 @@ export async function prepareAuth(
 }
 
 /**
- * Map Yarn Classic's environment registry token onto the npm CLI
- * environment for a registry.
+ * Map the credential Yarn Classic publishes a registry with onto the npm
+ * CLI environment for the registry.
  *
- * Yarn Classic reads its registry token — `YARN_AUTH_TOKEN`, or
- * `NPM_AUTH_TOKEN` as its fallback — directly from the environment,
- * without touching npm configuration, while the npm CLI its pre-flight
- * and verification commands spawn resolves registry credentials only
- * from npm configuration, so those commands would report missing
- * credentials for a release Yarn Classic publishes successfully. This
- * helper reads Yarn Classic's environment token and maps it onto the
- * `npm_config_<authTokenKey>` variable the npm CLI reads, unless npm
- * configuration already carries credentials for the registry, which
- * take precedence over the environment token. Returns an async
- * disposable environment object carrying the credential override;
- * nothing is persisted, so disposal is a no-op.
+ * Yarn Classic reads its registry credential from its `.npmrc`
+ * configuration — including the package directory's ancestors — and falls
+ * back to the `YARN_AUTH_TOKEN`/`NPM_AUTH_TOKEN` environment token, while
+ * the npm CLI the pre-flight and verification commands spawn resolves
+ * registry credentials only from its own npm configuration, so those
+ * commands would report missing credentials or use different ones for a
+ * release Yarn Classic publishes successfully. This helper resolves the
+ * credential Yarn Classic would use — the file credential first, the
+ * environment token after it — and maps it onto the npm CLI's
+ * registry-scoped configuration variables. Returns an async disposable
+ * environment object carrying the credential override; nothing is
+ * persisted, so disposal is a no-op.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
- * @param registry Registry URL the token is mapped for
+ * @param registry Registry URL the credential is mapped for
  * @returns Disposable environment object carrying the credential
- * override, or undefined when Yarn Classic's environment token is absent
- * or npm configuration already authenticates the registry
+ * override, or undefined when Yarn Classic has no credential for the
+ * registry
  */
 export async function prepareYarnClassicEnv(
   context: ReleaseContext,
   pkg: Pick<Package, 'location' | 'name'>,
   registry: string
 ): Promise<PrepareAuthEnv | undefined> {
-  const token = readYarnClassicEnvToken(context.env)
+  const configuration = await loadYarnClassicConfig(context, pkg)
 
-  if (token === undefined) return
+  const auth = configuration.getAuth(pkg.name, registry)
 
-  const config = await loadConfig(packageDirectory(context, pkg), {
-    env: context.env,
-  }).catch(() => undefined)
-
-  const credentials = config?.getCredentialsByURI(registry)
-
-  if (credentials?.token || credentials?.auth) return
+  if (auth === undefined) return
 
   return hideSymbols<PrepareAuthEnv>({
-    [`npm_config_${getAuthTokenKey(registry)}`]: token,
+    ...configuration.getCredentialEnv(auth, registry),
     async [Symbol.asyncDispose]() {},
   })
 }

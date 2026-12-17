@@ -14,14 +14,17 @@ catalog:
   '@npmcli/config': ^11.2.1
   '@octokit/rest': ^22.0.1
   '@types/hosted-git-info': ^3.0.5
+  '@types/ini': ^4.1.1
   '@types/lodash-es': ^4.17.12
   '@types/mdast': ^4.0.4
   '@types/node': ^24.12.4
   '@types/npmcli__config': ^6.0.4
   '@types/semver': ^7.8.0
+  '@types/yarnpkg__lockfile': ^1.1.9
   '@vitest/coverage-istanbul': ^5.1.2
   '@yarnpkg/core': 4.9.3
   '@yarnpkg/fslib': ^3.1.5
+  '@yarnpkg/lockfile': ^1.1.0
   '@yarnpkg/plugin-npm': ^3.8.0
   commander: ^15.1.0
   concurrently: ^10.0.7
@@ -38,6 +41,7 @@ catalog:
   hosted-git-info: ^10.1.1
   husky: ^9.1.7
   ignore: ^7.0.17
+  ini: ^6.0.0
   lint-staged: ^17.6.2
   lodash-es: ^4.18.1
   mdast-util-from-markdown: ^2.1.0

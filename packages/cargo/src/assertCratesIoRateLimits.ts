@@ -15,15 +15,19 @@ const MAX_UPDATED_CRATES = 30
 /**
  * Check the pending publishes against the crates.io rate limits.
  *
- * crates.io accepts at most 5 new crate publishes per 10 minutes and
- * at most 30 version publishes of existing crates per minute. A
- * release exceeding a limit would fail partway — the crates after the
- * rejected publish stay unpublished — so the check counts the pending
- * plans through the shared sparse index client, reusing the records
- * the probes read. Strict releases fail before the token exchange and
- * the first publish; non-strict releases warn and continue, failing
- * on their own when the registry rejects a publish. Dry runs check as
- * well: failing before anything is published is their purpose.
+ * crates.io applies its per-user buckets — at most 5 new crate
+ * publishes per 10 minutes and at most 30 version publishes of existing
+ * crates per minute — only to token-authenticated users. A release
+ * exceeding a limit would fail partway — the crates after the rejected
+ * publish stay unpublished — so the check counts the pending plans
+ * through the shared sparse index client, reusing the records the
+ * probes read. The caller runs it for token- and provider-authenticated
+ * releases; trusted-publishing releases have no user id and skip the
+ * buckets, so the check would only fail them falsely. Strict releases
+ * fail before the token exchange and the first publish; non-strict
+ * releases warn and continue, failing on their own when the registry
+ * rejects a publish. Dry runs check as well: failing before anything is
+ * published is their purpose.
  *
  * The check stays heuristic: it counts only this release's pending
  * plans against crates.io's default limits, holding no state of the
@@ -37,7 +41,7 @@ const MAX_UPDATED_CRATES = 30
  * @param index The shared sparse index client
  * @returns A promise that resolves when the limits have been checked
  * @throws In strict mode, when the pending publishes exceed either
- * crates.io rate limit
+ * crates.io per-user rate limit
  */
 export async function assertCratesIoRateLimits(
   context: Pick<ReleaseContext, 'strict' | 'logger'>,

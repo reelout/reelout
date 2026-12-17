@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext } from '@reelout/core'
+import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { candidateCargoDirectories } from './candidateCargoDirectories'
 import {
@@ -32,7 +33,9 @@ export interface CargoConfiguration {
  * read before the chain, at cargo's lowest precedence.
  * Each directory contributes one configuration file, and a file that
  * is missing, unreadable, or unparseable yields undefined data while
- * keeping its place in the discovery order.
+ * keeping its place in the discovery order. Directories are
+ * canonicalized the way cargo canonicalizes them, so a symlinked cargo
+ * home is read once at its ancestor-chain position instead of twice.
  *
  * @param context Release context containing working directory,
  * environment variables, and logger
@@ -44,21 +47,22 @@ export async function readCargoConfigurations(
 ): Promise<CargoConfiguration[]> {
   const configurations: CargoConfiguration[] = []
 
-  const cargoHome = resolveCargoHome(context.env, context.cwd)
+  const cargoHome = await canonicalizeDirectory(
+    resolveCargoHome(context.env, context.cwd)
+  )
 
-  const candidates = candidateCargoDirectories(context.cwd)
-
-  const homeResolved = path.resolve(cargoHome)
+  const candidates = await Promise.all(
+    candidateCargoDirectories(context.cwd).map(canonicalizeDirectory)
+  )
 
   // The home configuration takes its ancestor-chain position when the
   // cargo home is one of the `.cargo` directories the chain holds, so
   // the chain alone discovers it once; otherwise it is read before
-  // the chain, at cargo's lowest precedence.
-  const directories = candidates.some(
-    (directory) => path.resolve(directory) === homeResolved
+  // the chain, at cargo's lowest precedence. Deduplicate the canonical
+  // directories so a symlinked home never contributes twice.
+  const directories = deduplicateDirectories(
+    candidates.includes(cargoHome) ? candidates : [cargoHome, ...candidates]
   )
-    ? candidates
-    : [cargoHome, ...candidates]
 
   for (const directory of directories) {
     const file = await resolveCargoConfigurationFile(directory, 'config')
@@ -70,4 +74,43 @@ export async function readCargoConfigurations(
   }
 
   return configurations
+}
+
+/**
+ * Resolve a directory to its canonical path, the way cargo canonicalizes
+ * the directories it compares.
+ *
+ * A directory that cannot be resolved — one that does not exist, for
+ * example — keeps its resolved path, so the discovery still lists it and
+ * the read reports the missing file.
+ *
+ * @param directory The directory to canonicalize
+ * @returns The canonical directory path
+ */
+async function canonicalizeDirectory(directory: string): Promise<string> {
+  try {
+    return await realpath(directory)
+  } catch {
+    return path.resolve(directory)
+  }
+}
+
+/**
+ * Deduplicate directory paths, keeping the first occurrence.
+ *
+ * @param directories The directory paths to deduplicate
+ * @returns The deduplicated directory paths
+ */
+function deduplicateDirectories(directories: readonly string[]): string[] {
+  const seen = new Set<string>()
+
+  return directories.filter((directory) => {
+    if (seen.has(directory)) {
+      return false
+    }
+
+    seen.add(directory)
+
+    return true
+  })
 }

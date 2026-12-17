@@ -396,7 +396,7 @@ test('warns and skips publishing when the registry token is blank', async () => 
   expect(
     warnCalls().some((message) =>
       message.includes(
-        `Crates will not be published: the CARGO_REGISTRY_TOKEN environment variable carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves. ${CARGO_TOKEN_REMEDY}`
+        "Crates will not be published: the CARGO_REGISTRY_TOKEN environment variable carries a blank token, which cargo's cargo:token credential provider would use and stop the provider chain with."
       )
     )
   ).toBe(true)
@@ -417,7 +417,7 @@ test('rejects in strict mode when the registry token is blank', async () => {
   context.strict = true
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    `A crates.io registry token is required in strict mode, but the [registry] token of the credentials file "/home/.cargo/credentials.toml" carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves, then retry the release. ${CARGO_TOKEN_REMEDY}`
+    'A crates.io registry token is required in strict mode, but the [registry] token of the credentials file "/home/.cargo/credentials.toml" carries a blank token, which cargo\'s cargo:token credential provider would use and stop the provider chain with.'
   )
 })
 
@@ -518,6 +518,7 @@ test('publishes through a credential provider when the registry token is blank',
     source: 'CARGO_REGISTRY_TOKEN environment variable',
   })
 
+  usesCargoTokenProvider.mockResolvedValue(false)
   hasCargoCredentialProvider.mockResolvedValue(true)
 
   context.plans = [createCompletePlan()]
@@ -540,7 +541,7 @@ test('publishes through a credential provider when the registry token is blank',
   expect(context.outcome?.status).toBe('success')
 })
 
-test('publishes through trusted publishing when the registry token is blank', async () => {
+test('skips a blank registry token even when trusted publishing is available', async () => {
   mountManifest()
 
   resolveCargoToken.mockResolvedValue({
@@ -556,12 +557,10 @@ test('publishes through trusted publishing when the registry token is blank', as
 
   expect(
     warnCalls().some((message) => message.includes('carries a blank token'))
-  ).toBe(false)
-  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
-  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
-  expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
-    registryToken: 'mock-publish-token',
-  })
+  ).toBe(true)
+  expect(assertExistingCrates).not.toHaveBeenCalled()
+  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
+  expect(publishCrate).not.toHaveBeenCalled()
   expect(context.outcome?.status).toBe('success')
 })
 
@@ -1458,12 +1457,8 @@ test('rejects publish failures that are not already-published rejections', async
   expect(sessionRenew).not.toHaveBeenCalled()
 })
 
-test('fails the release before the token exchange when the crates.io rate limits are exceeded', async () => {
+test('fails a token-authenticated release before publishing when the crates.io rate limits are exceeded', async () => {
   mountManifest()
-
-  resolveCargoToken.mockResolvedValue({ status: 'missing' })
-
-  hasTrustedPublishingAuth.mockReturnValue(true)
 
   context.plans = [createCompletePlan()]
 
@@ -1477,12 +1472,12 @@ test('fails the release before the token exchange when the crates.io rate limits
     failure
   )
 
-  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
+  expect(assertExistingCrates).not.toHaveBeenCalled()
   expect(createTrustedPublishingSession).not.toHaveBeenCalled()
   expect(publishCrate).not.toHaveBeenCalled()
 })
 
-test('fails a dry run before the token exchange when the crates.io rate limits are exceeded', async () => {
+test('skips the per-user rate-limit check for a trusted-publishing release', async () => {
   mountManifest()
 
   resolveCargoToken.mockResolvedValue({ status: 'missing' })
@@ -1493,19 +1488,16 @@ test('fails a dry run before the token exchange when the crates.io rate limits a
 
   context.plans = [createCompletePlan()]
 
-  const failure = new Error(
-    'The release would publish 6 new crates, but crates.io accepts at most 5 new crate publishes per 10 minutes, so publishing would fail partway. Reduce the release to at most 5 new crates, or wait for the rate-limit window to reset, then retry the release.'
+  assertCratesIoRateLimits.mockRejectedValue(
+    new Error('the per-user bucket must not be checked')
   )
 
-  assertCratesIoRateLimits.mockRejectedValue(failure)
+  await executeReleaseWorkflow(context, [plugin()])
 
-  await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toBe(
-    failure
-  )
-
-  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
-  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
-  expect(publishCrate).not.toHaveBeenCalled()
+  expect(assertCratesIoRateLimits).not.toHaveBeenCalled()
+  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+  expect(context.outcome?.status).toBe('success')
 })
 
 test('names the crates left unpublished when a publish fails partway', async () => {

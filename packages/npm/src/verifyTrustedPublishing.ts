@@ -26,6 +26,7 @@ import {
   DEFAULT_YARN_REGISTRY,
   resolvePublishRegistry,
 } from './resolvePublishRegistry'
+import { storeTrustedPublishingToken } from './trustedPublishingTokens'
 
 /** The OIDC audience of the public npm registry's trusted-publishing tokens. */
 const TRUSTED_PUBLISHING_AUDIENCE = 'npm:registry.npmjs.org'
@@ -39,9 +40,11 @@ const REQUEST_TIMEOUT_MS = 30_000
  *
  * Exchanges the OIDC identity token for a short-lived registry token per
  * package against the public npm registry's trusted-publishing endpoint and
- * discards the exchanged token: the check only confirms that the registry
- * would issue one, while the publish itself authenticates through the
- * package manager's own OIDC support. Runs when the package manager
+ * keeps the exchanged token in memory for the release's supplementary
+ * registry operations — metadata probes, published-tarball downloads, and
+ * dist-tag synchronization — while the publish itself authenticates
+ * through the package manager's own OIDC support. Runs when the package
+ * manager
  * publishes with OIDC in this environment — npm from 11.5.1 on GitHub
  * Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from 11.0.7
  * on GitHub Actions and GitLab CI and with a pre-issued `NPM_ID_TOKEN`
@@ -183,10 +186,17 @@ export async function verifyTrustedPublishing(
 
   for (const plan of targets) {
     try {
-      await exchangeTrustedPublishingToken(
+      const exchanged = await exchangeTrustedPublishingToken(
         context,
         identityToken,
         plan.package.name
+      )
+
+      storeTrustedPublishingToken(
+        context,
+        plan.package.name,
+        exchanged.token,
+        exchanged.expiresAt
       )
     } catch (error) {
       failures.push({ plan, reason: String(formatError(error)) })
@@ -257,6 +267,31 @@ export async function verifyTrustedPublishing(
   }
 
   return new Set(verified)
+}
+
+/**
+ * Read the expiry of an exchanged trusted-publishing token.
+ *
+ * The registry may report the expiry as an epoch timestamp in seconds or
+ * milliseconds, or as a date string. An absent or unparseable value
+ * yields undefined, leaving the token usable until the registry rejects
+ * it.
+ *
+ * @param value The `expires` value of the exchange response
+ * @returns Epoch milliseconds after which the token expires, or undefined
+ */
+function readTokenExpiry(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value < 1_000_000_000_000 ? value * 1000 : value
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+
+    return Number.isNaN(parsed) ? undefined : parsed
+  }
+
+  return undefined
 }
 
 /**
@@ -356,25 +391,24 @@ async function resolveIdentityToken(
  * token.
  *
  * Posts to the public npm registry's trusted-publishing token exchange
- * endpoint and ignores the returned short-lived token, because the publish
- * itself authenticates through the package manager's own OIDC support.
- * The exchange posts to the registry's canonical "registry.npmjs.org"
- * host even for Yarn Berry packages whose publish registry resolves to
- * its "registry.yarnpkg.com" alias: both hosts serve the same registry.
- * The request aborts after the trusted-publishing request timeout.
+ * endpoint and returns the short-lived token the registry issues, which
+ * the release keeps for its supplementary registry operations. The
+ * exchange posts to the registry's canonical "registry.npmjs.org" host
+ * even for Yarn Berry packages whose publish registry resolves to its
+ * "registry.yarnpkg.com" alias: both hosts serve the same registry. The
+ * request aborts after the trusted-publishing request timeout.
  *
  * @param context Release context containing environment and working directory
  * @param identityToken The OIDC identity token to exchange
  * @param packageName The name of the package being verified
- * @returns A promise that resolves when the registry accepts the token
- * exchange
- * @throws If the registry rejected the token exchange
+ * @returns The issued token and its expiry, when the registry reported one
+ * @throws If the registry rejected the token exchange or issued no token
  */
 async function exchangeTrustedPublishingToken(
   context: ReleaseContext,
   identityToken: string,
   packageName: string
-): Promise<void> {
+): Promise<{ token: string; expiresAt: number | undefined }> {
   // npm escapes only the scope separator of the package name — its
   // `escapedName`, which emits the lowercase `%2f` — keeping the `@`
   // of a scoped name literal; the percent-encoding hex case is
@@ -387,16 +421,23 @@ async function exchangeTrustedPublishingToken(
     signal: requestSignal(context.signal, REQUEST_TIMEOUT_MS),
   })
 
-  if (response.ok) {
-    return
-  }
-
   const body: unknown = await response.json().catch(() => undefined)
 
-  const detail =
-    isJsonObject(body) && typeof body.message === 'string' && body.message
-      ? `: ${body.message}`
-      : ''
+  if (!response.ok) {
+    const detail =
+      isJsonObject(body) && typeof body.message === 'string' && body.message
+        ? `: ${body.message}`
+        : ''
 
-  throw new Error(`HTTP ${response.status}${detail}`)
+    throw new Error(`HTTP ${response.status}${detail}`)
+  }
+
+  if (!isJsonObject(body) || typeof body.token !== 'string' || !body.token) {
+    throw new Error('the response carries no trusted-publishing token')
+  }
+
+  return {
+    token: body.token,
+    expiresAt: readTokenExpiry(body.expires),
+  }
 }

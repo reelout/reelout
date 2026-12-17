@@ -2,11 +2,14 @@
 // Copyright (c) 2026 Fai
 
 import type { ReleaseContext, ReleasePlan } from '@reelout/core'
-import { execCommand } from '@reelout/core'
+import { execCommand, formatError } from '@reelout/core'
+import { colors } from 'consola/utils'
+import { hasConfiguredAuth, usesOidcTrustedPublishing } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { packageDirectory } from './packageDirectory'
 import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
+import { trustedPublishingTokenEnv } from './trustedPublishingTokens'
 
 /**
  * Sync the release channel dist-tag to a published package version.
@@ -20,10 +23,13 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * registry, so the resolved registry is passed through the
  * `YARN_NPM_REGISTRY_SERVER` environment to keep that request on the publish
  * registry — a scope's `npmRegistryServer` still takes precedence over the
- * environment. Yarn Classic's environment registry token is mapped onto
- * the npm CLI's registry token key, which the spawned npm CLI would
- * otherwise not read. Previews the command without running it in dry-run
- * mode.
+ * environment. Yarn Classic's file or environment registry credential is
+ * mapped onto the npm CLI's registry token key, which the spawned npm CLI
+ * would otherwise not read. A trusted-publishing release authenticates the
+ * command with the package's exchanged token, and a failed sync of such a
+ * release only warns: the package itself is already published, and a
+ * tag-only failure must not turn an OIDC permission gap into a partial
+ * release. Previews the command without running it in dry-run mode.
  *
  * @param context Release context containing environment and working directory
  * @param plan Release plan describing the published package
@@ -78,35 +84,64 @@ export async function syncDistTag(
     packageManager
   )
 
-  // Yarn Classic reads its registry token straight from the environment,
-  // while the spawned npm CLI resolves registry credentials only from
-  // npm configuration, so the environment token is mapped onto the
-  // npm CLI's registry token key for the spawned command.
+  // Yarn Classic resolves its registry credential from its `.npmrc`
+  // files and ancestors, or its environment token, while the spawned npm
+  // CLI resolves registry credentials only from npm configuration, so the
+  // credential is mapped onto the npm CLI's registry token key for the
+  // spawned command.
   await using yarnClassicEnv =
     packageManager.isYarnClassic && env === undefined
       ? await prepareYarnClassicEnv(context, plan.package, registry)
       : undefined
 
-  if (packageManager.isYarnBerry) {
-    await execCommand('yarn', ['npm', 'tag', 'add', target, tag], {
-      cwd: packageDir,
-      env: {
-        ...context.env,
-        ...env,
-        YARN_NPM_REGISTRY_SERVER: registry,
-      },
-      signal: context.signal,
-    })
-  } else {
-    await execCommand(
-      packageManager.isPnpm ? 'pnpm' : 'npm',
-      ['dist-tag', 'add', target, tag, '--registry', registry],
-      {
+  const oidcEnv = trustedPublishingTokenEnv(
+    context,
+    plan.package,
+    packageManager,
+    registry
+  )
+
+  const oidcOnly =
+    oidcEnv !== undefined ||
+    (usesOidcTrustedPublishing(packageManager, context.env, registry) &&
+      !context.env.NPM_TOKEN?.trim() &&
+      !(await hasConfiguredAuth(context, plan.package, packageManager)))
+
+  try {
+    if (packageManager.isYarnBerry) {
+      await execCommand('yarn', ['npm', 'tag', 'add', target, tag], {
         cwd: packageDir,
-        env: { ...context.env, ...env, ...yarnClassicEnv },
+        env: {
+          ...context.env,
+          ...env,
+          ...oidcEnv,
+          YARN_NPM_REGISTRY_SERVER: registry,
+        },
         signal: context.signal,
-      }
+      })
+    } else {
+      await execCommand(
+        packageManager.isPnpm ? 'pnpm' : 'npm',
+        ['dist-tag', 'add', target, tag, '--registry', registry],
+        {
+          cwd: packageDir,
+          env: { ...context.env, ...env, ...yarnClassicEnv, ...oidcEnv },
+          signal: context.signal,
+        }
+      )
+    }
+  } catch (error) {
+    if (!oidcOnly) {
+      throw error
+    }
+
+    context.logger.warn(
+      colors.yellow(
+        `Could not sync the "${tag}" dist-tag to "${target}": ${formatError(error)} The package is published, so the release continues with the dist-tag unchanged.`
+      )
     )
+
+    return
   }
 
   context.logger.debug(`Synced dist-tag "${tag}" to "${target}".`)
