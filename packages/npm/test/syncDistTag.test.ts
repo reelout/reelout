@@ -225,6 +225,8 @@ test('warns instead of failing when an OIDC dist-tag sync is rejected', async ()
   ).resolves.toBeUndefined()
 
   expect(warn).toHaveBeenCalledWith(
-    expect.stringContaining('Could not sync the "latest" dist-tag to "a@1.2.3"')
+    expect.stringContaining(
+      'The "latest" dist-tag could not be synced to "a@1.2.3"'
+    )
   )
 })

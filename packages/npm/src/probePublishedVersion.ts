@@ -72,11 +72,12 @@ export const NOT_FOUND_PATTERN =
  * A Yarn Berry scope's `npmRegistryServer` overrides that environment
  * variable, so a scoped package whose Yarn scope resolves through a
  * different registry is probed with a direct registry request instead.
- * Its packument is fetched from the publish registry with the ambient
- * credential resolution a published-tarball download uses — OIDC
- * identity tokens are not sent, because registry metadata endpoints do
- * not accept them. The same absent and published semantics apply to its
- * response.
+ * Its packument is fetched from the publish registry with the same
+ * credential resolution a published-tarball download uses, including the
+ * package's exchanged trusted-publishing token when the release verified
+ * one — OIDC identity tokens are not sent, because registry metadata
+ * endpoints do not accept them. The same absent and published semantics
+ * apply to its response.
  *
  * @param context Release context containing environment and working directory
  * @param plan Release plan whose package version is probed
@@ -289,7 +290,9 @@ export async function resolvesThroughDifferentScopeRegistry(
  * Probe a package version with a direct registry request.
  *
  * Fetches the package's packument from the publish registry with the
- * ambient credential resolution a published-tarball download uses. A
+ * credential resolution a published-tarball download uses, including the
+ * package's exchanged trusted-publishing token when the release verified
+ * one. A
  * missing packument, or a packument without the target version, reports
  * the version as absent, matching how the metadata commands report a
  * version that was never published. A response the release's

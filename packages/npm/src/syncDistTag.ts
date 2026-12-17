@@ -101,7 +101,7 @@ export async function syncDistTag(
     registry
   )
 
-  const oidcOnly =
+  const oidcRelease =
     oidcEnv !== undefined ||
     (usesOidcTrustedPublishing(packageManager, context.env, registry) &&
       !context.env.NPM_TOKEN?.trim() &&
@@ -131,13 +131,13 @@ export async function syncDistTag(
       )
     }
   } catch (error) {
-    if (!oidcOnly) {
+    if (!oidcRelease) {
       throw error
     }
 
     context.logger.warn(
       colors.yellow(
-        `Could not sync the "${tag}" dist-tag to "${target}": ${formatError(error)} The package is published, so the release continues with the dist-tag unchanged.`
+        `The "${tag}" dist-tag could not be synced to "${target}": ${formatError(error)} The package is published, so the release continues with the dist-tag unchanged.`
       )
     )
 

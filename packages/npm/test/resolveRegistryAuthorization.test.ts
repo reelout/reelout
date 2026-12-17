@@ -751,3 +751,28 @@ test('authenticates a registry request with the exchanged trusted-publishing tok
     )
   ).toBe('Bearer oidc-token')
 })
+
+test('prefers the exchanged trusted-publishing token over ambient credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const pkg = { location: '.', name: 'a' } as Package
+
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=ambient-token\n'
+    )
+
+    storeTrustedPublishingToken(context, 'a', 'oidc-token', undefined)
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        { name: 'npm', isNpm: true },
+        'https://registry.npmjs.org/a/-/a-1.2.3.tgz',
+        'https://registry.npmjs.org/'
+      )
+    ).toBe('Bearer oidc-token')
+  })
+})

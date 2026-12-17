@@ -624,7 +624,7 @@ test('skips packages that target another registry', async () => {
   })
 })
 
-test('fails the release when a package targets another registry without credentials', async () => {
+test('leaves a package targeting another registry without credentials to the publish access checks', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {
@@ -647,9 +647,7 @@ test('fails the release when a package targets another registry without credenti
         [createPlan({ name: 'a' })],
         createPackageManager('npm')
       )
-    ).rejects.toThrow(
-      'OIDC trusted publishing cannot authenticate "a@1.2.3" (https://npm.example.com/): it only supports the public npm registry and neither NPM_TOKEN nor ambient registry credentials were found.'
-    )
+    ).resolves.toEqual(new Set())
 
     expect(fetchMock).not.toHaveBeenCalled()
   })

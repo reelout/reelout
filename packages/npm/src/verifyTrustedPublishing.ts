@@ -5,7 +5,6 @@ import type { ReleaseContext, ReleasePlan } from '@reelout/core'
 import { formatError, isJsonObject } from '@reelout/core'
 import { colors } from 'consola/utils'
 import {
-  hasAuth,
   hasConfiguredAuth,
   hasTrustedPublishingAuth,
   prefersConfiguredYarnAuth,
@@ -54,9 +53,10 @@ const REQUEST_TIMEOUT_MS = 30_000
  * Complete plans targeting the public npm registry are verified, Yarn
  * Berry plans on the registry's alias domain included, except Yarn
  * Berry plans with configured registry credentials, which publish with
- * those instead. Complete plans on any other registry fail the release
- * when neither an `NPM_TOKEN` nor ambient registry credentials exist
- * for them, because OIDC authentication cannot publish them. Identity
+ * those instead. Complete plans on any other registry are left to the
+ * publish access checks, which report them unauthenticated when neither
+ * an `NPM_TOKEN` nor ambient registry credentials exist for them, because
+ * OIDC authentication cannot publish them. Identity
  * token and exchange requests abort after 30 seconds. A rejected
  * exchange fails the release — unless the release can fall back to an
  * `NPM_TOKEN` or ambient registry credentials, which are warned about
@@ -78,9 +78,8 @@ const REQUEST_TIMEOUT_MS = 30_000
  * to the npm plugin
  * @returns The plans whose trusted publishing was verified; empty when OIDC
  * authentication is not in use
- * @throws If a plan targets a registry without OIDC support and no other
- * credentials exist, or any plan's trusted-publishing token exchange was
- * rejected without credentials to fall back to
+ * @throws If any plan's trusted-publishing token exchange was rejected
+ * without credentials to fall back to
  */
 export async function verifyTrustedPublishing(
   context: ReleaseContext,
@@ -148,28 +147,6 @@ export async function verifyTrustedPublishing(
     }
 
     targets.push(plan)
-  }
-
-  const unauthenticated: string[] = []
-
-  for (const { plan, registry } of unsupportedRegistryPlans) {
-    const hasCredentials =
-      Boolean(context.env.NPM_TOKEN?.trim()) ||
-      (await hasAuth(context, plan.package, packageManager))
-
-    if (!hasCredentials) {
-      unauthenticated.push(
-        `"${plan.package.name}@${plan.release.version}" (${registry})`
-      )
-    }
-  }
-
-  if (unauthenticated.length > 0) {
-    throw new Error(
-      `OIDC trusted publishing cannot authenticate ${unauthenticated.join(
-        ', '
-      )}: it only supports the public npm registry and neither NPM_TOKEN nor ambient registry credentials were found.`
-    )
   }
 
   if (targets.length === 0) {

@@ -396,7 +396,7 @@ test('warns and skips publishing when the registry token is blank', async () => 
   expect(
     warnCalls().some((message) =>
       message.includes(
-        "Crates will not be published: the CARGO_REGISTRY_TOKEN environment variable carries a blank token, which cargo's cargo:token credential provider would use and stop the provider chain with."
+        "Crates will not be published: the CARGO_REGISTRY_TOKEN environment variable carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there."
       )
     )
   ).toBe(true)
@@ -417,7 +417,7 @@ test('rejects in strict mode when the registry token is blank', async () => {
   context.strict = true
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'A crates.io registry token is required in strict mode, but the [registry] token of the credentials file "/home/.cargo/credentials.toml" carries a blank token, which cargo\'s cargo:token credential provider would use and stop the provider chain with.'
+    'A crates.io registry token is required in strict mode, but the [registry] token of the credentials file "/home/.cargo/credentials.toml" carries a blank token, which cargo\'s cargo:token credential provider may use, stopping the provider chain there.'
   )
 })
 

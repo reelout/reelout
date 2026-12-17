@@ -25,13 +25,15 @@ export interface DownloadPublishedTarballOptions {
  * Download the published tarball of a package version from its registry.
  *
  * Resolves registry credentials the same way the package managers do —
- * ambient configuration first, preferring the publish registry's
- * credentials when `publishRegistry` is provided, then Yarn Classic's
- * environment registry token, then the `NPM_TOKEN` environment variable
- * when the tarball URL stays inside the publish registry's path — and
- * fetches the tarball over HTTP with an `Authorization` header when
- * credentials exist. OIDC identity tokens are not sent because registry
- * tarball endpoints do not accept them.
+ * the package's exchanged trusted-publishing token first, then ambient
+ * configuration, preferring the publish registry's credentials when
+ * `publishRegistry` is provided, then Yarn Classic's file or environment
+ * registry credential, then the `NPM_TOKEN` environment variable when the
+ * tarball URL stays inside the publish registry's path — and fetches the
+ * tarball over HTTP with an `Authorization` header when credentials
+ * exist. OIDC identity tokens are not sent because registry tarball
+ * endpoints do not accept them; an exchanged trusted-publishing token
+ * is.
  * The download aborts when the release is aborted or it outlives its
  * timeout.
  *

@@ -34,6 +34,17 @@ export interface RegistryVerification {
 }
 
 /**
+ * A publishable plan whose registry has no configured credentials.
+ */
+interface UnauthenticatedPlan {
+  /** The plan whose registry has no configured credentials. */
+  plan: CompleteReleasePlan
+
+  /** The plan's resolved publish registry. */
+  registry: string
+}
+
+/**
  * The outcome of verifying a registry plugin's publishable plans.
  */
 export interface RegistryVerificationResult {
@@ -127,10 +138,7 @@ export async function verifyRegistryPublishing(
     trustedPublishing
   )
 
-  const unauthenticated: Array<{
-    plan: CompleteReleasePlan
-    registry: string
-  }> = []
+  const unauthenticated: UnauthenticatedPlan[] = []
 
   for (const plan of publishable) {
     if (verdicts.get(plan) !== 'unauthenticated') {
@@ -168,10 +176,7 @@ export async function verifyRegistryPublishing(
 function reportMissingRegistryAuth(
   context: ReleaseContext,
   packageManager: PackageManagerInfo,
-  unauthenticated: ReadonlyArray<{
-    plan: CompleteReleasePlan
-    registry: string
-  }>
+  unauthenticated: ReadonlyArray<UnauthenticatedPlan>
 ): RegistryVerificationResult {
   const targets = unauthenticated
     .map(
@@ -192,15 +197,17 @@ function reportMissingRegistryAuth(
 
   const remedies = formatMissingAuthRemedies(context, packageManager)
 
+  const remedy = `set NPM_TOKEN or configure ambient registry credentials ${ambientCredentialFile} for each publish registry.${blocker}${remedies}`
+
   if (context.strict) {
     throw new Error(
-      `No registry credentials are configured for ${targets} in strict mode: set NPM_TOKEN or configure ambient registry credentials ${ambientCredentialFile} for each publish registry.${blocker}${remedies}`
+      `No registry credentials are configured for ${targets} in strict mode: ${remedy}`
     )
   }
 
   context.logger.warn(
     colors.yellow(
-      `Packages will not be published: no registry credentials are configured for ${targets}. Set NPM_TOKEN or configure ambient registry credentials ${ambientCredentialFile} for each publish registry.${blocker}${remedies}`
+      `Packages will not be published: no registry credentials are configured for ${targets}. ${remedy}`
     )
   )
 

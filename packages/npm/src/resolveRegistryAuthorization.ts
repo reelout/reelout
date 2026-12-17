@@ -39,12 +39,14 @@ import { loadYarnClassicConfig } from './yarnClassicConfig'
  * host's credentials — mirroring how the package managers resolve
  * registry credentials; only Yarn Classic's publish credential and a
  * trusted-publishing token, which the registry serves through both alias
- * domains, apply to either host. Yarn Classic resolves its `.npmrc` file
- * credential, ancestors included, and then its environment registry token
- * — `YARN_AUTH_TOKEN`, or `NPM_AUTH_TOKEN` as its fallback — which
- * outranks a configured `NPM_TOKEN` the same way its presence keeps the
- * token uninjected. A trusted-publishing release then authenticates the
- * package's requests with the token it exchanged. Finally falls back to
+ * domains, apply to either host. A trusted-publishing release
+ * authenticates the package's requests with the token it exchanged ahead
+ * of ambient credentials, because its publish uses that token. Yarn
+ * Classic then resolves its `.npmrc` file credential, ancestors included,
+ * and then its environment registry token — `YARN_AUTH_TOKEN`, or
+ * `NPM_AUTH_TOKEN` as its fallback — which outranks a configured
+ * `NPM_TOKEN` the same way its presence keeps the
+ * token uninjected. Finally falls back to
  * an `NPM_TOKEN` bearer token when no ambient credential, Yarn Classic
  * credential, or trusted-publishing token exists, each fallback gated on
  * the request staying inside the publish registry's path on its origin,
@@ -79,6 +81,22 @@ export async function resolveRegistryAuthorization(
   for (const registry of registriesFromRequestUrl(requestUrl)) {
     if (!registries.includes(registry)) {
       registries.push(registry)
+    }
+  }
+
+  // The trusted-publishing token the release exchanged is the credential
+  // its publish uses, and the registry token is package-scoped, so it
+  // authenticates the package's metadata and tarball requests ahead of
+  // any ambient credential the publish would not use.
+  const oidcToken = getTrustedPublishingToken(context, pkg.name)
+
+  if (oidcToken !== undefined) {
+    const oidcPublishRegistry =
+      normalizedPublishRegistry ??
+      (await resolvePublishRegistry(context, pkg, packageManager))
+
+    if (registryOrAliasServesRequest(oidcPublishRegistry, requestUrl)) {
+      return `Bearer ${oidcToken}`
     }
   }
 
@@ -125,21 +143,6 @@ export async function resolveRegistryAuthorization(
       if (auth) {
         return auth.header
       }
-    }
-  }
-
-  // The trusted-publishing token the release exchanged authenticates
-  // the same package's metadata and tarball requests, since the registry
-  // token is package-scoped and the publish registry serves them.
-  const oidcToken = getTrustedPublishingToken(context, pkg.name)
-
-  if (oidcToken !== undefined) {
-    const oidcPublishRegistry =
-      normalizedPublishRegistry ??
-      (await resolvePublishRegistry(context, pkg, packageManager))
-
-    if (registryOrAliasServesRequest(oidcPublishRegistry, requestUrl)) {
-      return `Bearer ${oidcToken}`
     }
   }
 

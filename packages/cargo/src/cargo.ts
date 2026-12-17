@@ -87,8 +87,8 @@ export interface PluginOptions {
  *   to OIDC trusted publishing. A blank token — defined but empty in the
  *   environment, the credentials file, or a configuration file — is a
  *   credential configuration error whenever cargo's `cargo:token`
- *   provider participates in the selection, because cargo returns the
- *   blank value and stops its provider chain there; the failure or skip
+ *   provider participates in the selection, because cargo may return the
+ *   blank value and stop its provider chain there; the failure or skip
  *   names the blank source. A specific provider other than
  *   `cargo:token` makes cargo ignore the token entirely, so the release
  *   continues with that provider. Repositories without a
@@ -211,14 +211,14 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           registryTokenSource = tokenResolution.source
         }
       } else if (tokenResolution.status === 'blank' && tokenProviderSelected) {
-        // A blank token that cargo:token would reach is not a missing
+        // A blank token that cargo:token may reach is not a missing
         // token: cargo returns the blank value and stops its provider
         // chain, so a credential provider or trusted publishing cannot
         // authenticate the release instead. Fail or skip the same way a
         // missing token does, naming the blank source.
         if (context.strict) {
           throw new Error(
-            `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider would use and stop the provider chain with. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`
+            `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`
           )
         }
 
@@ -226,7 +226,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            `Crates will not be published: the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider would use and stop the provider chain with. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token. ${CARGO_TOKEN_REMEDY}`
+            `Crates will not be published: the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token. ${CARGO_TOKEN_REMEDY}`
           )
         )
       } else if (await hasCargoCredentialProvider(context)) {
