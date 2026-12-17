@@ -205,9 +205,11 @@ function reportMissingRegistryAuth(
     )
   }
 
+  const warningRemedy = remedy.charAt(0).toUpperCase() + remedy.slice(1)
+
   context.logger.warn(
     colors.yellow(
-      `Packages will not be published: no registry credentials are configured for ${targets}. ${remedy}`
+      `Packages will not be published: no registry credentials are configured for ${targets}. ${warningRemedy}`
     )
   )
 
