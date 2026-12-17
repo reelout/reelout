@@ -10,6 +10,7 @@ import { getAuthTokenKey } from './getAuthTokenKey'
 import {
   hasAuth,
   prefersConfiguredYarnAuth,
+  resolveConfiguredAuth,
   usesOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -233,7 +234,8 @@ export async function verifyPublishAccess(
  * Determine a single plan's publish access verdict on its resolved registry.
  *
  * Reports the plan unauthenticated when no credentials exist for its
- * registry, otherwise fetches the registry's package metadata, and applies the layered
+ * registry, otherwise fetches the registry's package metadata, and applies
+ * the layered
  * permission checks: maintainer membership, scoped collaborator and team
  * access, organization or personal-scope membership for new packages, and
  * a `whoami` credential validation for new unscoped packages, which
@@ -267,6 +269,14 @@ async function checkPlan(
     ? await prepareAuth(context, plan.package, packageManager)
     : undefined
 
+  // Yarn Classic's credential can come from its `.npmrc` files or from
+  // its environment token. Resolve the source separately so a rejected
+  // lookup reports the credential that actually failed instead of
+  // blaming the environment token for a rejected file credential.
+  const yarnClassicSource = packageManager.isYarnClassic
+    ? await resolveConfiguredAuth(context, plan.package, packageManager)
+    : undefined
+
   // Yarn Classic resolves its registry credential from its `.npmrc` files
   // and ancestors, or its environment token, while the npm CLI these checks
   // spawn resolves registry credentials only from npm configuration, so the
@@ -281,17 +291,16 @@ async function checkPlan(
         : undefined
 
   // The spawned lookups test the injected `NPM_TOKEN`, Yarn Classic's
-  // environment registry token, or the ambient registry credentials, in
-  // that order, so a rejected lookup reports the credentials that
-  // actually failed.
+  // file or environment registry credential, or the ambient registry
+  // credentials, in that order, so a rejected lookup reports the
+  // credentials that actually failed.
   markTestedCredentialSource(
     context,
     registry,
     preparedEnv !== undefined
       ? 'injected'
-      : env !== undefined
-        ? 'yarn-classic-env'
-        : 'ambient'
+      : (yarnClassicSource ??
+          (env !== undefined ? 'yarn-classic-env' : 'ambient'))
   )
 
   check.npmCliSharesCredentials =
@@ -869,7 +878,8 @@ async function checkOrgRoster(
  * mapping never overwrites a token key the prepared environment already
  * carries: it holds the injected token itself for npm, pnpm, and Yarn
  * Classic, and for Yarn Classic it can hold the file or environment
- * registry credential that outranks the configured `NPM_TOKEN`, which must keep authenticating
+ * registry credential that outranks the configured `NPM_TOKEN`, which must
+ * keep authenticating
  * the queries so they match the `whoami` lookup spawned with the same
  * environment.
  *

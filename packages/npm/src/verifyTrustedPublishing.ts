@@ -433,7 +433,9 @@ async function exchangeTrustedPublishingToken(
   }
 
   if (!isJsonObject(body) || typeof body.token !== 'string' || !body.token) {
-    throw new Error('the response carries no trusted-publishing token')
+    throw new Error(
+      'Trusted publishing could not be verified: the exchange response carries no token.'
+    )
   }
 
   return {

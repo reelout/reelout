@@ -114,10 +114,12 @@ export interface PluginOptions {
  * - `publish`: Checks each planned crate against the sparse index
  *   (skipping identical content, failing on different or unverifiable
  *   content, and failing before anything is published when the index
- *   cannot be read), then asserts the pending publishes against the
- *   crates.io rate limits, warning when a non-strict release may
- *   exceed one and failing a strict release before anything is
- *   published, then publishes the remaining crates with
+ *   cannot be read), then asserts token- and provider-authenticated
+ *   releases against the crates.io per-user rate limits, warning when
+ *   a non-strict release may exceed one and failing a strict release
+ *   before anything is published (trusted-publishing releases skip
+ *   those buckets, which carry no user id), then publishes the
+ *   remaining crates with
  *   `cargo publish`, where the registry validates the credentials and
  *   recovers when an identical version was published concurrently,
  *   and a publish that fails with crates still pending fails naming

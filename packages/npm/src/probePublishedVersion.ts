@@ -10,11 +10,14 @@ import { isAuthenticatedRequestRejected } from './isCredentialRejection'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
+import { isPnpmEnvCredentialDeadZone } from './pnpmEnvCredentialDeadZone'
 import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
+import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import { trustedPublishingTokenEnv } from './trustedPublishingTokens'
 import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
+import { getTrustedPublishingToken } from './trustedPublishingTokens'
 import { warnValidatedRegistryAuthError } from './verifiedRegistryCredentials'
 
 /** Timeout for direct packument probes, in milliseconds. */
@@ -52,7 +55,8 @@ export const NOT_FOUND_PATTERN =
  * use. Yarn Classic's file or environment registry credential is mapped
  * onto the npm CLI's registry token key, which the spawned npm CLI would
  * otherwise not read. A trusted-publishing release authenticates the probe
- * with the package's exchanged registry token. Yarn Berry receives its registry through the environment, because
+ * with the package's exchanged registry token. Yarn Berry receives its
+ * registry through the environment, because
  * `yarn npm info` otherwise resolves its own default registry instead of
  * the manifest's publish registry. A not-found response reports the
  * version as absent, while any other command failure propagates so
@@ -124,6 +128,31 @@ export async function probePublishedVersion(
       version,
       registry
     )
+  }
+
+  // pnpm 11 releases before 11.6.0 read no URL-scoped environment
+  // credentials, so the exchanged trusted-publishing token cannot reach
+  // their metadata command. Probe with a direct registry request
+  // instead, which authenticates with the token the same way the
+  // published-tarball download does.
+  if (packageManager.isPnpm) {
+    const pnpmVersion =
+      packageManager.version ?? (await resolvePnpmVersion(context))
+
+    if (
+      pnpmVersion !== undefined &&
+      isPnpmEnvCredentialDeadZone(pnpmVersion) &&
+      getTrustedPublishingToken(context, name) !== undefined
+    ) {
+      return probeWithPackumentRequest(
+        context,
+        plan.package,
+        packageManager,
+        name,
+        version,
+        registry
+      )
+    }
   }
 
   await using env = await prepareAuth(context, plan.package, packageManager)

@@ -2443,6 +2443,38 @@ test('reports the Yarn Classic environment token when the registry metadata look
   })
 })
 
+test('reports a Yarn Classic file credential when the registry rejects it', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-expired-file-token\n'
+    )
+
+    const requestError = unauthorizedError('whoami')
+
+    mockRegistry({
+      whoami: requestError,
+      packument: unauthorizedError('view a'),
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The ambient registry credentials are invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
 test('warns when Yarn Berry ambient credentials cannot authenticate the collaborator lookup', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd

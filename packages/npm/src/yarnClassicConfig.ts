@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Fai
 
 import type { Package, ReleaseContext } from '@reelout/core'
-import { formatError } from '@reelout/core'
 import nerfDart from '@npmcli/config/lib/nerf-dart.js'
 import { parse as parseYarnrc } from '@yarnpkg/lockfile'
 import { parse as parseIni } from 'ini'
@@ -134,8 +133,6 @@ const yarnClassicConfigurations = new WeakMap<
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
  * @returns The package directory's Yarn Classic registry configuration
- * @throws If a configuration file cannot be read or parsed, or an
- * unset environment variable is referenced
  */
 export function loadYarnClassicConfig(
   context: ReleaseContext,
@@ -312,6 +309,8 @@ async function readYarnClassicConfig(
  * @param packageDir The package's directory
  * @returns The merged configuration, keyed like Yarn Classic's flat option
  * lookup
+ * @throws If a configuration file cannot be read or parsed, or a value
+ * references an unset environment variable
  */
 async function readNpmrcConfiguration(
   context: ReleaseContext,
@@ -332,7 +331,7 @@ async function readNpmrcConfiguration(
       parsed = parseIni(content) as Record<string, unknown>
     } catch (error) {
       throw new Error(
-        `The Yarn Classic npm configuration file "${file}" could not be parsed: ${formatError(error)}`,
+        `The Yarn Classic npm configuration file "${file}" could not be parsed.`,
         { cause: error }
       )
     }
@@ -342,14 +341,7 @@ async function readNpmrcConfiguration(
         continue
       }
 
-      try {
-        merged.set(key, expandEnvironment(value, context.env))
-      } catch (error) {
-        throw new Error(
-          `The Yarn Classic npm configuration file "${file}" could not be read: ${formatError(error)}`,
-          { cause: error }
-        )
-      }
+      merged.set(key, expandEnvironment(value, context.env, file))
     }
   }
 
@@ -376,6 +368,7 @@ async function readNpmrcConfiguration(
  * @param packageDir The package's directory
  * @returns The merged registry configuration, keyed like Yarn Classic's
  * flat option lookup
+ * @throws If a configuration file cannot be read or parsed
  */
 async function readYarnrcConfiguration(
   context: ReleaseContext,
@@ -399,7 +392,7 @@ async function readYarnrcConfiguration(
       >
     } catch (error) {
       throw new Error(
-        `The Yarn Classic Yarn configuration file "${file}" could not be parsed: ${formatError(error)}`,
+        `The Yarn Classic Yarn configuration file "${file}" could not be parsed.`,
         { cause: error }
       )
     }
@@ -534,7 +527,7 @@ async function readOptionalFile(file: string): Promise<string | undefined> {
     }
 
     throw new Error(
-      `The Yarn Classic configuration file "${file}" could not be read: ${formatError(error)}`,
+      `The Yarn Classic configuration file "${file}" could not be read.`,
       { cause: error }
     )
   }
@@ -550,12 +543,14 @@ async function readOptionalFile(file: string): Promise<string | undefined> {
  *
  * @param value The configuration value to expand
  * @param env Environment variables to expand against
+ * @param file The configuration file the value was read from
  * @returns The expanded value
  * @throws If the value references an unset environment variable
  */
 function expandEnvironment(
   value: string,
-  env: Readonly<NodeJS.ProcessEnv>
+  env: Readonly<NodeJS.ProcessEnv>,
+  file: string
 ): string {
   return value.replace(
     /(\\*)\$\{([^}]+)\}/g,
@@ -567,7 +562,9 @@ function expandEnvironment(
       const replacement = env[name]
 
       if (replacement === undefined) {
-        throw new Error(`Failed to replace env in config: ${match}`)
+        throw new Error(
+          `The Yarn Classic npm configuration file "${file}" could not expand "${match}".`
+        )
       }
 
       return replacement

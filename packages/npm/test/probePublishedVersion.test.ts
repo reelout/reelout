@@ -642,3 +642,41 @@ test('authenticates the probe with the exchanged trusted-publishing token', asyn
     })
   )
 })
+
+test('probes a pnpm 11 credential-dead-zone release directly with the exchanged token', async () => {
+  storeTrustedPublishingToken(context, pkg.name, 'oidc-token', undefined)
+
+  mockPackumentResponse(
+    200,
+    JSON.stringify({
+      versions: {
+        '1.2.3': {
+          dist: { tarball: 'https://registry.npmjs.org/a/-/a-1.2.3.tgz' },
+        },
+      },
+      'dist-tags': { latest: '1.2.3' },
+    })
+  )
+
+  const probe = await probePublishedVersion(context, plan, {
+    name: 'pnpm',
+    isPnpm: true,
+    version: '11.5.0',
+  } as PackageManagerInfo)
+
+  expect(probe).toEqual({
+    status: 'published',
+    tarballUrl: 'https://registry.npmjs.org/a/-/a-1.2.3.tgz',
+    integrity: undefined,
+    distTags: { latest: '1.2.3' },
+  })
+
+  expect(execCommand).not.toHaveBeenCalled()
+  expect(fetchMock.mock.calls[0]).toEqual([
+    'https://registry.npmjs.org/a',
+    {
+      headers: { authorization: 'Bearer oidc-token' },
+      signal: expect.any(AbortSignal),
+    },
+  ])
+})

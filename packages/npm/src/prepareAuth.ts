@@ -20,6 +20,7 @@ import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
+import { isPnpmEnvCredentialDeadZone } from './pnpmEnvCredentialDeadZone'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import { loadYarnClassicConfig } from './yarnClassicConfig'
 import {
@@ -86,31 +87,6 @@ const tokenInjectionFailures = new WeakMap<
   ReleaseContext,
   Map<string, string>
 >()
-
-/**
- * The first pnpm release whose configuration schema validation drops
- * URL-scoped environment credential keys. Its prereleases sort before
- * it and are gated as part of the dead zone too.
- *
- * pnpm 11.0.0 stopped delegating its publish to the npm CLI and
- * stopped reading `npm_config_*` environment variables
- * (https://github.com/pnpm/pnpm/releases/tag/v11.0.0), so no layer
- * reads an injected URL-scoped credential anymore.
- */
-const PNPM_ENV_CREDENTIAL_DEAD_ZONE_START = '11.0.0'
-
-/**
- * The first pnpm release that reads URL-scoped environment credential
- * keys again. Earlier pnpm releases were not verified to read them, so
- * treating them as dead keeps the release conservative, and pnpm
- * prereleases sort before this release and stay in the dead zone.
- *
- * pnpm 11.6.0 added support for configuring URL-scoped registry
- * settings through `npm_config_//...` and `pnpm_config_//...`
- * environment variables
- * (https://github.com/pnpm/pnpm/releases/tag/v11.6.0).
- */
-const PNPM_ENV_CREDENTIAL_DEAD_ZONE_END = '11.6.0'
 
 /**
  * Record the packages whose OIDC trusted publishing fell back to
@@ -251,7 +227,8 @@ export function getTestedCredentialSource(
  * registry unless the registry's `npmRegistries` entry or the package
  * scope carries its own credentials; a registry whose `npmRegistries`
  * entry carries no credentials is skipped, because the entry would
- * shadow the injected token — Yarn Classic receives `NPM_AUTH_TOKEN` for its publish command
+ * shadow the injected token — Yarn Classic receives `NPM_AUTH_TOKEN` for
+ * its publish command
  * and `npm_config_<authTokenKey>` for npm CLI commands, pnpm receives
  * both `npm_config_<authTokenKey>` and `pnpm_config_<authTokenKey>`,
  * because pnpm releases read the two prefixes differently, and npm
@@ -382,7 +359,7 @@ export async function prepareAuth(
       )
     }
 
-    if (isInPnpmEnvCredentialDeadZone(version)) {
+    if (isPnpmEnvCredentialDeadZone(version)) {
       // The versioned flows skip the injection when the CLI's exchange
       // covers the environment and registry; resolving the version here
       // realigns this path with them, so a trusted-publishing publish is
@@ -463,29 +440,6 @@ export async function prepareYarnClassicEnv(
     ...configuration.getCredentialEnv(auth, registry),
     async [Symbol.asyncDispose]() {},
   })
-}
-
-/**
- * Determine whether a pnpm release falls into the URL-scoped
- * environment credential dead zone.
- *
- * Checks the release's major version against the dead zone's starting
- * major version instead of a plain `semver.gte` lower bound, so the
- * starting release's prereleases — which sort before it — stay inside
- * the dead zone too, and compares against the first release that reads
- * the keys again, because earlier pnpm releases were not verified to
- * read them.
- *
- * @param version The resolved full pnpm version
- * @returns True when the pnpm release reads no URL-scoped environment
- * credential keys
- */
-function isInPnpmEnvCredentialDeadZone(version: string): boolean {
-  return (
-    semver.major(version) ===
-      semver.major(PNPM_ENV_CREDENTIAL_DEAD_ZONE_START) &&
-    semver.lt(version, PNPM_ENV_CREDENTIAL_DEAD_ZONE_END)
-  )
 }
 
 /**
