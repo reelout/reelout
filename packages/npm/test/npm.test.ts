@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
-import { c as tarCreate } from 'tar'
+import { createSync } from 'tar'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
   context,
@@ -292,9 +292,8 @@ async function packFixtureTarball(
 
     const tarballPath = path.join(cwd, `fixture-${fixtureCounter}.tgz`)
 
-    tarCreate.syncFile(
+    createSync(
       {
-        sync: true,
         file: tarballPath,
         cwd: stagingDir,
         gzip: true,

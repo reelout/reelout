@@ -4,7 +4,7 @@
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isPackageTarballIdentical } from '@reelout/npm'
-import { c as tarCreate } from 'tar'
+import { createSync } from 'tar'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
 
@@ -54,9 +54,8 @@ async function packFixture(
     ...(options.symlinks ?? []).map((link) => link.path),
   ]
 
-  tarCreate.syncFile(
+  createSync(
     {
-      sync: true,
       file: tarballPath,
       cwd: stagingDir,
       gzip: options.gzip ?? true,

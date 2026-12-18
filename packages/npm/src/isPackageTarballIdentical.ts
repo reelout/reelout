@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { isEqual } from 'lodash-es'
-import { Parser, type ReadEntry } from 'tar'
+import { entriesSync } from 'tar'
 
 interface TarballEntry {
   type: string
@@ -89,42 +89,32 @@ function parseTarballEntries(
 ): Map<string, TarballEntry> | null {
   const entries = new Map<string, TarballEntry>()
 
-  const state = { failed: false }
+  let failed = false
 
-  const parser = new Parser()
-
-  parser.on('warn', () => {
-    state.failed = true
-  })
-
-  parser.on('error', () => {
-    state.failed = true
-  })
-
-  parser.on('entry', (entry: ReadEntry) => {
-    if (entry.meta || entry.type === 'Directory') {
-      entry.resume()
-      return
-    }
-
-    const chunks: Buffer[] = []
-
-    entry.on('data', (chunk: Buffer) => {
-      chunks.push(chunk)
+  try {
+    const archiveEntries = entriesSync(tarball, {
+      onwarn: () => {
+        failed = true
+      },
     })
 
-    entry.on('end', () => {
+    for (const entry of archiveEntries) {
+      if (entry.type === 'Directory') {
+        continue
+      }
+
       entries.set(normalizeEntryPath(entry.path), {
         type: entry.type,
-        content: Buffer.concat(chunks),
+        content:
+          entry.type === 'File' ? Buffer.from(entry.bytes()) : Buffer.alloc(0),
         linkpath: entry.linkpath,
       })
-    })
-  })
+    }
+  } catch {
+    return null
+  }
 
-  parser.end(tarball)
-
-  return state.failed ? null : entries
+  return failed ? null : entries
 }
 
 /**
