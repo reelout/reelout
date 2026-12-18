@@ -87,13 +87,13 @@ export interface PluginOptions {
  *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
  *   to OIDC trusted publishing. A blank token — defined but empty in the
  *   environment, the credentials file, or a configuration file — is a
- *   credential configuration error whenever cargo's `cargo:token`
- *   provider participates in the selection, because cargo may return the
- *   blank value and stop its provider chain there; the failure or skip
- *   names the blank source. A specific provider other than
- *   `cargo:token` makes cargo ignore the token entirely, so the release
- *   continues with that provider. Repositories without a
- *   root `Cargo.toml` leave the plugin inactive.
+ *   credential configuration error when cargo tries its `cargo:token`
+ *   provider first, because cargo may return the blank value and stop
+ *   its provider chain there; the failure or skip names the blank
+ *   source. A specific provider other than `cargo:token` makes cargo
+ *   ignore the token entirely, and trusted publishing replaces it with
+ *   the exchanged `CARGO_REGISTRY_TOKEN`, so both continue. Repositories
+ *   without a root `Cargo.toml` leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `verify`: Skips when the plugin is inactive, the configure stage
@@ -214,13 +214,16 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       } else if (
         tokenResolution.status === 'blank' &&
         tokenProviderSelected &&
+        !hasTrustedPublishingAuth(context.env) &&
         (await isCargoTokenProviderTriedFirst(context))
       ) {
         // A blank token cargo:token is tried first for is not a missing
         // token: cargo returns the blank value and stops its provider
-        // chain, so a credential provider or trusted publishing cannot
-        // authenticate the release instead. Fail or skip the same way a
-        // missing token does, naming the blank source.
+        // chain, so a credential provider cannot authenticate the release
+        // instead. Trusted publishing still can: the release injects its
+        // exchanged token as CARGO_REGISTRY_TOKEN, which outranks the
+        // blank source. Fail or skip the same way a missing token does,
+        // naming the blank source.
         if (context.strict) {
           throw new Error(
             `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`

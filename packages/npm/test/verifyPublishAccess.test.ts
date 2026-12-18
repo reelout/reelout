@@ -2443,6 +2443,42 @@ test('reports the Yarn Classic environment token when the registry metadata look
   })
 })
 
+test('does not add the configured NPM_TOKEN beside a Yarn Classic file credential', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'shadowed-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_auth=bW9jay11c2VyOm1vY2stcGFzc3dvcmQ=\n'
+    )
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    for (const call of execCommand.mock.calls) {
+      expect(call[2]?.env?.['npm_config_//registry.yarnpkg.com/:_auth']).toBe(
+        'bW9jay11c2VyOm1vY2stcGFzc3dvcmQ='
+      )
+      expect(
+        call[2]?.env?.['npm_config_//registry.yarnpkg.com/:_authToken']
+      ).toBeUndefined()
+    }
+  })
+})
+
 test('reports a Yarn Classic file credential when the registry rejects it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

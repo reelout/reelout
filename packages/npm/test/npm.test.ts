@@ -1768,7 +1768,8 @@ test('skips publishing when registry authentication is unavailable', async () =>
         typeof message === 'string' &&
         message.includes(
           'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-        )
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
   expect(context.outcome?.status).toBe('success')
@@ -1791,7 +1792,7 @@ test('fails fast before publishing when registry authentication is unavailable i
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'No registry credentials are configured for "a@1.2.3"'
+    'in strict mode. Set NPM_TOKEN'
   )
 
   expect(vol.toJSON()).toEqual({
@@ -1828,7 +1829,8 @@ test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailab
         typeof message === 'string' &&
         message.includes(
           'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-        )
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
   expect(context.outcome?.status).toBe('success')
@@ -1853,7 +1855,7 @@ test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailab
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'No registry credentials are configured for "a@1.2.3"'
+    'in strict mode. Set NPM_TOKEN'
   )
 
   expect(publishPackage).toHaveBeenCalledTimes(0)
@@ -2202,10 +2204,11 @@ test('warns and skips publishing when OIDC environment tokens cannot publish wit
   ).toHaveLength(1)
 
   expect(
-    warnCalls().filter((message) =>
-      message.includes(
-        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-      )
+    warnCalls().filter(
+      (message) =>
+        message.includes(
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) && message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 })
@@ -2323,7 +2326,8 @@ test('previews the authentication skip identically in dry-run mode', async () =>
         typeof message === 'string' &&
         message.includes(
           'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-        )
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 })

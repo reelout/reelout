@@ -58,13 +58,12 @@ export interface RegistryVerificationResult {
  *
  * Skips when the plugin is inactive or no package workspace was found.
  * Otherwise verifies trusted publishing through the registry's token
- * exchange,
- * verifies each publishable plan's publish permission against its
- * resolved registry, and fails or skips the release when a plan's registry
- * has no configured credentials at all — so an authentication failure
- * fails the release before manifests are bumped or the release commit is
- * created, and a multi-registry release never publishes some packages
- * before discovering that another package cannot authenticate.
+ * exchange, verifies each publishable plan's publish permission against
+ * its resolved registry, and fails or skips the release when a plan's
+ * registry has no configured credentials at all — so an authentication
+ * failure fails the release before manifests are bumped or the release
+ * commit is created, and a multi-registry release never publishes some
+ * packages before discovering that another package cannot authenticate.
  *
  * A strict release fails when a publishable plan has no registry
  * credentials and OIDC trusted publishing does not authenticate it. A
@@ -72,10 +71,10 @@ export interface RegistryVerificationResult {
  * skipped instead, so no package is published with a half-authenticated
  * release. A registry that permits anonymous publishes is deliberately
  * treated as unauthenticated: configure a token for it, because ReelOut
- * never assumes an anonymous publish succeeds. The failure names the affected packages and registries, the
- * OIDC platform or version that blocks the environment's OIDC tokens when
- * one does, and the missing-authentication remedies for the detected
- * configuration.
+ * never assumes an anonymous publish succeeds. The failure names the
+ * affected packages and registries, the OIDC platform or version that
+ * blocks the environment's OIDC tokens when one does, and the
+ * missing-authentication remedies for the detected configuration.
  *
  * @param context Release context containing plans and logger
  * @param verification The plugin state the verification runs against

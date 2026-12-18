@@ -277,10 +277,11 @@ test('skips the publish phase with a warning when no registry authentication exi
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(
-    warnCalls().filter((message) =>
-      message.includes(
-        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-      )
+    warnCalls().filter(
+      (message) =>
+        message.includes(
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) && message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 
@@ -296,7 +297,7 @@ test('fails in strict mode when no registry authentication exists', async () => 
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'No registry credentials are configured for "a@1.2.3"'
+    'in strict mode. Set NPM_TOKEN'
   )
 })
 
@@ -310,10 +311,11 @@ test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists', 
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(
-    warnCalls().filter((message) =>
-      message.includes(
-        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
-      )
+    warnCalls().filter(
+      (message) =>
+        message.includes(
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) && message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 
@@ -335,7 +337,7 @@ test('names the Yarn Classic remedy when OIDC environment tokens exist under Yar
   expect(
     warnCalls().filter((message) =>
       message.includes(
-        'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        'OIDC environment tokens cannot publish with Yarn Classic'
       )
     )
   ).toHaveLength(1)
@@ -354,7 +356,7 @@ test('names the NODE_AUTH_TOKEN remedy when no registry authentication exists in
   context.plans = [createCompleteReleasePlan()]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'No registry credentials are configured for "a@1.2.3"'
+    'in strict mode. Set NPM_TOKEN'
   )
 
   expect(publishPackage).not.toHaveBeenCalled()

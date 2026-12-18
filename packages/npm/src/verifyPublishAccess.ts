@@ -235,9 +235,9 @@ export async function verifyPublishAccess(
  *
  * Reports the plan unauthenticated when no credentials exist for its
  * registry, otherwise fetches the registry's package metadata, and applies
- * the layered
- * permission checks: maintainer membership, scoped collaborator and team
- * access, organization or personal-scope membership for new packages, and
+ * the layered permission checks: maintainer membership, scoped collaborator
+ * and team access, organization or personal-scope membership for new
+ * packages, and
  * a `whoami` credential validation for new unscoped packages, which
  * fail-closes the release on rejected credentials before any publish.
  * Refreshes whether the spawned npm CLI shares the credentials the plan
@@ -855,9 +855,8 @@ async function checkOrgRoster(
  * carries: it holds the injected token itself for npm, pnpm, and Yarn
  * Classic, and for Yarn Classic it can hold the file or environment
  * registry credential that outranks the configured `NPM_TOKEN`, which must
- * keep authenticating
- * the queries so they match the `whoami` lookup spawned with the same
- * environment.
+ * keep authenticating the queries so they match the `whoami` lookup
+ * spawned with the same environment.
  *
  * @param check Shared verification state for the release
  * @param registry The publish registry the commands run against
@@ -871,11 +870,20 @@ function buildNpmEnv(
 ): NodeJS.ProcessEnv {
   const token = check.context.env.NPM_TOKEN?.trim()
   const tokenKey = `npm_config_${getAuthTokenKey(registry)}`
+  const authKeyPrefix = tokenKey.slice(0, -':_authToken'.length)
+  const envCarriesFileCredential =
+    env !== undefined &&
+    (env[`${authKeyPrefix}:_auth`] !== undefined ||
+      env[`${authKeyPrefix}:username`] !== undefined ||
+      env[`${authKeyPrefix}:_password`] !== undefined)
 
   return {
     ...check.context.env,
     ...env,
-    ...(env !== undefined && token && env[tokenKey] === undefined
+    ...(env !== undefined &&
+    token &&
+    env[tokenKey] === undefined &&
+    !envCarriesFileCredential
       ? { [tokenKey]: token }
       : {}),
   }

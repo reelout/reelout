@@ -572,7 +572,7 @@ test('publishes through the provider tried before cargo:token when the blank tok
   expect(context.outcome?.status).toBe('success')
 })
 
-test('skips a blank registry token even when trusted publishing is available', async () => {
+test('publishes through trusted publishing when cargo:token is tried first with a blank token', async () => {
   mountManifest()
 
   resolveCargoToken.mockResolvedValue({
@@ -582,16 +582,24 @@ test('skips a blank registry token even when trusted publishing is available', a
 
   hasTrustedPublishingAuth.mockReturnValue(true)
 
-  context.plans = [createCompletePlan()]
+  const plan = createCompletePlan()
+
+  context.plans = [plan]
 
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(
     warnCalls().some((message) => message.includes('carries a blank token'))
-  ).toBe(true)
-  expect(assertExistingCrates).not.toHaveBeenCalled()
-  expect(createTrustedPublishingSession).not.toHaveBeenCalled()
-  expect(publishCrate).not.toHaveBeenCalled()
+  ).toBe(false)
+
+  expect(assertExistingCrates).toHaveBeenCalledTimes(1)
+
+  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
+
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+  expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
+    registryToken: 'mock-publish-token',
+  })
   expect(context.outcome?.status).toBe('success')
 })
 

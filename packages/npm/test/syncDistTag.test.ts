@@ -230,3 +230,31 @@ test('warns instead of failing when an OIDC dist-tag sync is rejected', async ()
     )
   )
 })
+
+test('rethrows an aborted OIDC dist-tag sync', async () => {
+  storeTrustedPublishingToken(
+    context,
+    plan.package.name,
+    'oidc-token',
+    undefined
+  )
+
+  const signal = AbortSignal.abort()
+
+  Object.defineProperty(context, 'signal', {
+    configurable: true,
+    value: signal,
+  })
+
+  const abortError = new Error('The operation was aborted')
+
+  execCommand.mockRejectedValue(abortError)
+
+  try {
+    await expect(
+      syncDistTag(context, plan, createPackageManager(), { latest: '1.2.0' })
+    ).rejects.toBe(abortError)
+  } finally {
+    Reflect.deleteProperty(context, 'signal')
+  }
+})

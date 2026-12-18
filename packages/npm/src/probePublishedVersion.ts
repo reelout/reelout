@@ -13,11 +13,13 @@ import { packageDirectory } from './packageDirectory'
 import { isPnpmEnvCredentialDeadZone } from './pnpmEnvCredentialDeadZone'
 import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
-import { trustedPublishingTokenEnv } from './trustedPublishingTokens'
 import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
-import { getTrustedPublishingToken } from './trustedPublishingTokens'
+import {
+  getTrustedPublishingToken,
+  trustedPublishingTokenEnv,
+} from './trustedPublishingTokens'
 import { warnValidatedRegistryAuthError } from './verifiedRegistryCredentials'
 
 /** Timeout for direct packument probes, in milliseconds. */
@@ -292,9 +294,9 @@ export async function resolvesThroughDifferentScopeRegistry(
  * Fetches the package's packument from the publish registry with the
  * credential resolution a published-tarball download uses, including the
  * package's exchanged trusted-publishing token when the release verified
- * one. A
- * missing packument, or a packument without the target version, reports
- * the version as absent, matching how the metadata commands report a
+ * one. A missing packument, or a packument without the target version,
+ * reports the version as absent, matching how the metadata commands report
+ * a
  * version that was never published. A response the release's
  * already-validated credentials still fail with an authentication error
  * reports the version as absent with a warning, matching the metadata

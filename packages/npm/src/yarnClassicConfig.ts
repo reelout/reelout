@@ -11,6 +11,7 @@ import path from 'node:path'
 import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import { getOrCreateWeakMapValue } from './getOrCreateWeakMapValue'
+import { readYarnClassicEnvToken } from './hasAuth'
 import { DEFAULT_REGISTRY, normalizeRegistry } from './normalizeRegistry'
 import { manifestPinsPublishRegistry } from './manifestPinsPublishRegistry'
 import { packageDirectory } from './packageDirectory'
@@ -217,9 +218,9 @@ async function readYarnClassicConfig(
   }
 
   const environmentAuth = (): YarnClassicAuth | undefined => {
-    const token = env.YARN_AUTH_TOKEN || env.NPM_AUTH_TOKEN
+    const token = readYarnClassicEnvToken(env)
 
-    return token === undefined || token === ''
+    return token === undefined
       ? undefined
       : { header: `Bearer ${token}`, token, source: 'env' }
   }

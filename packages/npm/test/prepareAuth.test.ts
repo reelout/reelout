@@ -309,6 +309,31 @@ test('rejects with the trusted-publishing remedy when a dead zone pnpm release r
   })
 })
 
+test('rejects a dead zone release whose exchange fell back to the static token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    markCredentialFallbacks(context, ['a'])
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(
+      prepareAuth(context, { location: '.', name: 'a' }, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
+    )
+  })
+})
+
 test('skips the injection when the pnpm exchange covers a dead zone release', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()

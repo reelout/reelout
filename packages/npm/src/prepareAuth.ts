@@ -228,8 +228,8 @@ export function getTestedCredentialSource(
  * scope carries its own credentials; a registry whose `npmRegistries`
  * entry carries no credentials is skipped, because the entry would
  * shadow the injected token — Yarn Classic receives `NPM_AUTH_TOKEN` for
- * its publish command
- * and `npm_config_<authTokenKey>` for npm CLI commands, pnpm receives
+ * its publish command and `npm_config_<authTokenKey>` for npm CLI
+ * commands, pnpm receives
  * both `npm_config_<authTokenKey>` and `pnpm_config_<authTokenKey>`,
  * because pnpm releases read the two prefixes differently, and npm
  * receives `npm_config_<authTokenKey>`. Packages whose trusted publishing
@@ -363,8 +363,11 @@ export async function prepareAuth(
       // The versioned flows skip the injection when the CLI's exchange
       // covers the environment and registry; resolving the version here
       // realigns this path with them, so a trusted-publishing publish is
-      // not aborted for a token it would never receive.
+      // not aborted for a token it would never receive. A package whose
+      // exchange already fell back needs the static token, which the dead
+      // zone cannot receive, so it fails instead of returning silently.
       if (
+        !isCredentialFallback(context, pkg.name) &&
         usesOidcTrustedPublishing(
           { ...packageManager, version },
           context.env,
@@ -378,6 +381,7 @@ export async function prepareAuth(
         semver.lt(version, MINIMUM_PNPM_OIDC_VERSION) &&
         normalizeRegistry(registry) === DEFAULT_REGISTRY &&
         hasTrustedPublishingAuth(context.env) &&
+        !isCredentialFallback(context, pkg.name) &&
         (isGitHubActionsOrGitLabCI(context.env) ||
           Boolean(context.env.NPM_ID_TOKEN?.trim()))
 

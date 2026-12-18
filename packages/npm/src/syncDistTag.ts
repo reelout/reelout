@@ -131,7 +131,7 @@ export async function syncDistTag(
       )
     }
   } catch (error) {
-    if (!oidcRelease) {
+    if (!oidcRelease || context.signal?.aborted) {
       throw error
     }
 

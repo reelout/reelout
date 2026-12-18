@@ -43,9 +43,9 @@ const REQUEST_TIMEOUT_MS = 30_000
  * registry operations — metadata probes, published-tarball downloads, and
  * dist-tag synchronization — while the publish itself authenticates
  * through the package manager's own OIDC support. Runs when the package
- * manager
- * publishes with OIDC in this environment — npm from 11.5.1 on GitHub
- * Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from 11.0.7
+ * manager publishes with OIDC in this environment — npm from 11.5.1 on
+ * GitHub Actions and GitLab CI and from 11.11.0 on CircleCI, pnpm from
+ * 11.0.7
  * on GitHub Actions and GitLab CI and with a pre-issued `NPM_ID_TOKEN`
  * anywhere, or Yarn Berry 4.10.3 or newer on GitHub Actions, 4.11.0 or
  * newer on GitLab CI, 4.15.0 or newer on CircleCI — even alongside an
