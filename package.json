@@ -1,6 +1,6 @@
 {
   "name": "reelout",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Turn Conventional Commits into monorepo releases: versions, changelogs, tags, and npm, Cargo, GitHub, and GitLab publishing — driven by plugins.",
   "keywords": [
     "release",

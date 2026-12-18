@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.21.0](https://github.com/reelout/reelout/compare/v0.20.1...v0.21.0) (2026-12-18)
+
+### ⚠ BREAKING CHANGES
+
+- **cargo,npm,yarn:** verify registry authentication per package
+
+### Bug Fixes
+
+- **cargo,npm,yarn:** verify registry authentication per package ([20fa190](https://github.com/reelout/reelout/commit/20fa190441c9d85c468bb4cdef4113ed329a4f9e))
+
 ## [0.20.1](https://github.com/reelout/reelout/compare/v0.20.0...v0.20.1) (2026-12-16)
 
 ### ⚠ BREAKING CHANGES
