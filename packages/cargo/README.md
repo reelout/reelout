@@ -52,10 +52,11 @@ follows them; a token that authenticates the publish is verified
 against crates.io's `/api/v1/me` endpoint before any manifest is
 written, dry runs included, even though cargo itself does not
 authenticate a crates.io dry run. A blank token is a credential
-configuration error whenever cargo's `cargo:token` provider
-participates in the selection, because cargo uses the blank value and
-stops its provider chain there; a specific provider other than
-`cargo:token` ignores the token. Before publishing, the plugin checks
+configuration error when cargo tries `cargo:token` first, because cargo
+uses the blank value and stops its provider chain there; when another
+provider is tried first, the release continues through it with a warning
+that a declining provider would leave the blank token to stop the chain;
+a specific provider other than `cargo:token` ignores the token. Before publishing, the plugin checks
 crates.io's per-user publish rate limits for token- and
 provider-authenticated releases, but not for trusted-publishing
 releases, whose auth carries no user id and skips those buckets. On

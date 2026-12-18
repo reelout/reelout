@@ -7,7 +7,7 @@ import {
   writePackageJson,
   type PackageManagerInfo,
 } from '@reelout/npm'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
@@ -696,9 +696,7 @@ test('reads a Yarn Classic ancestor .npmrc registry', async () => {
     const member = path.join(cwd, 'packages/a')
 
     await writeFile(cwd + '/.npmrc', 'registry=https://npm.example.com/\n')
-    await import('node:fs/promises').then(({ mkdir }) =>
-      mkdir(member, { recursive: true })
-    )
+    await mkdir(member, { recursive: true })
     await writePackageJson(member, { name: 'a' })
 
     expect(

@@ -137,8 +137,12 @@ export async function syncDistTag(
 
     context.logger.warn(
       colors.yellow(
-        `The "${tag}" dist-tag could not be synced to "${target}": ${formatError(error)} The package is published, so the release continues with the dist-tag unchanged.`
+        `The "${tag}" dist-tag could not be synced to "${target}". The package is published, so the release continues with the dist-tag unchanged.`
       )
+    )
+
+    context.logger.debug(
+      `The "${tag}" dist-tag sync for "${target}" failed: ${formatError(error)}`
     )
 
     return

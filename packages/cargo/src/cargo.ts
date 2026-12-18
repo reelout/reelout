@@ -17,6 +17,7 @@ import { assertNoCratesIoSourceReplacement } from './assertNoCratesIoSourceRepla
 import { bumpCargoManifests } from './bumpCargoManifests'
 import {
   hasCargoCredentialProvider,
+  isCargoTokenProviderTriedFirst,
   usesCargoTokenProvider,
 } from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
@@ -210,8 +211,12 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           // fail on one.
           registryTokenSource = tokenResolution.source
         }
-      } else if (tokenResolution.status === 'blank' && tokenProviderSelected) {
-        // A blank token that cargo:token may reach is not a missing
+      } else if (
+        tokenResolution.status === 'blank' &&
+        tokenProviderSelected &&
+        (await isCargoTokenProviderTriedFirst(context))
+      ) {
+        // A blank token cargo:token is tried first for is not a missing
         // token: cargo returns the blank value and stops its provider
         // chain, so a credential provider or trusted publishing cannot
         // authenticate the release instead. Fail or skip the same way a
@@ -231,6 +236,14 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         )
       } else if (await hasCargoCredentialProvider(context)) {
         usesCredentialProvider = true
+
+        if (tokenResolution.status === 'blank' && tokenProviderSelected) {
+          context.logger.warn(
+            colors.yellow(
+              `The ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use if the providers tried before it decline and stop the provider chain there. The release continues with the configured provider.`
+            )
+          )
+        }
 
         context.logger.info(
           'Cargo will authenticate with its configured credential provider: no registry token is injected.'

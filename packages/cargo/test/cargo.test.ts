@@ -24,6 +24,8 @@ const hasCargoCredentialProvider = vi.hoisted(() => vi.fn())
 
 const usesCargoTokenProvider = vi.hoisted(() => vi.fn())
 
+const isCargoTokenProviderTriedFirst = vi.hoisted(() => vi.fn())
+
 const hasTrustedPublishingAuth = vi.hoisted(() => vi.fn())
 
 const hasPreIssuedIdentityToken = vi.hoisted(() => vi.fn())
@@ -120,6 +122,7 @@ vi.mock(import('@reelout/cargo/resolveCargoToken'), () => ({
 
 vi.mock(import('@reelout/cargo/hasCargoCredentialProvider'), () => ({
   hasCargoCredentialProvider,
+  isCargoTokenProviderTriedFirst,
   usesCargoTokenProvider,
 }))
 
@@ -200,6 +203,7 @@ beforeEach(() => {
     source: 'CARGO_REGISTRY_TOKEN environment variable',
   })
   hasCargoCredentialProvider.mockResolvedValue(false)
+  isCargoTokenProviderTriedFirst.mockResolvedValue(true)
   usesCargoTokenProvider.mockResolvedValue(true)
   hasTrustedPublishingAuth.mockReturnValue(false)
   hasPreIssuedIdentityToken.mockReturnValue(false)
@@ -535,6 +539,33 @@ test('publishes through a credential provider when the registry token is blank',
         call[0].includes(
           'Cargo will authenticate with its configured credential provider: no registry token is injected.'
         )
+    )
+  ).toBe(true)
+  expect(publishCrate).toHaveBeenCalledTimes(1)
+  expect(context.outcome?.status).toBe('success')
+})
+
+test('publishes through the provider tried before cargo:token when the blank token is not reached first', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue({
+    status: 'blank',
+    source: 'CARGO_REGISTRY_TOKEN environment variable',
+  })
+
+  usesCargoTokenProvider.mockResolvedValue(true)
+  isCargoTokenProviderTriedFirst.mockResolvedValue(false)
+  hasCargoCredentialProvider.mockResolvedValue(true)
+
+  context.plans = [createCompletePlan()]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().some((message) =>
+      message.includes(
+        "cargo's cargo:token credential provider may use if the providers tried before it decline"
+      )
     )
   ).toBe(true)
   expect(publishCrate).toHaveBeenCalledTimes(1)

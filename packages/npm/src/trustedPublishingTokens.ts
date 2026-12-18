@@ -75,12 +75,8 @@ export function storeTrustedPublishingToken(
  */
 export function getTrustedPublishingToken(
   context: ReleaseContext,
-  packageName: string | undefined
+  packageName: string
 ): string | undefined {
-  if (packageName === undefined) {
-    return undefined
-  }
-
   const tokens = trustedPublishingTokens.get(context)
 
   const recorded = tokens?.get(packageName)

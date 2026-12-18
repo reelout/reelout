@@ -118,7 +118,9 @@ export async function resolvePublishRegistry(
   if (packageManager.isYarnClassic) {
     const configuration = await loadYarnClassicConfig(context, pkg)
 
-    return configuration.getRegistry(pkg.name)
+    const registry = configuration.getRegistry(pkg.name)
+
+    return normalizeRegistry(registry) ?? registry
   }
 
   const config = await loadConfigOrFail(

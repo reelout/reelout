@@ -25,8 +25,6 @@ import { verifyTrustedPublishing } from './verifyTrustedPublishing'
 export interface RegistryVerification {
   /** Reason the plugin is inactive, undefined when it is active */
   inactiveReason: string | undefined
-  /** Whether an earlier stage already found no registry authentication */
-  publishSkipped: boolean
   /** Name of the plugin whose plans are verified */
   pluginName: string
   /** Label naming the plugin in the verification's skip logs */
@@ -72,7 +70,9 @@ export interface RegistryVerificationResult {
  * credentials and OIDC trusted publishing does not authenticate it. A
  * non-strict release warns and reports that its publish phase must be
  * skipped instead, so no package is published with a half-authenticated
- * release. The failure names the affected packages and registries, the
+ * release. A registry that permits anonymous publishes is deliberately
+ * treated as unauthenticated: configure a token for it, because ReelOut
+ * never assumes an anonymous publish succeeds. The failure names the affected packages and registries, the
  * OIDC platform or version that blocks the environment's OIDC tokens when
  * one does, and the missing-authentication remedies for the detected
  * configuration.
@@ -103,14 +103,6 @@ export async function verifyRegistryPublishing(
     )
 
     return { publishSkipped: false }
-  }
-
-  if (verification.publishSkipped) {
-    context.logger.debug(
-      `${verification.label} verification was skipped: no registry authentication was found.`
-    )
-
-    return { publishSkipped: true }
   }
 
   const publishable = context.plans.filter((plan) =>
@@ -197,19 +189,17 @@ function reportMissingRegistryAuth(
 
   const remedies = formatMissingAuthRemedies(context, packageManager)
 
-  const remedy = `set NPM_TOKEN or configure ambient registry credentials ${ambientCredentialFile} for each publish registry.${blocker}${remedies}`
+  const remedy = `Set NPM_TOKEN or configure ambient registry credentials ${ambientCredentialFile} for each publish registry.${blocker}${remedies}`
 
   if (context.strict) {
     throw new Error(
-      `No registry credentials are configured for ${targets} in strict mode: ${remedy}`
+      `No registry credentials are configured for ${targets} in strict mode. ${remedy}`
     )
   }
 
-  const warningRemedy = remedy.charAt(0).toUpperCase() + remedy.slice(1)
-
   context.logger.warn(
     colors.yellow(
-      `Packages will not be published: no registry credentials are configured for ${targets}. ${warningRemedy}`
+      `Packages will not be published: no registry credentials are configured for ${targets}. ${remedy}`
     )
   )
 

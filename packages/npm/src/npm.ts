@@ -155,7 +155,6 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
     verify: async (context, next) => {
       const verification = await verifyRegistryPublishing(context, {
         inactiveReason,
-        publishSkipped,
         pluginName: PLUGIN_NAME,
         label: 'NPM',
       })

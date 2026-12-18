@@ -68,7 +68,6 @@ function createPlan(options: CreatePlanOptions = {}): ReleasePlan {
 
 const verification = {
   inactiveReason: undefined,
-  publishSkipped: false,
   pluginName: PLUGIN_NAME,
   label: 'NPM',
 }
@@ -104,21 +103,6 @@ test('skips the verification when no package workspace was found', async () => {
   hasPackageManifest.mockResolvedValue(false)
 
   await verifyRegistryPublishing(context, verification)
-
-  expect(inspectVersionedPackageManager).not.toHaveBeenCalled()
-  expect(verifyTrustedPublishing).not.toHaveBeenCalled()
-  expect(verifyPublishAccess).not.toHaveBeenCalled()
-})
-
-test('skips the verification when the configure hook found no registry authentication', async () => {
-  const context = createMockContext()
-
-  context.plans = [createPlan()]
-
-  await verifyRegistryPublishing(context, {
-    ...verification,
-    publishSkipped: true,
-  })
 
   expect(inspectVersionedPackageManager).not.toHaveBeenCalled()
   expect(verifyTrustedPublishing).not.toHaveBeenCalled()

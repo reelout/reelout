@@ -10,7 +10,6 @@ import {
   isCredentialFallback,
   markCredentialFallbacks,
   prepareAuth,
-  prepareYarnClassicEnv,
 } from '@reelout/npm'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -1015,32 +1014,5 @@ test('does not warn about shadowed credentials when the NPM_TOKEN is injected', 
           message.includes('take precedence: the release publishes')
       )
     ).toHaveLength(0)
-  })
-})
-
-test('maps a Yarn Classic file token onto the npm CLI environment', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
-
-    context.cwd = cwd
-
-    context.env = {}
-
-    await writeFile(
-      path.join(cwd, '.npmrc'),
-      '//registry.npmjs.org/:_authToken=file-token\n'
-    )
-
-    await using env = await prepareYarnClassicEnv(
-      context,
-      pkg1,
-      'https://registry.yarnpkg.com/'
-    )
-
-    expect(env).toMatchInlineSnapshot(`
-      {
-        "npm_config_//registry.yarnpkg.com/:_authToken": "file-token",
-      }
-    `)
   })
 })

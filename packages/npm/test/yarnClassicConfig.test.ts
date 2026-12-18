@@ -123,3 +123,42 @@ test('reads registry settings from the npm_config environment', async () => {
     expect(configuration.getRegistry(pkg.name)).toBe('https://env.example.com/')
   })
 })
+
+test('does not fall back to an npmjs token for an explicitly slashed yarnpkg registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      [
+        'registry=https://registry.yarnpkg.com/',
+        '//registry.npmjs.org/:_authToken=npmjs-token',
+        '',
+      ].join('\n')
+    )
+
+    const configuration = await loadYarnClassicConfig(context, pkg)
+
+    expect(
+      configuration.getAuth(pkg.name, 'https://registry.yarnpkg.com/')
+    ).toBeUndefined()
+  })
+})
+
+test('reads registry settings from the YARN_ environment', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { YARN_REGISTRY: 'https://yarn-env.example.com/' }
+
+    const configuration = await loadYarnClassicConfig(context, pkg)
+
+    expect(configuration.getRegistry(pkg.name)).toBe(
+      'https://yarn-env.example.com/'
+    )
+  })
+})

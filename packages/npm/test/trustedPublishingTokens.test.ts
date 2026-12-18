@@ -18,7 +18,6 @@ test('stores and resolves a trusted-publishing token per package and context', (
   expect(getTrustedPublishingToken(context, 'a')).toBe('token-a')
   expect(getTrustedPublishingToken(context, 'b')).toBe('token-b')
   expect(getTrustedPublishingToken(createMockContext(), 'a')).toBeUndefined()
-  expect(getTrustedPublishingToken(context, undefined)).toBeUndefined()
 })
 
 test('drops an expired trusted-publishing token', () => {

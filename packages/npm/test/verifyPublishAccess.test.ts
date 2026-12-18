@@ -1117,7 +1117,7 @@ test('rejects when the on-demand credential validation reports rejected credenti
   })
 })
 
-test('rejects with the unmatched registry diagnosis when the Yarn Berry metadata lookup reports rejected credentials', async () => {
+test('reports the injected NPM_TOKEN when the Yarn Berry metadata lookup rejects it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 

@@ -8,15 +8,21 @@ import { parse as parseIni } from 'ini'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { extractPackageScope } from './extractPackageScope'
 import { getAuthTokenKey } from './getAuthTokenKey'
 import { getOrCreateWeakMapValue } from './getOrCreateWeakMapValue'
-import {
-  DEFAULT_REGISTRY,
-  DEFAULT_YARN_REGISTRY,
-  normalizeRegistry,
-} from './normalizeRegistry'
+import { DEFAULT_REGISTRY, normalizeRegistry } from './normalizeRegistry'
+import { manifestPinsPublishRegistry } from './manifestPinsPublishRegistry'
 import { packageDirectory } from './packageDirectory'
-import { readPackageJson } from './readPackageJson'
+
+/**
+ * Yarn Classic's built-in default registry, spelled the way Yarn Classic
+ * compares it — without a trailing slash. An explicitly configured
+ * `https://registry.yarnpkg.com/` therefore does not equal it, matching
+ * Yarn Classic's exact comparison for its npm-registry credential
+ * fallback.
+ */
+const YARN_CLASSIC_DEFAULT_REGISTRY = 'https://registry.yarnpkg.com'
 
 /**
  * A registry credential Yarn Classic resolves for a publish.
@@ -54,7 +60,9 @@ export interface YarnClassicConfiguration {
    * Mirrors `NpmRegistry.getRegistry`: for the package's scope and then
    * the unscoped key, an `.npmrc` `registry`-style setting wins over a
    * `.yarnrc` one, and without either Yarn Classic's built-in
-   * `registry.yarnpkg.com` default applies.
+   * `registry.yarnpkg.com` default applies. The value is returned as
+   * configured, without normalization, because Yarn Classic's npm registry
+   * credential fallback compares it exactly.
    *
    * @param packageName Name of the package whose registry is resolved
    * @returns The registry URL Yarn Classic publishes the package to
@@ -225,17 +233,17 @@ async function readYarnClassicConfig(
       const npmRegistry = npm.get(key)
 
       if (npmRegistry) {
-        return normalizeRegistry(npmRegistry) ?? npmRegistry
+        return npmRegistry
       }
 
       const yarnRegistry = yarn.get(key)
 
       if (yarnRegistry) {
-        return normalizeRegistry(yarnRegistry) ?? yarnRegistry
+        return yarnRegistry
       }
     }
 
-    return DEFAULT_YARN_REGISTRY
+    return YARN_CLASSIC_DEFAULT_REGISTRY
   }
 
   const getAuth = (
@@ -253,7 +261,7 @@ async function readYarnClassicConfig(
 
       const registries = [base]
 
-      if (normalizeRegistry(base) === DEFAULT_YARN_REGISTRY) {
+      if (base === YARN_CLASSIC_DEFAULT_REGISTRY) {
         registries.push(DEFAULT_REGISTRY)
       }
 
@@ -350,7 +358,7 @@ async function readNpmrcConfiguration(
       continue
     }
 
-    const normalized = normalizeEnvironmentKey(key)
+    const normalized = normalizeEnvironmentKey(key, 'npm_config_')
 
     if (normalized !== undefined) {
       merged.set(normalized, value)
@@ -392,7 +400,7 @@ async function readYarnrcConfiguration(
       >
     } catch (error) {
       throw new Error(
-        `The Yarn Classic Yarn configuration file "${file}" could not be parsed.`,
+        `The Yarn Classic configuration file "${file}" could not be parsed.`,
         { cause: error }
       )
     }
@@ -401,6 +409,18 @@ async function readYarnrcConfiguration(
       if (typeof value === 'string' && !merged.has(key)) {
         merged.set(key, value)
       }
+    }
+  }
+
+  for (const [key, value] of Object.entries(context.env)) {
+    if (value === undefined) {
+      continue
+    }
+
+    const normalized = normalizeEnvironmentKey(key, 'yarn_')
+
+    if (normalized !== undefined) {
+      merged.set(normalized, value)
     }
   }
 
@@ -573,8 +593,8 @@ function expandEnvironment(
 }
 
 /**
- * Normalize an `npm_config_*` environment variable name the way Yarn
- * Classic merges it.
+ * Normalize a prefixed environment variable name the way Yarn Classic
+ * merges it.
  *
  * Yarn Classic lowercases the key, strips the prefix, turns `__` into `.`,
  * and `_` into `-` except at the start. URL-scoped credential keys become
@@ -582,18 +602,22 @@ function expandEnvironment(
  * its flat option lookup, so they are skipped here too.
  *
  * @param key The environment variable name
+ * @param prefix The configuration prefix to strip
  * @returns The normalized option name, or undefined when Yarn Classic
  * never surfaces the variable through its flat option lookup
  */
-function normalizeEnvironmentKey(key: string): string | undefined {
+function normalizeEnvironmentKey(
+  key: string,
+  prefix: string
+): string | undefined {
   const lower = key.toLowerCase()
 
-  if (!lower.startsWith('npm_config_')) {
+  if (!lower.startsWith(prefix)) {
     return undefined
   }
 
   const option = lower
-    .slice('npm_config_'.length)
+    .slice(prefix.length)
     .replace(/__/g, '.')
     .replace(/([^_])_/g, '$1-')
 
@@ -630,28 +654,6 @@ function globalPrefix(env: Readonly<NodeJS.ProcessEnv>): string {
 }
 
 /**
- * Determine whether a package manifest pins its publish registry.
- *
- * Yarn Classic's publish resolves credentials for a pinned
- * `publishConfig.registry` alone, without falling back to the package's
- * configured registry, so the credential resolution needs to know.
- *
- * @param packageDir The package's directory
- * @returns True when the manifest defines `publishConfig.registry`
- */
-async function manifestPinsPublishRegistry(
-  packageDir: string
-): Promise<boolean> {
-  try {
-    const packageJson = await readPackageJson(packageDir)
-
-    return Boolean(packageJson.publishConfig?.registry)
-  } catch {
-    return false
-  }
-}
-
-/**
  * Extract the scope of a package name, with its `@` and without its
  * trailing slash.
  *
@@ -659,13 +661,9 @@ async function manifestPinsPublishRegistry(
  * @returns The package's scope, or undefined for an unscoped package
  */
 function extractScope(packageName: string | undefined): string | undefined {
-  if (packageName === undefined) {
-    return undefined
-  }
+  const scope = extractPackageScope(packageName)
 
-  const match = /^(@[^/]+)\//.exec(packageName)
-
-  return match?.[1]
+  return scope === null ? undefined : `@${scope}`
 }
 
 /**

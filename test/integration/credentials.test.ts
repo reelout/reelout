@@ -261,12 +261,12 @@ test('rejects with the npm verification error before any write-phase mutation wh
       await expect(
         executeReleaseWorkflow(context, plugins)
       ).rejects.toMatchInlineSnapshot(
-        `[Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode: set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.]`
+        `[Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode. Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.]`
       )
 
       expect(context.outcome).toMatchInlineSnapshot(`
         {
-          "error": [Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode: set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.],
+          "error": [Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode. Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.],
           "phase": {
             "hook": "verify",
             "plugin": "@reelout/npm",

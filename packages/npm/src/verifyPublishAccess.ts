@@ -35,7 +35,7 @@ import {
   prepareYarnClassicEnv,
   type PrepareAuthEnv,
 } from './prepareAuth'
-import { readPackageJson } from './readPackageJson'
+import { manifestPinsPublishRegistry } from './manifestPinsPublishRegistry'
 import {
   resolveProjectNpmrcDirectory,
   resolvePublishRegistry,
@@ -500,32 +500,6 @@ async function fetchPackument(
 }
 
 /**
- * Determine whether the plan's manifest pins the publish registry.
- *
- * `yarn npm whoami --scope` resolves the scope registry and skips the
- * manifest's `publishConfig.registry`, so the flag is only passed while
- * the manifest leaves the publish registry to the scope settings.
- *
- * @param context Release context containing environment and working directory
- * @param plan The release plan whose manifest is inspected
- * @returns True if the manifest sets `publishConfig.registry`, otherwise false
- */
-async function manifestPinsPublishRegistry(
-  context: ReleaseContext,
-  plan: CompleteReleasePlan
-): Promise<boolean> {
-  try {
-    const packageJson = await readPackageJson(
-      packageDirectory(context, plan.package)
-    )
-
-    return Boolean(packageJson.publishConfig?.registry)
-  } catch {
-    return false
-  }
-}
-
-/**
  * Resolve the registry identity of the configured credentials, cached per
  * registry and package directory and, for Yarn Berry, package scope.
  *
@@ -580,7 +554,9 @@ async function resolveIdentity(
 
       if (
         scope !== null &&
-        !(await manifestPinsPublishRegistry(context, plan))
+        !(await manifestPinsPublishRegistry(
+          packageDirectory(context, plan.package)
+        ))
       ) {
         args.push('--scope', scope)
       }

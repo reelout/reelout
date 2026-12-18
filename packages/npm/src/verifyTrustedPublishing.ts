@@ -108,11 +108,6 @@ export async function verifyTrustedPublishing(
 
   const targets: CompleteReleasePlan[] = []
 
-  const unsupportedRegistryPlans: Array<{
-    plan: CompleteReleasePlan
-    registry: string
-  }> = []
-
   for (const plan of plans) {
     if (!isCompleteReleasePlan(plan, pluginName)) {
       continue
@@ -131,8 +126,6 @@ export async function verifyTrustedPublishing(
       (yarnBerryOidc && normalizedRegistry === DEFAULT_YARN_REGISTRY)
 
     if (!isPublicNpmRegistry) {
-      unsupportedRegistryPlans.push({ plan, registry })
-
       continue
     }
 
