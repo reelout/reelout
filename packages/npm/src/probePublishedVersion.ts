@@ -10,10 +10,16 @@ import { isAuthenticatedRequestRejected } from './isCredentialRejection'
 import { loadYarnConfig } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
+import { isPnpmEnvCredentialDeadZone } from './pnpmEnvCredentialDeadZone'
 import { prepareAuth, prepareYarnClassicEnv } from './prepareAuth'
+import { resolvePnpmVersion } from './resolveActiveCliVersion'
 import { requestSignal } from './requestSignal'
 import { resolvePublishRegistry } from './resolvePublishRegistry'
 import { resolveRegistryAuthorization } from './resolveRegistryAuthorization'
+import {
+  getTrustedPublishingToken,
+  trustedPublishingTokenEnv,
+} from './trustedPublishingTokens'
 import { warnValidatedRegistryAuthError } from './verifiedRegistryCredentials'
 
 /** Timeout for direct packument probes, in milliseconds. */
@@ -48,9 +54,11 @@ export const NOT_FOUND_PATTERN =
  * Queries `<name>@<version>` with the package manager's metadata command in
  * the plan's package directory, targeting the plan's resolved publish
  * registry and using the same authentication environment a publish would
- * use. Yarn Classic's environment registry token is mapped onto the npm
- * CLI's registry token key, which the spawned npm CLI would otherwise not
- * read. Yarn Berry receives its registry through the environment, because
+ * use. Yarn Classic's file or environment registry credential is mapped
+ * onto the npm CLI's registry token key, which the spawned npm CLI would
+ * otherwise not read. A trusted-publishing release authenticates the probe
+ * with the package's exchanged registry token. Yarn Berry receives its
+ * registry through the environment, because
  * `yarn npm info` otherwise resolves its own default registry instead of
  * the manifest's publish registry. A not-found response reports the
  * version as absent, while any other command failure propagates so
@@ -66,11 +74,12 @@ export const NOT_FOUND_PATTERN =
  * A Yarn Berry scope's `npmRegistryServer` overrides that environment
  * variable, so a scoped package whose Yarn scope resolves through a
  * different registry is probed with a direct registry request instead.
- * Its packument is fetched from the publish registry with the ambient
- * credential resolution a published-tarball download uses — OIDC
- * identity tokens are not sent, because registry metadata endpoints do
- * not accept them. The same absent and published semantics apply to its
- * response.
+ * Its packument is fetched from the publish registry with the same
+ * credential resolution a published-tarball download uses, including the
+ * package's exchanged trusted-publishing token when the release verified
+ * one — OIDC identity tokens are not sent, because registry metadata
+ * endpoints do not accept them. The same absent and published semantics
+ * apply to its response.
  *
  * @param context Release context containing environment and working directory
  * @param plan Release plan whose package version is probed
@@ -124,16 +133,52 @@ export async function probePublishedVersion(
     )
   }
 
+  // pnpm 11 releases before 11.6.0 read no URL-scoped environment
+  // credentials, so the exchanged trusted-publishing token cannot reach
+  // their metadata command. Probe with a direct registry request
+  // instead, which authenticates with the token the same way the
+  // published-tarball download does.
+  if (packageManager.isPnpm) {
+    const pnpmVersion =
+      packageManager.version ?? (await resolvePnpmVersion(context))
+
+    if (
+      pnpmVersion !== undefined &&
+      isPnpmEnvCredentialDeadZone(pnpmVersion) &&
+      getTrustedPublishingToken(context, name) !== undefined
+    ) {
+      return probeWithPackumentRequest(
+        context,
+        plan.package,
+        packageManager,
+        name,
+        version,
+        registry
+      )
+    }
+  }
+
   await using env = await prepareAuth(context, plan.package, packageManager)
 
-  // Yarn Classic reads its registry token straight from the environment,
-  // while the spawned npm CLI resolves registry credentials only from
-  // npm configuration, so the environment token is mapped onto the
-  // npm CLI's registry token key for the spawned command.
+  // Yarn Classic resolves its registry credential from its `.npmrc`
+  // files and ancestors, or its environment token, while the spawned npm
+  // CLI resolves registry credentials only from npm configuration, so the
+  // credential is mapped onto the npm CLI's registry token key for the
+  // spawned command.
   await using yarnClassicEnv =
     packageManager.isYarnClassic && env === undefined
       ? await prepareYarnClassicEnv(context, plan.package, registry)
       : undefined
+
+  // Trusted-publishing releases keep the registry token they exchanged,
+  // so the probe authenticates with the same package-scoped credential
+  // the publish uses — private packages included.
+  const oidcEnv = trustedPublishingTokenEnv(
+    context,
+    plan.package,
+    packageManager,
+    registry
+  )
 
   let stdout: string
 
@@ -141,7 +186,12 @@ export async function probePublishedVersion(
     if (packageManager.isYarnBerry) {
       stdout = await execCommand('yarn', ['npm', 'info', target, '--json'], {
         cwd: packageDir,
-        env: { ...context.env, ...env, YARN_NPM_REGISTRY_SERVER: registry },
+        env: {
+          ...context.env,
+          ...env,
+          ...oidcEnv,
+          YARN_NPM_REGISTRY_SERVER: registry,
+        },
         signal: context.signal,
       })
     } else {
@@ -150,7 +200,7 @@ export async function probePublishedVersion(
         ['view', target, '--json', '--registry', registry],
         {
           cwd: packageDir,
-          env: { ...context.env, ...env, ...yarnClassicEnv },
+          env: { ...context.env, ...env, ...yarnClassicEnv, ...oidcEnv },
           signal: context.signal,
         }
       )
@@ -242,9 +292,11 @@ export async function resolvesThroughDifferentScopeRegistry(
  * Probe a package version with a direct registry request.
  *
  * Fetches the package's packument from the publish registry with the
- * ambient credential resolution a published-tarball download uses. A
- * missing packument, or a packument without the target version, reports
- * the version as absent, matching how the metadata commands report a
+ * credential resolution a published-tarball download uses, including the
+ * package's exchanged trusted-publishing token when the release verified
+ * one. A missing packument, or a packument without the target version,
+ * reports the version as absent, matching how the metadata commands report
+ * a
  * version that was never published. A response the release's
  * already-validated credentials still fail with an authentication error
  * reports the version as absent with a warning, matching the metadata

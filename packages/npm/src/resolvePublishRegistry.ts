@@ -10,14 +10,17 @@ import { extractPackageScope } from './extractPackageScope'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig } from './loadYarnConfig'
-import { normalizeRegistry } from './normalizeRegistry'
+import {
+  DEFAULT_REGISTRY,
+  DEFAULT_YARN_REGISTRY,
+  normalizeRegistry,
+} from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
 import { readPackageJson } from './readPackageJson'
 import { resolvePnpmVersion } from './resolveActiveCliVersion'
+import { loadYarnClassicConfig } from './yarnClassicConfig'
 
-export const DEFAULT_REGISTRY = 'https://registry.npmjs.org/'
-
-export const DEFAULT_YARN_REGISTRY = 'https://registry.yarnpkg.com/'
+export { DEFAULT_REGISTRY, DEFAULT_YARN_REGISTRY }
 
 /**
  * The first pnpm release that reads the project `.npmrc` from the pnpm
@@ -42,9 +45,10 @@ const PNPM_WORKSPACE_ROOT_NPMRC_VERSION = '11.0.0'
  * could publish a package to a registry it was never configured for. All
  * configuration is anchored where the publish itself resolves it — for
  * pnpm, the directory whose project `.npmrc` `pnpm publish` itself
- * reads, and for npm and Yarn the package's directory — so `.npmrc`
- * and `.yarnrc.yml` files apply here the same way they apply at
- * publish time.
+ * reads; for npm, the package's directory; and for Yarn Classic, the
+ * package's directory, its ancestors, and its `.yarnrc` files, the way
+ * `yarn publish` resolves them — so `.npmrc`, `.yarnrc.yml`, and
+ * `.yarnrc` files apply here the same way they apply at publish time.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -109,6 +113,14 @@ export async function resolvePublishRegistry(
     }
 
     return DEFAULT_YARN_REGISTRY
+  }
+
+  if (packageManager.isYarnClassic) {
+    const configuration = await loadYarnClassicConfig(context, pkg)
+
+    const registry = configuration.getRegistry(pkg.name)
+
+    return normalizeRegistry(registry) ?? registry
   }
 
   const config = await loadConfigOrFail(
@@ -176,7 +188,7 @@ async function loadYarnConfigOrFail(packageDir: string) {
  * @param packageManager Information about the active package manager
  * @returns The directory whose `.npmrc` the registry resolution loads
  */
-async function resolveProjectNpmrcDirectory(
+export async function resolveProjectNpmrcDirectory(
   context: ReleaseContext,
   packageDir: string,
   packageManager: Partial<PackageManagerInfo>

@@ -88,11 +88,14 @@ published with identical content has its channel dist-tag — `latest` when
 no channel is configured — synced to the released version.
 
 Yarn Classic's credential and publish-permission pre-flights run through the
-npm CLI, against the registry resolved from `publishConfig` and the `.npmrc`
-configuration; `.yarnrc`'s registry setting is not part of that resolution,
-while `yarn publish` reads it. A Yarn Classic workspace whose `.yarnrc`
-registry diverges from its `.npmrc` therefore has its credentials verified
-against a different registry than the publish targets.
+npm CLI against the registry `yarn publish` resolves: `publishConfig.registry`
+first, then the package's `@scope:registry` and `registry` settings from its
+`.npmrc` files and ancestors, then the same keys in its `.yarnrc` files, and
+finally Yarn Classic's `registry.yarnpkg.com` default. The credential Yarn
+Classic publishes with — a file credential or its `YARN_AUTH_TOKEN`/
+`NPM_AUTH_TOKEN` environment token — is mapped onto the npm CLI's
+registry-scoped configuration for those pre-flights, so they authenticate
+against the same registry with the same credential.
 
 ## API
 

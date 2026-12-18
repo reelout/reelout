@@ -16,8 +16,8 @@ const verifiedCredentialRegistries = new WeakMap<ReleaseContext, Set<string>>()
 /**
  * Record that a `whoami` validated the release's registry credentials.
  *
- * `assertRegistryAuth` calls this when the publish registry accepts the
- * configured credentials, so later registry lookups can tell a registry
+ * The publish access checks call this when the publish registry accepts
+ * the configured credentials, so later registry lookups can tell a registry
  * that answers a missing package with an authentication error — GitHub
  * Packages answers with `E401` and GitLab's npm registry with `403` —
  * apart from rejected credentials, without validating them again.

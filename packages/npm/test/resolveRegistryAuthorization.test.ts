@@ -5,7 +5,10 @@ import '../../../test/mock/env'
 
 import type { Package } from '@reelout/core'
 import type { PackageManagerInfo } from '@reelout/npm'
-import { resolveRegistryAuthorization } from '@reelout/npm'
+import {
+  resolveRegistryAuthorization,
+  storeTrustedPublishingToken,
+} from '@reelout/npm'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
@@ -17,6 +20,12 @@ const pkg = { location: '.' } as Package
 const yarnBerry = { isYarnBerry: true } as PackageManagerInfo
 
 const yarnClassic = { isYarnClassic: true } as PackageManagerInfo
+
+const pnpm = {
+  isPnpm: true,
+  name: 'pnpm',
+  version: '11.0.0',
+} as PackageManagerInfo
 
 test('resolves top-level Yarn credentials for a registry that is not the configured default', async () => {
   await temporaryDirectoryTask(async (cwd) => {
@@ -693,5 +702,77 @@ test('returns anonymous access when a credential-less path-scoped npmRegistries 
         undefined
       )
     ).toBeUndefined()
+  })
+})
+
+test('reads pnpm workspace-root credentials for a registry request', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await mkdir(path.join(cwd, 'packages/a'), { recursive: true })
+
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+    await writeFile(
+      path.join(cwd, 'packages/a/package.json'),
+      JSON.stringify({ name: '@foo/a', version: '1.0.0' })
+    )
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//npm.pkg.github.com/:_authToken=root-token\n'
+    )
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        { location: 'packages/a', name: '@foo/a' } as Package,
+        pnpm,
+        'https://npm.pkg.github.com/@foo/a',
+        'https://npm.pkg.github.com/'
+      )
+    ).toBe('Bearer root-token')
+  })
+})
+
+test('authenticates a registry request with the exchanged trusted-publishing token', async () => {
+  const pkg = { location: '.', name: 'a' } as Package
+
+  storeTrustedPublishingToken(context, 'a', 'oidc-token', undefined)
+
+  expect(
+    await resolveRegistryAuthorization(
+      context,
+      pkg,
+      { name: 'npm', isNpm: true },
+      'https://registry.npmjs.org/a/-/a-1.2.3.tgz',
+      'https://registry.npmjs.org/'
+    )
+  ).toBe('Bearer oidc-token')
+})
+
+test('prefers the exchanged trusted-publishing token over ambient credentials', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const pkg = { location: '.', name: 'a' } as Package
+
+    context.cwd = cwd
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=ambient-token\n'
+    )
+
+    storeTrustedPublishingToken(context, 'a', 'oidc-token', undefined)
+
+    expect(
+      await resolveRegistryAuthorization(
+        context,
+        pkg,
+        { name: 'npm', isNpm: true },
+        'https://registry.npmjs.org/a/-/a-1.2.3.tgz',
+        'https://registry.npmjs.org/'
+      )
+    ).toBe('Bearer oidc-token')
   })
 })

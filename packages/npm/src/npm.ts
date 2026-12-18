@@ -13,8 +13,6 @@ import {
 import { colors } from 'consola/utils'
 import { version } from '../package.json'
 import { bumpPackageDependencies } from './bumpPackageDependencies'
-import { describeCliOidcExchangeBlocker } from './hasAuth'
-import { formatMissingAuthRemedies } from './formatMissingAuthRemedies'
 import { hasPackageManifest } from './hasPackageManifest'
 import { inspectVersionedPackageManager } from './inspectVersionedPackageManager'
 import { isCompleteReleasePlan } from './isCompleteReleasePlan'
@@ -27,7 +25,6 @@ import { resolveGitRepositoryFromPackage } from './resolveGitRepositoryFromPacka
 import { resolveProvenance } from './resolveProvenance'
 import { resolveWorkspaceMembers } from './resolveWorkspaceMembers'
 import type { PublishAccess } from './types'
-import { verifyAuth } from './verifyAuth'
 import { verifyRegistryPublishing } from './verifyRegistryPublishing'
 
 export interface PluginOptions {
@@ -45,12 +42,8 @@ export interface PluginOptions {
  * - `configure`: Leaves the plugin inactive when the working directory holds
  *   no root `package.json` or Yarn is the active package manager. Otherwise
  *   resolves and attaches Git repository metadata from root package
- *   configuration, then verifies registry authentication, failing in strict
- *   mode or skipping the publish phase when no credentials exist, appending
- *   the missing-authentication remedies for the detected configuration, and
- *   reporting the platform or version diagnosis in strict mode or as a
- *   warning otherwise when OIDC environment tokens exist but the npm or
- *   pnpm CLI leaves them unused in this environment.
+ *   configuration. Registry authentication is verified per package in the
+ *   verify stage, where the real publish registries are known.
  * - `discover`: Skips discovery when the plugin is inactive. Discovers
  *   workspace member packages, filters them against the `filter` patterns,
  *   and loads package metadata into context.
@@ -62,9 +55,11 @@ export interface PluginOptions {
  *   token exchange before anything is written, failing when the registry
  *   rejects it. Verifies each publishable package's publish permission
  *   against its resolved registry, failing when access is definitively
- *   missing and warning when it cannot be confirmed. Runs before manifests
- *   are bumped or the release commit is created, so authentication and
- *   permission failures leave no release state behind.
+ *   missing and warning when it cannot be confirmed, failing a strict
+ *   release or skipping a non-strict release's publish phase when a
+ *   package's registry has no configured credentials at all. Runs before
+ *   manifests are bumped or the release commit is created, so
+ *   authentication and permission failures leave no release state behind.
  * - `publish`: Authenticates and probes each publishable package version
  *   before publishing, skipping versions the registry already holds with
  *   identical content (syncing their dist-tags) and failing on different
@@ -76,7 +71,7 @@ export interface PluginOptions {
  *   requirement and the `stage` option does not disable the fallback,
  *   summarizing the staged publications at the end. Skips entirely when
  *   no NPM workspace was found, Yarn is the active package manager, or
- *   configure-stage verification found no registry authentication.
+ *   verify-stage verification found no registry authentication.
  *
  * @param options Configuration options for NPM workspace discovery and publishing behavior.
  * @returns A release plugin configured for NPM workspace management and package publication.
@@ -110,39 +105,6 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
 
       const repo = await resolveGitRepositoryFromPackage(context.cwd)
       context.repository = repo ?? context.repository
-
-      const authKind = await verifyAuth(context, packageManager)
-
-      if (authKind === 'none') {
-        const oidcBlocker = describeCliOidcExchangeBlocker(
-          packageManager,
-          context.env
-        )
-
-        if (oidcBlocker) {
-          if (context.strict) {
-            throw new Error(oidcBlocker)
-          }
-
-          context.logger.warn(colors.yellow(oidcBlocker))
-        }
-
-        const remedySuffix = formatMissingAuthRemedies(context, packageManager)
-
-        if (context.strict) {
-          throw new Error(
-            `NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.${remedySuffix}`
-          )
-        }
-
-        publishSkipped = true
-
-        context.logger.warn(
-          colors.yellow(
-            `Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.${remedySuffix}`
-          )
-        )
-      }
 
       return next(context)
     },
@@ -191,12 +153,13 @@ const npm = (options: PluginOptions = {}): ReleasePlugin => {
       return next(context)
     },
     verify: async (context, next) => {
-      await verifyRegistryPublishing(context, {
+      const verification = await verifyRegistryPublishing(context, {
         inactiveReason,
-        publishSkipped,
         pluginName: PLUGIN_NAME,
         label: 'NPM',
       })
+
+      publishSkipped = verification.publishSkipped
 
       return next(context)
     },

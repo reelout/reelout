@@ -20,9 +20,11 @@ import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
 import { normalizeRegistry } from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
+import { loadYarnClassicConfig } from './yarnClassicConfig'
 import {
   DEFAULT_REGISTRY,
   DEFAULT_YARN_REGISTRY,
+  resolveProjectNpmrcDirectory,
   resolvePublishRegistry,
 } from './resolvePublishRegistry'
 
@@ -280,20 +282,24 @@ async function hasConfiguredAuthForRegistry(
  * configuration — scope settings, registry settings, and the top-level
  * settings, which apply to any registry without a registry-specific
  * entry, mirroring how Yarn itself resolves npmAuthToken and
- * npmAuthIdent values — while every other package manager resolves
- * them from the npm configuration's registry credentials. Yarn Classic
- * releases fall back to the `YARN_AUTH_TOKEN` — and `NPM_AUTH_TOKEN`
- * as its fallback — environment variables, which Yarn Classic reads
- * directly, with npm configuration credentials still taking precedence
- * over them. pnpm releases read that npm configuration more narrowly
+ * npmAuthIdent values — while npm and pnpm releases resolve them from
+ * the npm configuration's registry credentials. Yarn Classic releases
+ * resolve them through `loadYarnClassicConfig`, which mirrors Yarn
+ * Classic's own reads: `.npmrc` files from the package directory, the
+ * user and global configuration, and the ancestors, with `.yarnrc`
+ * registry settings as the fallback and `YARN_AUTH_TOKEN` — or
+ * `NPM_AUTH_TOKEN` as its fallback — after the file credentials. pnpm
+ * releases read that npm configuration more narrowly
  * from pnpm 11 on — no npm global configuration file, and no `${ENV}`
  * expansion in a project `.npmrc` since 11.6 — so a detection through
  * npm's semantics can overestimate the credentials pnpm itself sees;
  * the credential pre-flight catches the difference, though it reports
- * invalid credentials rather than the narrower reads behind them. Both
- * lookups anchor at the package directory, so per-package credential
- * files apply first and workspace-level configuration still applies
- * through the loaders' ancestor resolution. The npm-configuration
+ * invalid credentials rather than the narrower reads behind them. Yarn
+ * lookups anchor at the package directory, while npm lookups anchor at
+ * the package directory and pnpm lookups at the directory `pnpm publish`
+ * itself reads — the package directory for pnpm releases before 11, and
+ * the pnpm workspace directory for pnpm 11 and newer — so the detected
+ * credentials match the file the publish reads. The npm-configuration
  * branch also records the environment variable an ambient credential
  * references as an unexpanded `${NAME}` placeholder — npm's
  * configuration expansion keeps such a placeholder verbatim when the
@@ -357,7 +363,19 @@ async function resolveConfiguredAuthForRegistry(
     return undefined
   }
 
-  const config = await loadConfigOrFail(context, pkg)
+  if (packageManager.isYarnClassic === true) {
+    const configuration = await loadYarnClassicConfig(context, pkg)
+
+    const auth = configuration.getAuth(pkg.name, registry)
+
+    if (auth === undefined) {
+      return undefined
+    }
+
+    return auth.source === 'env' ? 'yarn-classic-env' : 'ambient'
+  }
+
+  const config = await loadConfigOrFail(context, pkg, packageManager)
 
   const credentials = config.getCredentialsByURI(registry)
 
@@ -368,38 +386,40 @@ async function resolveConfiguredAuthForRegistry(
       credentialPlaceholderVariable(credentials.auth)
   )
 
-  if (credentials.token || credentials.auth) {
-    return 'ambient'
-  }
-
-  // Yarn Classic reads its registry token straight from the environment,
-  // without npm configuration, so its environment variables count as
-  // configured credentials for its releases alone.
-  if (
-    packageManager.isYarnClassic === true &&
-    readYarnClassicEnvToken(context.env) !== undefined
-  ) {
-    return 'yarn-classic-env'
-  }
-
-  return undefined
+  return credentials.token || credentials.auth ? 'ambient' : undefined
 }
 
 /**
  * Load npm configuration settings for a package or fail with a
  * contextual error.
  *
+ * pnpm releases read their project `.npmrc` from the directory
+ * `resolveProjectNpmrcDirectory` resolves — the pnpm workspace directory
+ * for pnpm 11 and newer — so the configuration is loaded from there, the
+ * same file `pnpm publish` reads. npm releases keep the package's own
+ * directory, where npm resolves its project configuration.
+ *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
  * @returns Loaded npm configuration instance
  * @throws If the npm configuration could not be loaded
  */
 async function loadConfigOrFail(
   context: ReleaseContext,
-  pkg: Pick<Package, 'location' | 'name'>
+  pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>
 ) {
   try {
-    return await loadConfig(packageDirectory(context, pkg), {
+    const packageDir = packageDirectory(context, pkg)
+
+    const configDir = await resolveProjectNpmrcDirectory(
+      context,
+      packageDir,
+      packageManager
+    )
+
+    return await loadConfig(configDir, {
       env: context.env,
     })
   } catch (error) {

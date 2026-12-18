@@ -66,14 +66,23 @@ manager's `stage list` and `stage approve <stage-id>` commands. Approving a
 staged publication requires an interactive 2FA prompt, so it stays a manual
 step.
 
-Before publishing, the plugin verifies that the registry credentials grant
-publish permission for each scheduled package. It checks existing packages
-against their maintainers, new scoped packages against the user or
-organization owning the scope, and remaining scoped packages through npm
-collaborator and team permissions. A missing permission fails the release
-before anything is published; checks that cannot reach a verdict, such as
-registries without npm's access endpoints, only warn. OIDC trusted
-publishing is verified beforehand through the registry's token exchange.
+Before publishing, the plugin verifies each scheduled package's registry
+authentication and publish permission. A package whose registry has no
+configured credentials and no OIDC authentication fails a strict release or
+skips a non-strict release's publish phase, so a multi-registry release
+never publishes some packages before discovering that another cannot
+authenticate. The access checks compare existing packages with their
+maintainers, new scoped packages with the user or organization owning the
+scope, and remaining scoped packages through npm collaborator and team
+permissions. A missing permission fails the release before anything is
+published; checks that cannot reach a verdict, such as registries without
+npm's access endpoints, only warn. OIDC trusted publishing is verified
+beforehand through the registry's token exchange, and its exchanged token
+authenticates metadata probes, tarball downloads, and dist-tag
+synchronization — private packages included. Registry configuration is read
+where the publish itself reads it: npm from the package's project `.npmrc`,
+pnpm from the pnpm workspace directory's `.npmrc` for pnpm 11 and newer,
+and Yarn Classic from its `.npmrc` and `.yarnrc` files and ancestors.
 
 The release channel is applied as the npm dist-tag: publishing passes the
 configured channel to the package manager's `--tag` flag, and a version
@@ -91,7 +100,7 @@ Key exports include:
 - **Workspaces** — `resolveWorkspaceMembers`, `loadWorkspacePackages`, `loadPackages`, `loadRootPackage`.
 - **Package managers** — `resolvePackageManager`, `inspectPackageManager`, `inspectVersionedPackageManager`, `resolveActiveCliVersion`, `getPackageManagerMajorVersion`, and `getPackageManagerVersion`.
 - **Registry** — `normalizeRegistry`, `getRegistryCredentialAliases`, `getAuthTokenKey`, `loadConfig`, `loadYarnConfig`, and `resolveGitRepositoryFromPackage`.
-- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `resolveConfiguredAuth` (configured registry credential source resolution), `readYarnClassicEnvToken` (Yarn Classic environment token detection), `verifyAuth` (credential verification), `isCredentialRejection` (credential-rejection detection), `isOtpRejection` (one-time-password-requirement detection), `otpRejectionError` (one-time-password rejection diagnosis), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasTrustedPublishingAuth`, `hasOidcPlatform`, `isGitHubActionsOrGitLabCI`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `MINIMUM_YARN_GITHUB_ACTIONS_OIDC_VERSION`, `MINIMUM_YARN_GITLAB_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, and `MINIMUM_PNPM_OIDC_VERSION`.
+- **Registry auth** — `hasAuth` (registry authentication detection), `hasConfiguredAuth` (ambient credential detection), `resolveConfiguredAuth` (configured registry credential source resolution), `readYarnClassicEnvToken` (Yarn Classic environment token detection), `loadYarnClassicConfig` (Yarn Classic registry and credential configuration), `isPnpmEnvCredentialDeadZone` (pnpm URL-scoped environment credential dead zone), `isCredentialRejection` (credential-rejection detection), `isOtpRejection` (one-time-password-requirement detection), `otpRejectionError` (one-time-password rejection diagnosis), and the OIDC trusted-publishing helpers: `verifyTrustedPublishing`, `hasTrustedPublishingAuth`, `hasOidcPlatform`, `isGitHubActionsOrGitLabCI`, `usesOidcTrustedPublishing`, `usesCliOidcExchange`, `describeCliOidcExchangeBlocker`, `usesYarnOidcTrustedPublishing`, `describeYarnOidcVersionBlocker`, `storeTrustedPublishingToken`, `getTrustedPublishingToken`, `trustedPublishingTokenEnv`, `MINIMUM_YARN_GITHUB_ACTIONS_OIDC_VERSION`, `MINIMUM_YARN_GITLAB_OIDC_VERSION`, `MINIMUM_YARN_CIRCLECI_OIDC_VERSION`, `MINIMUM_NPM_OIDC_VERSION`, `MINIMUM_NPM_CIRCLECI_OIDC_VERSION`, and `MINIMUM_PNPM_OIDC_VERSION`.
 
 ## Documentation
 

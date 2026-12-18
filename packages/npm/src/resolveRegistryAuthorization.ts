@@ -5,13 +5,20 @@ import type { Package, ReleaseContext } from '@reelout/core'
 import { formatError } from '@reelout/core'
 import { structUtils } from '@yarnpkg/core'
 import { npmConfigUtils } from '@yarnpkg/plugin-npm'
-import { readYarnClassicEnvToken } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
 import { loadConfig } from './loadConfig'
 import { loadYarnConfig, type YarnConfigurationSection } from './loadYarnConfig'
-import { normalizeRegistry } from './normalizeRegistry'
+import {
+  getRegistryCredentialAliases,
+  normalizeRegistry,
+} from './normalizeRegistry'
 import { packageDirectory } from './packageDirectory'
-import { resolvePublishRegistry } from './resolvePublishRegistry'
+import {
+  resolveProjectNpmrcDirectory,
+  resolvePublishRegistry,
+} from './resolvePublishRegistry'
+import { getTrustedPublishingToken } from './trustedPublishingTokens'
+import { loadYarnClassicConfig } from './yarnClassicConfig'
 
 /**
  * Resolve the `Authorization` header value for a registry request.
@@ -26,20 +33,25 @@ import { resolvePublishRegistry } from './resolvePublishRegistry'
  * full URL, not just its origin. The publish registry only contributes
  * while it serves the request URL — same origin, request path inside
  * its own — so its credentials never travel to another host or to a
- * path the registry does not serve. Every lookup is keyed by the
- * candidate registry itself — an alias domain such as the public npm
+ * path the registry does not serve. Every lookup stays keyed by the
+ * candidate registry's own host — an alias domain such as the public npm
  * registry's `registry.yarnpkg.com` host never contributes the other
  * host's credentials — mirroring how the package managers resolve
- * registry credentials. Yarn Classic then falls back to its environment
- * registry token — `YARN_AUTH_TOKEN`, or `NPM_AUTH_TOKEN` as its
- * fallback — which Yarn Classic reads for its publish, outranking a
- * configured `NPM_TOKEN` the same way its presence keeps the token
- * uninjected, while other package managers ignore both variables.
- * Finally falls back to an `NPM_TOKEN` bearer token when no ambient
- * credentials or Yarn Classic environment token exist, each fallback
- * gated on the request staying inside the publish registry's path on
- * its origin, so its token is never sent to another host or to a path
- * the registry does not serve.
+ * registry credentials; only Yarn Classic's publish credential and a
+ * trusted-publishing token, which the registry serves through both alias
+ * domains, apply to either host. A trusted-publishing release
+ * authenticates the package's requests with the token it exchanged ahead
+ * of ambient credentials, because its publish uses that token. Yarn
+ * Classic then resolves its `.npmrc` file credential, ancestors included,
+ * and then its environment registry token — `YARN_AUTH_TOKEN`, or
+ * `NPM_AUTH_TOKEN` as its fallback — which outranks a configured
+ * `NPM_TOKEN` the same way its presence keeps the
+ * token uninjected. Finally falls back to
+ * an `NPM_TOKEN` bearer token when no ambient credential, Yarn Classic
+ * credential, or trusted-publishing token exists, each fallback gated on
+ * the request staying inside the publish registry's path on its origin,
+ * so its token is never sent to another host or to a path the registry
+ * does not serve.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
@@ -72,30 +84,65 @@ export async function resolveRegistryAuthorization(
     }
   }
 
+  // The trusted-publishing token the release exchanged is the credential
+  // its publish uses, and the registry token is package-scoped, so it
+  // authenticates the package's metadata and tarball requests ahead of
+  // any ambient credential the publish would not use.
+  const oidcToken = getTrustedPublishingToken(context, pkg.name)
+
+  if (oidcToken !== undefined) {
+    const oidcPublishRegistry =
+      normalizedPublishRegistry ??
+      (await resolvePublishRegistry(context, pkg, packageManager))
+
+    if (registryOrAliasServesRequest(oidcPublishRegistry, requestUrl)) {
+      return `Bearer ${oidcToken}`
+    }
+  }
+
   const authorization = packageManager.isYarnBerry
     ? await resolveYarnRegistryAuthorization(context, pkg, registries)
-    : await resolveNpmRegistryAuthorization(context, pkg, registries)
+    : packageManager.isYarnClassic
+      ? undefined
+      : await resolveNpmRegistryAuthorization(
+          context,
+          pkg,
+          packageManager,
+          registries
+        )
 
   if (authorization) {
     return authorization
   }
 
-  // Yarn Classic reads its registry token straight from the environment,
-  // and the token's presence keeps a configured NPM_TOKEN from being
-  // injected for the publish, so the environment token outranks it here
-  // too and the release never authenticates a request with a token its
-  // publish does not use.
+  // Yarn Classic reads its registry credential from its own `.npmrc`
+  // configuration and environment token, so the credential it publishes
+  // with authenticates the request. Each candidate registry's own
+  // credential is tried first, so a path-scoped credential never travels
+  // to another host; the package's publish credential — including the
+  // environment token — then applies only while the publish registry
+  // serves the request.
   if (packageManager.isYarnClassic) {
-    const envToken = readYarnClassicEnvToken(context.env)
+    const configuration = await loadYarnClassicConfig(context, pkg)
 
-    if (envToken) {
-      const envTokenPublishRegistry =
-        normalizedPublishRegistry ??
-        (await resolvePublishRegistry(context, pkg, packageManager))
+    for (const registry of registries) {
+      const auth = configuration.getRegistryAuth(registry)
 
-      return registryServesRequest(envTokenPublishRegistry, requestUrl)
-        ? `Bearer ${envToken}`
-        : undefined
+      if (auth) {
+        return auth.header
+      }
+    }
+
+    const publishRegistry =
+      normalizedPublishRegistry ??
+      (await resolvePublishRegistry(context, pkg, packageManager))
+
+    if (registryOrAliasServesRequest(publishRegistry, requestUrl)) {
+      const auth = configuration.getAuth(pkg.name, publishRegistry)
+
+      if (auth) {
+        return auth.header
+      }
     }
   }
 
@@ -112,6 +159,26 @@ export async function resolveRegistryAuthorization(
   return registryServesRequest(tokenPublishRegistry, requestUrl)
     ? `Bearer ${token}`
     : undefined
+}
+
+/**
+ * Check whether a registry or its alias serves a request URL.
+ *
+ * `registry.yarnpkg.com` and the public npm registry are alias domains
+ * of the same registry, and Yarn Classic sends its environment token to
+ * both, so a request on either domain is served by the other.
+ *
+ * @param registry Registry URL that may serve the request
+ * @param requestUrl Absolute URL of the registry request
+ * @returns True when the registry or its alias serves the request
+ */
+function registryOrAliasServesRequest(
+  registry: string,
+  requestUrl: string
+): boolean {
+  return getRegistryCredentialAliases(registry).some((candidate) =>
+    registryServesRequest(candidate, requestUrl)
+  )
 }
 
 /**
@@ -278,25 +345,35 @@ async function resolveYarnRegistryAuthorization(
  *
  * Reads the effective `.npmrc` configuration and extracts each
  * candidate registry's bearer token or legacy basic-auth credentials.
- * The npm configuration is read from the package directory, so
- * workspace members resolve their own `.npmrc` credentials while
- * inheriting the workspace's configuration through the npm
- * configuration's ancestor resolution.
+ * npm releases read the package directory's configuration, while pnpm
+ * releases read the directory `pnpm publish` itself reads — the package
+ * directory for pnpm releases before 11, and the pnpm workspace
+ * directory for pnpm 11 and newer.
  *
  * @param context Release context containing environment and working directory
  * @param pkg Target package metadata object
+ * @param packageManager Information about the active package manager
  * @param registries Registry URL candidates, most specific first
  * @returns The authorization header value, or undefined without credentials
  */
 async function resolveNpmRegistryAuthorization(
   context: ReleaseContext,
   pkg: Pick<Package, 'location' | 'name'>,
+  packageManager: Partial<PackageManagerInfo>,
   registries: string[]
 ): Promise<string | undefined> {
   let config
 
   try {
-    config = await loadConfig(packageDirectory(context, pkg), {
+    const packageDir = packageDirectory(context, pkg)
+
+    const configDir = await resolveProjectNpmrcDirectory(
+      context,
+      packageDir,
+      packageManager
+    )
+
+    config = await loadConfig(configDir, {
       env: context.env,
     })
   } catch (error) {

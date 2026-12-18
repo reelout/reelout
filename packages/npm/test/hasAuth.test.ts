@@ -87,6 +87,93 @@ test('returns false when pnpm predates the OIDC version gate on GitHub Actions',
   })
 })
 
+test('reads the pnpm workspace .npmrc for pnpm 11 releases', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await mkdir(path.join(cwd, 'packages/a'), { recursive: true })
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+    await writeFile(
+      path.join(cwd, 'packages/a/package.json'),
+      JSON.stringify({ name: '@foo/a', version: '1.0.0' })
+    )
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '@foo:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=root-token\n'
+    )
+
+    expect(
+      await hasAuth(
+        context,
+        { location: 'packages/a', name: '@foo/a' },
+        { ...pnpm1, version: '11.0.0' }
+      )
+    ).toBe(true)
+  })
+})
+
+test('reads the pnpm workspace .npmrc for pnpm 10 releases without a member .npmrc', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await mkdir(path.join(cwd, 'packages/a'), { recursive: true })
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+    await writeFile(
+      path.join(cwd, 'packages/a/package.json'),
+      JSON.stringify({ name: '@foo/a', version: '1.0.0' })
+    )
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '@foo:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=root-token\n'
+    )
+
+    expect(
+      await hasAuth(
+        context,
+        { location: 'packages/a', name: '@foo/a' },
+        { ...pnpm1, version: '10.0.0' }
+      )
+    ).toBe(true)
+  })
+})
+
+test('ignores a pnpm 11 member .npmrc like pnpm itself does', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    await mkdir(path.join(cwd, 'packages/a'), { recursive: true })
+    await writeFile(
+      path.join(cwd, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n'
+    )
+    await writeFile(
+      path.join(cwd, 'packages/a/package.json'),
+      JSON.stringify({ name: '@foo/a', version: '1.0.0' })
+    )
+    await writeFile(
+      path.join(cwd, 'packages/a/.npmrc'),
+      '@foo:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=member-token\n'
+    )
+
+    expect(
+      await hasAuth(
+        context,
+        { location: 'packages/a', name: '@foo/a' },
+        { ...pnpm1, version: '11.0.0' }
+      )
+    ).toBe(false)
+  })
+})
+
 test('returns true when GitHub Actions issues the OIDC request tokens for npm', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.env = {
@@ -498,9 +585,38 @@ test('returns true when Yarn Classic .npmrc defines an authentication token for 
 
     const npmrc = path.join(cwd, '.npmrc')
 
+    context.env = { NPM_TOKEN: 'mock-token' }
+
     await writeFile(npmrc, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}')
 
     expect(await hasAuth(context, pkg1, yarn1)).toBe(true)
+  })
+})
+
+test('reads a Yarn Classic ancestor .npmrc token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = {}
+
+    const member = path.join(cwd, 'packages/a')
+
+    await mkdir(member, { recursive: true })
+    await writeFile(
+      path.join(member, 'package.json'),
+      JSON.stringify({ name: 'a', version: '1.0.0' })
+    )
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      'registry=https://npm.example.com/\n//npm.example.com/:_authToken=file-token\n'
+    )
+
+    expect(
+      await hasAuth(
+        context,
+        { location: 'packages/a', name: 'a' },
+        { isYarnClassic: true }
+      )
+    ).toBe(true)
   })
 })
 

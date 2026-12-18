@@ -140,7 +140,7 @@ async function initializeReleaseRepository(
 ): Promise<void> {
   await initializeGitRepository(cwd, remote)
 
-  await writePackageJson(cwd, manifest)
+  await writePackageJson(cwd, { name: 'mock-package', ...manifest })
   await execGit(cwd, ['add', '.'])
   await execGit(cwd, ['commit', '-m', 'chore: add package.json'])
 
@@ -192,13 +192,13 @@ test('skips npm publishing and GitHub releases while completing the release when
         [
           "v0.1.0 ## Features
 
-        - add index file ([89bdcb0](https://github.com/mock-owner/mock-repo/commit/89bdcb053a8af71f684639372fee6d25f44eb857))",
+        - add index file ([25c4f69](https://github.com/mock-owner/mock-repo/commit/25c4f69bdbd8e5d3989acef8058fc688082fc4aa))",
         ]
       `)
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
-            "[33mPackages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.[39m",
+            "[33mPackages will not be published: no registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/). Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m",
@@ -206,50 +206,50 @@ test('skips npm publishing and GitHub releases while completing the release when
           [
             "Release complete: [1m[32m1 released[39m[22m [90m(1)[39m
 
-        [42m 0.1.0 ← 0.0.0 [49m[90m minor [39m
+        [44m mock-package [49m[42m 0.1.0 ← 0.0.0 [49m[90m minor [39m
 
         [36m## 0.1.0 (2026-01-01)[39m
 
         [36m### Features[39m
 
-        - add index file ([89bdcb0](https://github.com/mock-owner/mock-repo/commit/89bdcb053a8af71f684639372fee6d25f44eb857))
+        - add index file ([25c4f69](https://github.com/mock-owner/mock-repo/commit/25c4f69bdbd8e5d3989acef8058fc688082fc4aa))
         ",
           ],
         ]
       `)
       expect(await readFile(path.join(remote, 'summary.md'), 'utf8'))
         .toMatchInlineSnapshot(`
-        "
-        ## ReelOut Release Report
+          "
+          ## ReelOut Release Report
 
-        **Status:** Success
+          **Status:** Success
 
-        | Package | Version | Type | Tag |
-        | --- | --- | --- | --- |
-        | \`.\` | \`0.1.0\` ← \`0.0.0\` | minor | \`v0.1.0\` |
+          | Package | Version | Type | Tag |
+          | --- | --- | --- | --- |
+          | \`mock-package\` | \`0.1.0\` ← \`0.0.0\` | minor | \`v0.1.0\` |
 
-        <details>
-        <summary>\`.\` 0.1.0</summary>
+          <details>
+          <summary>\`mock-package\` 0.1.0</summary>
 
-        ## 0.1.0 (2026-01-01)
+          ## 0.1.0 (2026-01-01)
 
-        ### Features
+          ### Features
 
-        - add index file ([89bdcb0](https://github.com/mock-owner/mock-repo/commit/89bdcb053a8af71f684639372fee6d25f44eb857))
+          - add index file ([25c4f69](https://github.com/mock-owner/mock-repo/commit/25c4f69bdbd8e5d3989acef8058fc688082fc4aa))
 
-        </details>
-        "
-      `)
+          </details>
+          "
+        `)
     })
   })
 }, 15_000)
 
-test('rejects with the npm configure error before any write-phase mutation when credentials are missing in strict mode', async () => {
+test('rejects with the npm verification error before any write-phase mutation when credentials are missing in strict mode', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeReleaseRepository(remote, cwd, { version: '0.0.0' })
 
-      vi.stubEnv('GITHUB_TOKEN', undefined)
+      vi.stubEnv('GITHUB_TOKEN', 'mock-github-token')
       vi.stubEnv('NPM_ID_TOKEN', undefined)
 
       const logger = vi.fn()
@@ -261,14 +261,14 @@ test('rejects with the npm configure error before any write-phase mutation when 
       await expect(
         executeReleaseWorkflow(context, plugins)
       ).rejects.toMatchInlineSnapshot(
-        '[Error: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.]'
+        `[Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode. Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.]`
       )
 
       expect(context.outcome).toMatchInlineSnapshot(`
         {
-          "error": [Error: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.],
+          "error": [Error: No registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/) in strict mode. Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.],
           "phase": {
-            "hook": "configure",
+            "hook": "verify",
             "plugin": "@reelout/npm",
           },
           "status": "failure",
@@ -314,7 +314,7 @@ test('previews missing credentials without side effects in dry-run', async () =>
       expect(logger.mock.calls).toMatchInlineSnapshot(`
         [
           [
-            "[33mPackages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.[39m",
+            "[33mPackages will not be published: no registry credentials are configured for "mock-package@0.1.0" (https://registry.npmjs.org/). Set NPM_TOKEN or configure ambient registry credentials (".npmrc") for each publish registry.[39m",
           ],
           [
             "Status: [32mSUCCESS[39m [33m(dry run)[39m",
@@ -322,13 +322,13 @@ test('previews missing credentials without side effects in dry-run', async () =>
           [
             "Release complete: [1m[32m1 released[39m[22m [90m(1)[39m
 
-        [42m 0.1.0 ← 0.0.0 [49m[90m minor [39m
+        [44m mock-package [49m[42m 0.1.0 ← 0.0.0 [49m[90m minor [39m
 
         [36m## 0.1.0 (2026-01-01)[39m
 
         [36m### Features[39m
 
-        - add index file ([aefee9d](https://github.com/mock-owner/mock-repo/commit/aefee9d6c916cb8bc54b2f4016f52415a1d5e593))
+        - add index file ([c02179c](https://github.com/mock-owner/mock-repo/commit/c02179cd133e88127331223191a7806065ba09fa))
         ",
           ],
         ]

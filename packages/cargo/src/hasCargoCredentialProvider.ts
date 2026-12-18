@@ -127,6 +127,30 @@ export async function usesCargoTokenProvider(
 }
 
 /**
+ * Determine whether cargo tries the built-in `cargo:token` provider
+ * first.
+ *
+ * Cargo tries the merged global provider list in reverse order, so the
+ * last entry is attempted first; a specific `credential-provider` is the
+ * only entry. When `cargo:token` is attempted first, any configured
+ * token — a blank one included — is reached before another provider can
+ * supply credentials. When another provider is attempted first, it can
+ * satisfy the publish before cargo:token is reached.
+ *
+ * @param context Release context containing working directory,
+ * environment variables, logger, and abort signal
+ * @returns True when cargo attempts cargo:token before every other
+ * provider
+ */
+export async function isCargoTokenProviderTriedFirst(
+  context: CargoRegistryContext
+): Promise<boolean> {
+  const selection = await resolveCredentialProviderSelection(context)
+
+  return selection.at(-1) === BUILTIN_TOKEN_PROVIDER
+}
+
+/**
  * Resolve the credential providers cargo authenticates crates.io with,
  * mirroring cargo's own resolution.
  *

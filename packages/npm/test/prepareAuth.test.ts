@@ -309,6 +309,31 @@ test('rejects with the trusted-publishing remedy when a dead zone pnpm release r
   })
 })
 
+test('rejects a dead zone release whose exchange fell back to the static token', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+
+    context.env = {
+      NPM_TOKEN: 'mock-npm-token',
+      GITHUB_ACTIONS: 'true',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions-v1/mock',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'mock-request-token',
+    }
+
+    markCredentialFallbacks(context, ['a'])
+
+    getPackageManagerVersion.mockResolvedValueOnce('11.5.2')
+
+    await expect(
+      prepareAuth(context, { location: '.', name: 'a' }, { isPnpm: true })
+    ).rejects.toThrow(
+      'NPM_TOKEN could not be injected for pnpm 11.5.2: pnpm 11 releases before 11.6.0 read no URL-scoped environment credentials, so configure the token in an .npmrc file or upgrade pnpm to 11.6.0 or newer, then retry the release.'
+    )
+  })
+})
+
 test('skips the injection when the pnpm exchange covers a dead zone release', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
@@ -385,7 +410,7 @@ test('returns npm configuration environment variables when package manager is cl
     expect(env).toMatchInlineSnapshot(`
       {
         "NPM_AUTH_TOKEN": "mock-npm-token",
-        "npm_config_//registry.npmjs.org/:_authToken": "mock-npm-token",
+        "npm_config_//registry.yarnpkg.com/:_authToken": "mock-npm-token",
       }
     `)
   })
@@ -407,7 +432,7 @@ test('returns YARN_NPM_AUTH_TOKEN environment variable when package manager is y
   })
 })
 
-test('skips YARN_NPM_AUTH_TOKEN injection when the publish registry is outside the Yarn defaults', async () => {
+test('injects YARN_NPM_AUTH_TOKEN for a publish registry outside the Yarn defaults', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
@@ -424,85 +449,20 @@ test('skips YARN_NPM_AUTH_TOKEN injection when the publish registry is outside t
       })
     )
 
-    expect(
-      await prepareAuth(context, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
+    await using env = await prepareAuth(context, pkg1, { isYarnBerry: true })
+
+    expect(env).toMatchInlineSnapshot(`
+      {
+        "YARN_NPM_AUTH_TOKEN": "mock-npm-token",
+      }
+    `)
 
     expect(
       logger.mock.calls.filter(
         ([message]) =>
-          typeof message === 'string' &&
-          message.includes(
-            'NPM_TOKEN was not injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.'
-          )
+          typeof message === 'string' && message.includes('NPM_TOKEN was not')
       )
-    ).toHaveLength(1)
-  })
-})
-
-test('warns about an unmatched publish registry only once per registry', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
-
-    context.cwd = cwd
-
-    context.env = { NPM_TOKEN: 'mock-npm-token' }
-
-    await writeFile(
-      path.join(cwd, 'package.json'),
-      JSON.stringify({
-        name: 'a',
-        version: '1.2.3',
-        publishConfig: { registry: 'https://registry.npmmirror.com' },
-      })
-    )
-
-    expect(
-      await prepareAuth(context, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
-
-    expect(
-      await prepareAuth(context, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
-
-    expect(
-      logger.mock.calls.filter(
-        ([message]) =>
-          typeof message === 'string' &&
-          message.includes(
-            'NPM_TOKEN was not injected for "https://registry.npmmirror.com/": Yarn Berry would apply it to every registry without its own credentials.'
-          )
-      )
-    ).toHaveLength(1)
-  })
-})
-
-test('records why the unmatched publish registry skipped the YARN_NPM_AUTH_TOKEN injection', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const context = createMockContext()
-
-    context.cwd = cwd
-
-    context.env = { NPM_TOKEN: 'mock-npm-token' }
-
-    await writeFile(
-      path.join(cwd, 'package.json'),
-      JSON.stringify({
-        name: 'a',
-        version: '1.2.3',
-        publishConfig: { registry: 'https://npm.pkg.github.com' },
-      })
-    )
-
-    expect(
-      await prepareAuth(context, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
-
-    expect(
-      getTokenInjectionFailure(context, 'https://npm.pkg.github.com/')
-    ).toBe(
-      `NPM_TOKEN could not be injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.`
-    )
+    ).toHaveLength(0)
   })
 })
 
@@ -799,49 +759,6 @@ test('scopes credential fallback marks to one release context', () => {
   expect(isCredentialFallback(other, 'b')).toBe(false)
 })
 
-test('warns about an unmatched publish registry once per release context', async () => {
-  await temporaryDirectoryTask(async (cwd) => {
-    const first = createMockContext()
-
-    const second = createMockContext()
-
-    first.cwd = cwd
-
-    second.cwd = cwd
-
-    first.env = { NPM_TOKEN: 'mock-npm-token' }
-
-    second.env = { NPM_TOKEN: 'mock-npm-token' }
-
-    await writeFile(
-      path.join(cwd, 'package.json'),
-      JSON.stringify({
-        name: 'a',
-        version: '1.2.3',
-        publishConfig: { registry: 'https://registry.npmmirror.com' },
-      })
-    )
-
-    expect(
-      await prepareAuth(first, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
-
-    expect(
-      await prepareAuth(second, pkg1, { isYarnBerry: true })
-    ).toBeUndefined()
-
-    expect(
-      logger.mock.calls.filter(
-        ([message]) =>
-          typeof message === 'string' &&
-          message.includes(
-            'NPM_TOKEN was not injected for "https://registry.npmmirror.com/": Yarn Berry would apply it to every registry without its own credentials.'
-          )
-      )
-    ).toHaveLength(2)
-  })
-})
-
 test('warns once per registry when ambient registry credentials shadow the configured NPM_TOKEN', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
@@ -891,7 +808,7 @@ test("warns that Yarn Classic's YARN_AUTH_TOKEN environment registry token shado
         ([message]) =>
           typeof message === 'string' &&
           message.includes(
-            `NPM_TOKEN is configured, but Yarn Classic's YARN_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+            `NPM_TOKEN is configured, but Yarn Classic's YARN_AUTH_TOKEN environment registry token for "https://registry.yarnpkg.com/" takes precedence: the release publishes with the environment registry token.`
           )
       )
     ).toHaveLength(1)
@@ -928,7 +845,7 @@ test("warns that Yarn Classic's NPM_AUTH_TOKEN fallback shadows the configured N
         ([message]) =>
           typeof message === 'string' &&
           message.includes(
-            `NPM_TOKEN is configured, but Yarn Classic's NPM_AUTH_TOKEN environment registry token for "https://registry.npmjs.org/" takes precedence: the release publishes with the environment registry token.`
+            `NPM_TOKEN is configured, but Yarn Classic's NPM_AUTH_TOKEN environment registry token for "https://registry.yarnpkg.com/" takes precedence: the release publishes with the environment registry token.`
           )
       )
     ).toHaveLength(1)
@@ -960,7 +877,7 @@ test('keeps naming ambient registry credentials when they outrank the Yarn Class
         ([message]) =>
           typeof message === 'string' &&
           message.includes(
-            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.npmjs.org/" take precedence: the release publishes with the ambient credentials.'
+            'NPM_TOKEN is configured, but ambient registry credentials for "https://registry.yarnpkg.com/" take precedence: the release publishes with the ambient credentials.'
           )
       )
     ).toHaveLength(1)

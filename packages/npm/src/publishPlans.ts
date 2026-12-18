@@ -126,6 +126,38 @@ export async function publishPlans(
             )
           }
 
+          // The staged retry can be rejected because the version was
+          // published concurrently. Verify the concurrent publication the
+          // same way the direct publish's rejection is verified, so a
+          // published package is not reported as unpublished.
+          if (isAlreadyPublishedRejection(stageFailure)) {
+            let recovered: AlreadyPublishedRecovery
+
+            try {
+              recovered = await recoverFromAlreadyPublishedRejection(
+                context,
+                plan,
+                packageManager
+              )
+            } catch (recoveryFailure) {
+              throw recoveredPublicationFailure(
+                plan,
+                unpublished,
+                recoveryFailure
+              )
+            }
+
+            if (recovered === 'recovered') {
+              continue
+            }
+
+            // The recovery could not establish that the rejected version
+            // was published, so rethrow the staged rejection without the
+            // naming, the same way the direct publish's rejection is
+            // rethrown.
+            throw stageFailure
+          }
+
           throw partwayFailure(plan, unpublished, stageFailure)
         }
       } else if (isAlreadyPublishedRejection(error)) {

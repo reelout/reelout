@@ -7,6 +7,12 @@ const NPM_REGISTRY_HOST = 'registry.npmjs.org'
 /** Host of the public npm registry's pure alias domain. */
 const YARN_REGISTRY_HOST = 'registry.yarnpkg.com'
 
+/** URL of the public npm registry. */
+export const DEFAULT_REGISTRY = `https://${NPM_REGISTRY_HOST}/`
+
+/** URL of the public npm registry's pure alias domain. */
+export const DEFAULT_YARN_REGISTRY = `https://${YARN_REGISTRY_HOST}/`
+
 /**
  * Normalize a registry URL string.
  *

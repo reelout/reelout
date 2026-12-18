@@ -10,6 +10,7 @@ import { getAuthTokenKey } from './getAuthTokenKey'
 import {
   hasAuth,
   prefersConfiguredYarnAuth,
+  resolveConfiguredAuth,
   usesOidcTrustedPublishing,
 } from './hasAuth'
 import type { PackageManagerInfo } from './inspectPackageManager'
@@ -34,8 +35,11 @@ import {
   prepareYarnClassicEnv,
   type PrepareAuthEnv,
 } from './prepareAuth'
-import { readPackageJson } from './readPackageJson'
-import { resolvePublishRegistry } from './resolvePublishRegistry'
+import { manifestPinsPublishRegistry } from './manifestPinsPublishRegistry'
+import {
+  resolveProjectNpmrcDirectory,
+  resolvePublishRegistry,
+} from './resolvePublishRegistry'
 import {
   hasVerifiedRegistryCredentials,
   markVerifiedRegistryCredentials,
@@ -48,8 +52,12 @@ import {
  * - `allowed`: the registry credentials can publish the package.
  * - `denied`: the registry credentials cannot publish the package.
  * - `unknown`: publish permission could not be determined.
+ * - `unauthenticated`: no registry credentials are configured for the
+ *   plan's registry and OIDC trusted publishing does not authenticate
+ *   it, so the publish cannot authenticate at all.
  */
-export type PublishAccessVerdict = 'allowed' | 'denied' | 'unknown'
+export type PublishAccessVerdict =
+  'allowed' | 'denied' | 'unknown' | 'unauthenticated'
 
 /**
  * Fail the release when a registry lookup rejects the configured
@@ -126,7 +134,9 @@ type PackumentResult =
  * invalid token fails the release before anything is published instead of
  * surfacing mid-run, after earlier packages were already published. Returns
  * `allowed` when the registry grants the identity publish access, `denied`
- * when the registry shows no publish access, and `unknown` when permission
+ * when the registry shows no publish access, `unauthenticated` when the
+ * plan's registry has no configured credentials and OIDC trusted
+ * publishing does not authenticate it, and `unknown` when permission
  * cannot be determined (OIDC trusted publishing on the public npm registry,
  * network failures, or unsupported registries). Plans whose trusted
  * publishing fell back to `NPM_TOKEN` or ambient registry credentials are
@@ -136,7 +146,9 @@ type PackumentResult =
  * any publish, while `unknown` verdicts only warn because the registry
  * rejects unauthorized publishes on its own — except for plans whose trusted
  * publishing `verifyTrustedPublishing` already verified, which stay silent.
- * Incomplete plans and plans from other plugins are skipped.
+ * `unauthenticated` verdicts are returned for the caller to fail or skip
+ * the release before any publish. Incomplete plans and plans from other
+ * plugins are skipped.
  *
  * @param context Release context containing environment and working directory
  * @param plans Release plans to verify
@@ -221,17 +233,19 @@ export async function verifyPublishAccess(
 /**
  * Determine a single plan's publish access verdict on its resolved registry.
  *
- * Skips with an unknown verdict when no credentials exist for the plan's
- * registry, fetches the registry's package metadata, and applies the layered
- * permission checks: maintainer membership, scoped collaborator and team
- * access, organization or personal-scope membership for new packages, and
+ * Reports the plan unauthenticated when no credentials exist for its
+ * registry, otherwise fetches the registry's package metadata, and applies
+ * the layered permission checks: maintainer membership, scoped collaborator
+ * and team access, organization or personal-scope membership for new
+ * packages, and
  * a `whoami` credential validation for new unscoped packages, which
  * fail-closes the release on rejected credentials before any publish.
  * Refreshes whether the spawned npm CLI shares the credentials the plan
  * publishes with, since ambient credentials can shadow an injected token.
- * Yarn Classic's environment registry token is mapped onto the npm CLI's
- * registry token key whenever no token was injected, so the spawned
- * commands authenticate with the credentials Yarn Classic publishes with.
+ * Yarn Classic's file or environment registry credential is mapped onto
+ * the npm CLI's registry token key whenever no token was injected, so the
+ * spawned commands authenticate with the credentials Yarn Classic
+ * publishes with.
  *
  * @param check Shared verification state for the release
  * @param plan The release plan to verify
@@ -248,19 +262,27 @@ async function checkPlan(
   const { context, packageManager } = check
 
   if (!injectToken && !(await hasAuth(context, plan.package, packageManager))) {
-    return 'unknown'
+    return 'unauthenticated'
   }
 
   const preparedEnv = injectToken
     ? await prepareAuth(context, plan.package, packageManager)
     : undefined
 
-  // Yarn Classic reads its registry token straight from the environment,
-  // while the npm CLI these checks spawn resolves registry credentials only
-  // from npm configuration, so the environment token is mapped onto the npm
-  // CLI's registry token key whenever no token was injected — because none
-  // was configured, or ambient credentials kept `prepareAuth` from
-  // injecting one.
+  // Yarn Classic's credential can come from its `.npmrc` files or from
+  // its environment token. Resolve the source separately so a rejected
+  // lookup reports the credential that actually failed instead of
+  // blaming the environment token for a rejected file credential.
+  const yarnClassicSource = packageManager.isYarnClassic
+    ? await resolveConfiguredAuth(context, plan.package, packageManager)
+    : undefined
+
+  // Yarn Classic resolves its registry credential from its `.npmrc` files
+  // and ancestors, or its environment token, while the npm CLI these checks
+  // spawn resolves registry credentials only from npm configuration, so the
+  // credential is mapped onto the npm CLI's registry token key whenever no
+  // token was injected — because none was configured, or ambient credentials
+  // kept `prepareAuth` from injecting one.
   await using env =
     preparedEnv !== undefined
       ? preparedEnv
@@ -269,23 +291,31 @@ async function checkPlan(
         : undefined
 
   // The spawned lookups test the injected `NPM_TOKEN`, Yarn Classic's
-  // environment registry token, or the ambient registry credentials, in
-  // that order, so a rejected lookup reports the credentials that
-  // actually failed.
+  // file or environment registry credential, or the ambient registry
+  // credentials, in that order, so a rejected lookup reports the
+  // credentials that actually failed.
   markTestedCredentialSource(
     context,
     registry,
     preparedEnv !== undefined
       ? 'injected'
-      : env !== undefined
-        ? 'yarn-classic-env'
-        : 'ambient'
+      : (yarnClassicSource ??
+          (env !== undefined ? 'yarn-classic-env' : 'ambient'))
   )
 
   check.npmCliSharesCredentials =
     env !== undefined || !packageManager.isYarnBerry
 
   const packageDir = packageDirectory(context, plan.package)
+
+  // npm CLI queries resolve their project configuration from their
+  // working directory. pnpm 11 and newer read the project `.npmrc` from
+  // the pnpm workspace directory, so the spawned npm queries run there
+  // too; pnpm releases before 11 resolve the same directory `pnpm
+  // publish` reads.
+  const npmCliCwd = packageManager.isPnpm
+    ? await resolveProjectNpmrcDirectory(context, packageDir, packageManager)
+    : packageDir
 
   const packument = await fetchPackument(check, plan, registry, packageDir, env)
 
@@ -315,7 +345,7 @@ async function checkPlan(
       scope,
       identity,
       registry,
-      packageDir,
+      npmCliCwd,
       env
     )
   }
@@ -341,7 +371,7 @@ async function checkPlan(
     plan,
     identity,
     registry,
-    packageDir,
+    npmCliCwd,
     env
   )
 }
@@ -470,32 +500,6 @@ async function fetchPackument(
 }
 
 /**
- * Determine whether the plan's manifest pins the publish registry.
- *
- * `yarn npm whoami --scope` resolves the scope registry and skips the
- * manifest's `publishConfig.registry`, so the flag is only passed while
- * the manifest leaves the publish registry to the scope settings.
- *
- * @param context Release context containing environment and working directory
- * @param plan The release plan whose manifest is inspected
- * @returns True if the manifest sets `publishConfig.registry`, otherwise false
- */
-async function manifestPinsPublishRegistry(
-  context: ReleaseContext,
-  plan: CompleteReleasePlan
-): Promise<boolean> {
-  try {
-    const packageJson = await readPackageJson(
-      packageDirectory(context, plan.package)
-    )
-
-    return Boolean(packageJson.publishConfig?.registry)
-  } catch {
-    return false
-  }
-}
-
-/**
  * Resolve the registry identity of the configured credentials, cached per
  * registry and package directory and, for Yarn Berry, package scope.
  *
@@ -506,9 +510,9 @@ async function manifestPinsPublishRegistry(
  * `--publish` flag; scoped packages also pass `--scope` to prefer scope
  * credentials, unless the manifest pins `publishConfig.registry`, which
  * `--scope` would skip. npm and pnpm also read per-package `.npmrc` and
- * `publishConfig` settings from the working directory. A successful
- * `whoami` records the registry's credentials as validated for the
- * release, so later registry lookups treat that registry's
+ * `publishConfig` settings from the working directory. A `whoami` that
+ * names the registry user records the registry's credentials as validated
+ * for the release, so later registry lookups treat that registry's
  * authentication errors as reports about the requested package instead
  * of rejected credentials. Credential rejections fail the release,
  * while other failures and unusable output resolve to undefined so
@@ -550,7 +554,9 @@ async function resolveIdentity(
 
       if (
         scope !== null &&
-        !(await manifestPinsPublishRegistry(context, plan))
+        !(await manifestPinsPublishRegistry(
+          packageDirectory(context, plan.package)
+        ))
       ) {
         args.push('--scope', scope)
       }
@@ -574,12 +580,18 @@ async function resolveIdentity(
       )
     }
 
-    markVerifiedRegistryCredentials(context, registry)
-
     const candidate = stdout.trim().split('\n')[0]?.trim() ?? ''
 
     identity =
       candidate.length > 0 && !/\s/.test(candidate) ? candidate : undefined
+
+    // A `whoami` that exits successfully without naming a user does not
+    // validate the registry's credentials: a registry that answers a
+    // missing package with an authentication error would otherwise be
+    // treated as reporting a missing package.
+    if (identity !== undefined) {
+      markVerifiedRegistryCredentials(context, registry)
+    }
   } catch (error) {
     if (isAuthenticatedRequestRejected(error)) {
       throw await credentialRejectionError(
@@ -670,7 +682,7 @@ async function queryNpmCli(
  * @param plan The release plan whose package is checked
  * @param identity The registry username of the configured credentials
  * @param registry The plan's resolved publish registry
- * @param packageDir The plan's package directory
+ * @param packageDir Directory the npm CLI queries run from
  * @param env Prepared authentication environment, if credentials are injected
  * @returns The plan's publish access verdict
  */
@@ -753,7 +765,7 @@ async function checkCollaborators(
  * @param team The team identifier, in `<scope>:<team>` format
  * @param identity The registry username of the configured credentials
  * @param registry The plan's resolved publish registry
- * @param packageDir The plan's package directory
+ * @param packageDir Directory the npm CLI queries run from
  * @param npmEnv Environment for the spawned npm CLI
  * @returns True for members, false for non-members, or undefined when the
  * member list could not be retrieved or parsed
@@ -801,7 +813,7 @@ async function checkTeamMembership(
  * @param scope The package's scope name, without the `@` prefix
  * @param identity The registry username of the configured credentials
  * @param registry The plan's resolved publish registry
- * @param packageDir The plan's package directory
+ * @param packageDir Directory the npm CLI queries run from
  * @param env Prepared authentication environment, if credentials are injected
  * @returns The plan's publish access verdict
  */
@@ -841,10 +853,10 @@ async function checkOrgRoster(
  * registry token key so the spawned commands authenticate identically. The
  * mapping never overwrites a token key the prepared environment already
  * carries: it holds the injected token itself for npm, pnpm, and Yarn
- * Classic, and for Yarn Classic it can hold the environment registry token
- * that outranks the configured `NPM_TOKEN`, which must keep authenticating
- * the queries so they match the `whoami` lookup spawned with the same
- * environment.
+ * Classic, and for Yarn Classic it can hold the file or environment
+ * registry credential that outranks the configured `NPM_TOKEN`, which must
+ * keep authenticating the queries so they match the `whoami` lookup
+ * spawned with the same environment.
  *
  * @param check Shared verification state for the release
  * @param registry The publish registry the commands run against
@@ -858,11 +870,20 @@ function buildNpmEnv(
 ): NodeJS.ProcessEnv {
   const token = check.context.env.NPM_TOKEN?.trim()
   const tokenKey = `npm_config_${getAuthTokenKey(registry)}`
+  const authKeyPrefix = tokenKey.slice(0, -':_authToken'.length)
+  const envCarriesFileCredential =
+    env !== undefined &&
+    (env[`${authKeyPrefix}:_auth`] !== undefined ||
+      env[`${authKeyPrefix}:username`] !== undefined ||
+      env[`${authKeyPrefix}:_password`] !== undefined)
 
   return {
     ...check.context.env,
     ...env,
-    ...(env !== undefined && token && env[tokenKey] === undefined
+    ...(env !== undefined &&
+    token &&
+    env[tokenKey] === undefined &&
+    !envCarriesFileCredential
       ? { [tokenKey]: token }
       : {}),
   }

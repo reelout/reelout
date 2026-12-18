@@ -200,3 +200,57 @@ test('does not name private plans as unpublished', async () => {
     )
   ).rejects.toBe(publishError)
 })
+
+const stageRequiredError = (): Error =>
+  new Error(
+    'Command failed\nnpm error code E_STAGE_REQUIRED\nnpm error 403 Forbidden'
+  )
+
+const alreadyPublishedError = (): Error =>
+  new Error('You cannot publish over the previously published versions: 1.2.3.')
+
+test('recovers a staged fallback rejected because the version was published concurrently', async () => {
+  context.plans = [createPlan('a')]
+
+  isAlreadyPublishedRejection.mockReturnValue(true)
+
+  publishPackage
+    .mockRejectedValueOnce(stageRequiredError())
+    .mockRejectedValueOnce(alreadyPublishedError())
+
+  recoverFromAlreadyPublishedRejection.mockResolvedValue('recovered')
+
+  const staged = await publishPlans(
+    context,
+    PLUGIN_NAME,
+    packageManager,
+    {},
+    new Set()
+  )
+
+  expect(staged).toEqual([])
+  expect(recoverFromAlreadyPublishedRejection).toHaveBeenCalledWith(
+    context,
+    createPlan('a'),
+    packageManager
+  )
+  expect(publishPackage).toHaveBeenCalledTimes(2)
+})
+
+test('rethrows the staged rejection when the concurrent publication cannot be verified', async () => {
+  context.plans = [createPlan('a')]
+
+  isAlreadyPublishedRejection.mockReturnValue(true)
+
+  publishPackage
+    .mockRejectedValueOnce(stageRequiredError())
+    .mockRejectedValueOnce(alreadyPublishedError())
+
+  recoverFromAlreadyPublishedRejection.mockResolvedValue('unverifiable')
+
+  await expect(
+    publishPlans(context, PLUGIN_NAME, packageManager, {}, new Set())
+  ).rejects.toThrow(
+    'You cannot publish over the previously published versions: 1.2.3.'
+  )
+})

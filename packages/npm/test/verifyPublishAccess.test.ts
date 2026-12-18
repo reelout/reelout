@@ -1117,7 +1117,7 @@ test('rejects when the on-demand credential validation reports rejected credenti
   })
 })
 
-test('rejects with the unmatched registry diagnosis when the Yarn Berry metadata lookup reports rejected credentials', async () => {
+test('reports the injected NPM_TOKEN when the Yarn Berry metadata lookup rejects it', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const context = createMockContext()
 
@@ -1146,7 +1146,7 @@ test('rejects with the unmatched registry diagnosis when the Yarn Berry metadata
     ).catch((err: unknown) => err)
 
     expect(error).toMatchInlineSnapshot(
-      `[Error: NPM_TOKEN could not be injected for "https://npm.pkg.github.com/": Yarn Berry would apply it to every registry without its own credentials.]`
+      `[Error: The injected NPM_TOKEN is invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })
@@ -1353,7 +1353,7 @@ test('warns when the identity lookup returns no username', async () => {
 test('warns for every package without running commands when only OIDC tokens are available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = { GITHUB_ACTIONS: 'true', NPM_ID_TOKEN: 'mock-id-token' }
 
     const first = createPlan({ name: 'a' })
     const second = createPlan({ name: 'b', version: '2.0.0' })
@@ -1361,7 +1361,7 @@ test('warns for every package without running commands when only OIDC tokens are
     const verdicts = await verifyPublishAccess(
       context,
       [first, second],
-      createPackageManager('npm')
+      createPackageManager('npm', false, '11.5.1')
     )
 
     expect(verdicts.get(first)).toBe('unknown')
@@ -1465,7 +1465,7 @@ test('checks NPM_TOKEN credentials for plans on other registries when OIDC token
   })
 })
 
-test('warns for plans on other registries without credentials when only OIDC tokens are available', async () => {
+test('reports plans on other registries without credentials as unauthenticated when only OIDC tokens are available', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = { NPM_ID_TOKEN: 'mock-id-token' }
@@ -1487,23 +1487,16 @@ test('warns for plans on other registries without credentials when only OIDC tok
       createPackageManager('npm')
     )
 
-    expect(verdicts.get(plan)).toBe('unknown')
+    expect(verdicts.get(plan)).toBe('unauthenticated')
     expect(execCommand).not.toHaveBeenCalled()
-
-    expect(
-      warnCalls().filter((message) =>
-        message.includes(
-          'Could not verify publish permission for "a@1.2.3": the registry will reject the publish if access is missing.'
-        )
-      )
-    ).toHaveLength(1)
+    expect(permissionWarnings()).toHaveLength(0)
   })
 })
 
 test('stays silent for plans whose trusted publishing was already verified', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = { GITHUB_ACTIONS: 'true', NPM_ID_TOKEN: 'mock-id-token' }
 
     await writeFile(
       path.join(cwd, 'package.json'),
@@ -1515,7 +1508,7 @@ test('stays silent for plans whose trusted publishing was already verified', asy
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('npm'),
+      createPackageManager('npm', false, '11.5.1'),
       PLUGIN_NAME,
       new Set([plan])
     )
@@ -1529,7 +1522,7 @@ test('stays silent for plans whose trusted publishing was already verified', asy
 test('warns for plans missing from the verified trusted publishing set', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
-    context.env = { NPM_ID_TOKEN: 'mock-id-token' }
+    context.env = { GITHUB_ACTIONS: 'true', NPM_ID_TOKEN: 'mock-id-token' }
 
     await writeFile(
       path.join(cwd, 'package.json'),
@@ -1542,7 +1535,7 @@ test('warns for plans missing from the verified trusted publishing set', async (
     const verdicts = await verifyPublishAccess(
       context,
       [plan],
-      createPackageManager('npm'),
+      createPackageManager('npm', false, '11.5.1'),
       PLUGIN_NAME,
       new Set([verified])
     )
@@ -1704,7 +1697,7 @@ test('warns without running commands when a Yarn Berry scope resolves through a 
   })
 })
 
-test('warns without running commands when no registry credentials are available', async () => {
+test('reports a plan without registry credentials as unauthenticated', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     context.cwd = cwd
     context.env = {}
@@ -1717,8 +1710,8 @@ test('warns without running commands when no registry credentials are available'
       createPackageManager('npm')
     )
 
-    expect(verdicts.get(plan)).toBe('unknown')
-    expect(permissionWarnings()).toHaveLength(1)
+    expect(verdicts.get(plan)).toBe('unauthenticated')
+    expect(permissionWarnings()).toHaveLength(0)
     expect(execCommand).not.toHaveBeenCalled()
   })
 })
@@ -2285,8 +2278,8 @@ test('probes with npm view and resolves the identity with npm whoami for Yarn Cl
     expect(verdicts.get(plan)).toBe('allowed')
 
     expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
-      ['npm', ['whoami', '--registry', NPMJS]],
+      ['npm', ['view', 'a', '--json', '--registry', YARNPKG]],
+      ['npm', ['whoami', '--registry', YARNPKG]],
     ])
   })
 })
@@ -2342,8 +2335,8 @@ test('allows a new unscoped package when Yarn Classic reports it as missing', as
     expect(verdicts.get(plan)).toBe('allowed')
 
     expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
-      ['npm', ['whoami', '--registry', NPMJS]],
+      ['npm', ['view', 'a', '--json', '--registry', YARNPKG]],
+      ['npm', ['whoami', '--registry', YARNPKG]],
     ])
   })
 })
@@ -2369,11 +2362,11 @@ test('maps the Yarn Classic environment token onto every npm CLI probe', async (
     expect(verdicts.get(plan)).toBe('allowed')
 
     expect(execCommand.mock.calls.map((call) => [call[0], call[1]])).toEqual([
-      ['npm', ['view', 'a', '--json', '--registry', NPMJS]],
-      ['npm', ['whoami', '--registry', NPMJS]],
+      ['npm', ['view', 'a', '--json', '--registry', YARNPKG]],
+      ['npm', ['whoami', '--registry', YARNPKG]],
     ])
 
-    const tokenKey = 'npm_config_//registry.npmjs.org/:_authToken'
+    const tokenKey = 'npm_config_//registry.yarnpkg.com/:_authToken'
 
     for (const call of execCommand.mock.calls) {
       expect(call[2]?.env?.[tokenKey]).toBe('mock-yarn-token')
@@ -2406,19 +2399,19 @@ test('keeps the Yarn Classic environment token authenticating the collaborator l
     expect(verdicts.get(plan)).toBe('allowed')
 
     expect(execCommand.mock.calls.map((call) => call[1])).toEqual([
-      ['view', '@scope/pkg', '--json', '--registry', NPMJS],
-      ['whoami', '--registry', NPMJS],
+      ['view', '@scope/pkg', '--json', '--registry', YARNPKG],
+      ['whoami', '--registry', YARNPKG],
       [
         'access',
         'ls-collaborators',
         '@scope/pkg',
         '--json',
         '--registry',
-        NPMJS,
+        YARNPKG,
       ],
     ])
 
-    const tokenKey = 'npm_config_//registry.npmjs.org/:_authToken'
+    const tokenKey = 'npm_config_//registry.yarnpkg.com/:_authToken'
 
     for (const call of execCommand.mock.calls) {
       expect(call[2]?.env?.[tokenKey]).toBe('mock-yarn-token')
@@ -2445,6 +2438,74 @@ test('reports the Yarn Classic environment token when the registry metadata look
 
     expect(error).toMatchInlineSnapshot(
       `[Error: The YARN_AUTH_TOKEN or NPM_AUTH_TOKEN environment registry token is invalid or expired.]`
+    )
+    expect((error as Error).cause).toBe(requestError)
+  })
+})
+
+test('does not add the configured NPM_TOKEN beside a Yarn Classic file credential', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+    context.env = { NPM_TOKEN: 'shadowed-npm-token' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_auth=bW9jay11c2VyOm1vY2stcGFzc3dvcmQ=\n'
+    )
+
+    const plan = createPlan({ name: 'a' })
+
+    mockRegistry({
+      whoami: 'mock-user',
+      packument: maintainedBy('mock-user'),
+    })
+
+    const verdicts = await verifyPublishAccess(
+      context,
+      [plan],
+      createPackageManager('yarn')
+    )
+
+    expect(verdicts.get(plan)).toBe('allowed')
+
+    for (const call of execCommand.mock.calls) {
+      expect(call[2]?.env?.['npm_config_//registry.yarnpkg.com/:_auth']).toBe(
+        'bW9jay11c2VyOm1vY2stcGFzc3dvcmQ='
+      )
+      expect(
+        call[2]?.env?.['npm_config_//registry.yarnpkg.com/:_authToken']
+      ).toBeUndefined()
+    }
+  })
+})
+
+test('reports a Yarn Classic file credential when the registry rejects it', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = {}
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      '//registry.npmjs.org/:_authToken=mock-expired-file-token\n'
+    )
+
+    const requestError = unauthorizedError('whoami')
+
+    mockRegistry({
+      whoami: requestError,
+      packument: unauthorizedError('view a'),
+    })
+
+    const error: unknown = await verifyPublishAccess(
+      context,
+      [createPlan({ name: 'a' })],
+      createPackageManager('yarn')
+    ).catch((err: unknown) => err)
+
+    expect(error).toMatchInlineSnapshot(
+      `[Error: The ambient registry credentials are invalid or expired.]`
     )
     expect((error as Error).cause).toBe(requestError)
   })

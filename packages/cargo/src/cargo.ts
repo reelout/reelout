@@ -17,6 +17,7 @@ import { assertNoCratesIoSourceReplacement } from './assertNoCratesIoSourceRepla
 import { bumpCargoManifests } from './bumpCargoManifests'
 import {
   hasCargoCredentialProvider,
+  isCargoTokenProviderTriedFirst,
   usesCargoTokenProvider,
 } from './hasCargoCredentialProvider'
 import { hasCargoCommand } from './hasCargoCommand'
@@ -85,13 +86,14 @@ export interface PluginOptions {
  *   with no token injected; otherwise a pre-issued `CARGO_ID_TOKEN` or
  *   `CRATES_IO_ID_TOKEN`, or a GitHub Actions OIDC token pair, falls back
  *   to OIDC trusted publishing. A blank token — defined but empty in the
- *   environment, the credentials file, or a configuration file —
- *   follows the same chain as a missing one, so a credential provider
- *   or trusted publishing still authenticates the release; only the
- *   terminal failure or skip differs, naming the source whose blank
- *   value shadows the lower-precedence tokens, the way cargo's
- *   configuration merging keeps it. Repositories without a
- *   root `Cargo.toml` leave the plugin inactive.
+ *   environment, the credentials file, or a configuration file — is a
+ *   credential configuration error when cargo tries its `cargo:token`
+ *   provider first, because cargo may return the blank value and stop
+ *   its provider chain there; the failure or skip names the blank
+ *   source. A specific provider other than `cargo:token` makes cargo
+ *   ignore the token entirely, and trusted publishing replaces it with
+ *   the exchanged `CARGO_REGISTRY_TOKEN`, so both continue. Repositories
+ *   without a root `Cargo.toml` leave the plugin inactive.
  * - `discover`: Discovers the crates of the Cargo workspace, filters them
  *   against the `filter` patterns, and loads crate metadata into context.
  * - `verify`: Skips when the plugin is inactive, the configure stage
@@ -113,10 +115,12 @@ export interface PluginOptions {
  * - `publish`: Checks each planned crate against the sparse index
  *   (skipping identical content, failing on different or unverifiable
  *   content, and failing before anything is published when the index
- *   cannot be read), then asserts the pending publishes against the
- *   crates.io rate limits, warning when a non-strict release may
- *   exceed one and failing a strict release before anything is
- *   published, then publishes the remaining crates with
+ *   cannot be read), then asserts token- and provider-authenticated
+ *   releases against the crates.io per-user rate limits, warning when
+ *   a non-strict release may exceed one and failing a strict release
+ *   before anything is published (trusted-publishing releases skip
+ *   those buckets, which carry no user id), then publishes the
+ *   remaining crates with
  *   `cargo publish`, where the registry validates the credentials and
  *   recovers when an identical version was published concurrently,
  *   and a publish that fails with crates still pending fails naming
@@ -178,6 +182,19 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
       const tokenResolution = await resolveCargoToken(context)
 
+      // cargo:token participates in cargo's provider chain whenever the
+      // selection includes it — which is also the built-in default — and
+      // returns any configured token, a blank one included, stopping the
+      // chain there. A specific provider other than cargo:token, or a
+      // global list without cargo:token, makes cargo ignore the token
+      // entirely, so a blank token is harmless then.
+      const tokenProviderSelected = await usesCargoTokenProvider(context)
+
+      const blankTokenStopsProviderChain =
+        tokenResolution.status === 'blank' &&
+        tokenProviderSelected &&
+        (await isCargoTokenProviderTriedFirst(context))
+
       if (tokenResolution.status === 'resolved') {
         registryToken = tokenResolution.token
 
@@ -186,7 +203,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         // or a global provider list without `cargo:token` — warning
         // about the ignored token and authenticating through the
         // configured provider, so warn the same way.
-        if (!(await usesCargoTokenProvider(context))) {
+        if (!tokenProviderSelected) {
           context.logger.warn(
             colors.yellow(
               'Cargo will ignore the resolved registry token: the credential-provider configuration does not include the cargo:token provider, and publishing will authenticate through the configured credential provider instead.'
@@ -199,25 +216,47 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           // fail on one.
           registryTokenSource = tokenResolution.source
         }
+      } else if (blankTokenStopsProviderChain) {
+        // A blank token cargo:token is tried first for is not a missing
+        // token: cargo returns the blank value and stops its provider
+        // chain, so a credential provider cannot authenticate the release
+        // instead. Trusted publishing still can: the release injects its
+        // exchanged token as CARGO_REGISTRY_TOKEN, which outranks the
+        // blank source. Fail or skip the same way a missing token does
+        // only when trusted publishing cannot authenticate the release.
+        if (!hasTrustedPublishingAuth(context.env)) {
+          if (context.strict) {
+            throw new Error(
+              `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`
+            )
+          }
+
+          publishSkipped = true
+
+          context.logger.warn(
+            colors.yellow(
+              `Crates will not be published: the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token. ${CARGO_TOKEN_REMEDY}`
+            )
+          )
+        }
       } else if (await hasCargoCredentialProvider(context)) {
         usesCredentialProvider = true
+
+        if (tokenResolution.status === 'blank' && tokenProviderSelected) {
+          context.logger.warn(
+            colors.yellow(
+              `The ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use if the providers tried before it decline, stopping the provider chain there. The release continues with the configured provider.`
+            )
+          )
+        }
 
         context.logger.info(
           'Cargo will authenticate with its configured credential provider: no registry token is injected.'
         )
       } else if (!hasTrustedPublishingAuth(context.env)) {
-        // A blank token follows the same chain as a missing one: a
-        // credential provider or trusted-publishing credentials still
-        // authenticate the release, and only the terminal message
-        // differs, naming the blank source that shadows the
-        // lower-precedence tokens cargo would not use.
-        const blank = tokenResolution.status === 'blank'
-
         if (context.strict) {
           throw new Error(
-            blank
-              ? `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves, then retry the release. ${CARGO_TOKEN_REMEDY}`
-              : `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
+            `A crates.io registry token is required in strict mode. ${CARGO_TOKEN_REMEDY}`
           )
         }
 
@@ -225,9 +264,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
 
         context.logger.warn(
           colors.yellow(
-            blank
-              ? `Crates will not be published: the ${tokenResolution.source} carries a blank token, which shadows the lower-precedence sources. Set the token's value, or remove the blank entry so a lower-precedence source resolves. ${CARGO_TOKEN_REMEDY}`
-              : `Crates will not be published: a crates.io registry token is required. ${CARGO_TOKEN_REMEDY}`
+            `Crates will not be published: a crates.io registry token is required. ${CARGO_TOKEN_REMEDY}`
           )
         )
       }
@@ -393,7 +430,13 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           await assertExistingCrates(pending, index)
         }
 
-        await assertCratesIoRateLimits(context, pending, index)
+        // crates.io's per-user publish buckets are skipped for
+        // trusted-publishing auth, which has no user id, so the
+        // heuristic only applies to token- and provider-authenticated
+        // releases.
+        if (!trustedPublishing) {
+          await assertCratesIoRateLimits(context, pending, index)
+        }
 
         // Exchange the trusted-publishing token only once a probe left a
         // crate to publish: crates.io accepts each OIDC identity token

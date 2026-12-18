@@ -7,7 +7,7 @@ import {
   writePackageJson,
   type PackageManagerInfo,
 } from '@reelout/npm'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
@@ -24,6 +24,7 @@ vi.mock(import('@reelout/npm/getPackageManagerVersion'), () => ({
 const pkg1 = { location: '.' } as Package
 const pkg2 = { location: '.', name: '@scope/name' } as Package
 const yarn2 = { isYarnBerry: true } as PackageManagerInfo
+const yarnClassic = { isYarnClassic: true } as PackageManagerInfo
 const pnpm = { isPnpm: true } as PackageManagerInfo
 const pnpm10 = { isPnpm: true, version: '10.12.1' } as PackageManagerInfo
 const pnpm11 = { isPnpm: true, version: '11.0.0' } as PackageManagerInfo
@@ -636,5 +637,74 @@ test('fails when the Yarn configuration cannot be loaded', async () => {
     await expect(resolvePublishRegistry(context, pkg1, yarn2)).rejects.toThrow(
       'The Yarn configuration could not be loaded while resolving the publish registry.'
     )
+  })
+})
+
+test('resolves a Yarn Classic .yarnrc registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writePackageJson(cwd, { name: 'a' })
+    await writeFile(
+      cwd + '/.yarnrc',
+      'registry "https://registry.example.com/"\n'
+    )
+
+    expect(await resolvePublishRegistry(context, pkg1, yarnClassic)).toBe(
+      'https://registry.example.com/'
+    )
+  })
+})
+
+test('prefers a Yarn Classic .npmrc registry over its .yarnrc registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writePackageJson(cwd, { name: 'a' })
+    await writeFile(cwd + '/.npmrc', 'registry=https://npm.example.com/\n')
+    await writeFile(
+      cwd + '/.yarnrc',
+      'registry "https://registry.example.com/"\n'
+    )
+
+    expect(await resolvePublishRegistry(context, pkg1, yarnClassic)).toBe(
+      'https://npm.example.com/'
+    )
+  })
+})
+
+test('resolves a scoped Yarn Classic .yarnrc registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    await writePackageJson(cwd, { name: '@scope/name' })
+    await writeFile(
+      cwd + '/.yarnrc',
+      '"@scope:registry" "https://registry.example.com/"\n'
+    )
+
+    expect(await resolvePublishRegistry(context, pkg2, yarnClassic)).toBe(
+      'https://registry.example.com/'
+    )
+  })
+})
+
+test('reads a Yarn Classic ancestor .npmrc registry', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    context.cwd = cwd
+
+    const member = path.join(cwd, 'packages/a')
+
+    await writeFile(cwd + '/.npmrc', 'registry=https://npm.example.com/\n')
+    await mkdir(member, { recursive: true })
+    await writePackageJson(member, { name: 'a' })
+
+    expect(
+      await resolvePublishRegistry(
+        context,
+        { location: 'packages/a' } as Package,
+        yarnClassic
+      )
+    ).toBe('https://npm.example.com/')
   })
 })

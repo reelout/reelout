@@ -1747,12 +1747,12 @@ test('skips publishing when registry authentication is unavailable', async () =>
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
     {
-      package: { provider: PLUGIN_NAME, location: 'b' },
+      package: { provider: PLUGIN_NAME, location: 'b', name: 'b' },
       history: [] as GitCommit[],
       release: { version: '2.0.0' },
     },
@@ -1767,8 +1767,9 @@ test('skips publishing when registry authentication is unavailable', async () =>
       ([message]) =>
         typeof message === 'string' &&
         message.includes(
-          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
-        )
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
   expect(context.outcome?.status).toBe('success')
@@ -1784,14 +1785,14 @@ test('fails fast before publishing when registry authentication is unavailable i
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode.'
+    'in strict mode. Set NPM_TOKEN'
   )
 
   expect(vol.toJSON()).toEqual({
@@ -1812,7 +1813,7 @@ test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailab
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -1827,8 +1828,9 @@ test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailab
       ([message]) =>
         typeof message === 'string' &&
         message.includes(
-          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
-        )
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
   expect(context.outcome?.status).toBe('success')
@@ -1846,14 +1848,14 @@ test('names the NODE_AUTH_TOKEN remedy when registry authentication is unavailab
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
   ] as ReleasePlan[]
 
   await expect(executeReleaseWorkflow(context, [plugin()])).rejects.toThrow(
-    'NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication in strict mode. NODE_AUTH_TOKEN was detected, but ReelOut reads NPM_TOKEN: set NPM_TOKEN to its value to authenticate the release.'
+    'in strict mode. Set NPM_TOKEN'
   )
 
   expect(publishPackage).toHaveBeenCalledTimes(0)
@@ -1874,7 +1876,7 @@ test('rejects workflow execution when registry authentication verification fails
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -1884,7 +1886,7 @@ test('rejects workflow execution when registry authentication verification fails
     'The injected NPM_TOKEN is invalid or expired.'
   )
 
-  expect(execCommand).toHaveBeenCalledTimes(1)
+  expect(execCommand).toHaveBeenCalledTimes(2)
   expect(publishPackage).toHaveBeenCalledTimes(0)
 })
 
@@ -1898,7 +1900,7 @@ test('verifies NPM_TOKEN with a whoami pre-flight before publishing', async () =
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a', name: '' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -1909,13 +1911,44 @@ test('verifies NPM_TOKEN with a whoami pre-flight before publishing', async () =
   expect(execCommand.mock.calls).toEqual([
     [
       'npm',
-      ['whoami', '--registry', 'https://registry.npmjs.org/'],
+      ['view', 'a', '--json', '--registry', 'https://registry.npmjs.org/'],
       {
-        cwd: '/repo',
+        cwd: '/repo/a',
         env: {
           NPM_TOKEN: 'mock-npm-token',
           'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
         },
+        signal: undefined,
+      },
+    ],
+    [
+      'npm',
+      ['whoami', '--registry', 'https://registry.npmjs.org/'],
+      {
+        cwd: '/repo/a',
+        env: {
+          NPM_TOKEN: 'mock-npm-token',
+          'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+        },
+        signal: undefined,
+      },
+    ],
+    [
+      'npm',
+      [
+        'view',
+        'a@1.2.3',
+        '--json',
+        '--registry',
+        'https://registry.npmjs.org/',
+      ],
+      {
+        cwd: '/repo/a',
+        env: {
+          NPM_TOKEN: 'mock-npm-token',
+          'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
+        },
+        signal: undefined,
       },
     ],
   ])
@@ -1932,7 +1965,7 @@ test('verifies ambient registry credentials with a whoami pre-flight before publ
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a', name: '' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -1943,8 +1976,24 @@ test('verifies ambient registry credentials with a whoami pre-flight before publ
   expect(execCommand.mock.calls).toEqual([
     [
       'npm',
+      ['view', 'a', '--json', '--registry', 'https://registry.npmjs.org/'],
+      { cwd: '/repo/a', env: {}, signal: undefined },
+    ],
+    [
+      'npm',
       ['whoami', '--registry', 'https://registry.npmjs.org/'],
-      { cwd: '/repo', env: {} },
+      { cwd: '/repo/a', env: {}, signal: undefined },
+    ],
+    [
+      'npm',
+      [
+        'view',
+        'a@1.2.3',
+        '--json',
+        '--registry',
+        'https://registry.npmjs.org/',
+      ],
+      { cwd: '/repo/a', env: {}, signal: undefined },
     ],
   ])
   expect(publishPackage).toHaveBeenCalledTimes(1)
@@ -1964,7 +2013,7 @@ test('rejects workflow execution when ambient registry credentials fail verifica
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -2155,10 +2204,11 @@ test('warns and skips publishing when OIDC environment tokens cannot publish wit
   ).toHaveLength(1)
 
   expect(
-    warnCalls().filter((message) =>
-      message.includes(
-        'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
-      )
+    warnCalls().filter(
+      (message) =>
+        message.includes(
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) && message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 })
@@ -2260,7 +2310,7 @@ test('previews the authentication skip identically in dry-run mode', async () =>
 
   context.plans = [
     {
-      package: { provider: PLUGIN_NAME, location: 'a' },
+      package: { provider: PLUGIN_NAME, location: 'a', name: 'a' },
       history: [] as GitCommit[],
       release: { version: '1.2.3' },
     },
@@ -2275,8 +2325,9 @@ test('previews the authentication skip identically in dry-run mode', async () =>
       ([message]) =>
         typeof message === 'string' &&
         message.includes(
-          'Packages will not be published: NPM_TOKEN or ambient ".npmrc" registry credentials are required for NPM authentication.'
-        )
+          'Packages will not be published: no registry credentials are configured for "a@1.2.3"'
+        ) &&
+        message.includes('Set NPM_TOKEN')
     )
   ).toHaveLength(1)
 })
@@ -2778,7 +2829,7 @@ test('treats a mid-publish already-published rejection with identical content as
 })
 
 test('names the packages a failed dist-tag sync after a verified recovery left unpublished', async () => {
-  provideOidcEnvironmentTokens()
+  context.env = { NPM_TOKEN: 'mock-npm-token' }
 
   context.releaseChannel = 'next'
 
@@ -3074,6 +3125,8 @@ test('rethrows the stage-required rejection when the stage option disables the f
 test('rethrows the stage-required rejection when the package targets another registry', async () => {
   provideOidcEnvironmentTokens()
 
+  context.env = { ...context.env, NPM_TOKEN: 'mock-npm-token' }
+
   vol.fromJSON({
     '/repo/package.json': JSON.stringify({ name: 'root', version: '0.0.0' }),
     '/repo/a/package.json': JSON.stringify({
@@ -3275,18 +3328,6 @@ test('probes with injected NPM_TOKEN credentials and publishes when the version 
   await executeReleaseWorkflow(context, [plugin()])
 
   expect(execCommand.mock.calls).toEqual([
-    [
-      'npm',
-      ['whoami', '--registry', NPMJS],
-      {
-        cwd: '/repo',
-        env: {
-          NPM_TOKEN: 'mock-npm-token',
-          'npm_config_//registry.npmjs.org/:_authToken': 'mock-npm-token',
-        },
-        signal: undefined,
-      },
-    ],
     [
       'npm',
       ['view', 'a', '--json', '--registry', NPMJS],
