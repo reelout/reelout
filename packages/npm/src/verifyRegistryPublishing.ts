@@ -56,9 +56,9 @@ export interface RegistryVerificationResult {
 /**
  * Verify a registry plugin's publishable plans before anything is written.
  *
- * Skips when the plugin is inactive, no package workspace was found, or
- * the configure hook already found no registry authentication. Otherwise
- * verifies trusted publishing through the registry's token exchange,
+ * Skips when the plugin is inactive or no package workspace was found.
+ * Otherwise verifies trusted publishing through the registry's token
+ * exchange,
  * verifies each publishable plan's publish permission against its
  * resolved registry, and fails or skips the release when a plan's registry
  * has no configured credentials at all — so an authentication failure

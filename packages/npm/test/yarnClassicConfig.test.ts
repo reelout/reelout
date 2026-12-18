@@ -162,3 +162,21 @@ test('reads registry settings from the YARN_ environment', async () => {
     )
   })
 })
+
+test('prefers an .npmrc registry over the YARN_REGISTRY environment', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const context = createMockContext()
+
+    context.cwd = cwd
+    context.env = { YARN_REGISTRY: 'https://yarn-env.example.com/' }
+
+    await writeFile(
+      path.join(cwd, '.npmrc'),
+      'registry=https://npm.example.com/\n'
+    )
+
+    const configuration = await loadYarnClassicConfig(context, pkg)
+
+    expect(configuration.getRegistry(pkg.name)).toBe('https://npm.example.com/')
+  })
+})
