@@ -190,6 +190,11 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
       // entirely, so a blank token is harmless then.
       const tokenProviderSelected = await usesCargoTokenProvider(context)
 
+      const blankTokenStopsProviderChain =
+        tokenResolution.status === 'blank' &&
+        tokenProviderSelected &&
+        (await isCargoTokenProviderTriedFirst(context))
+
       if (tokenResolution.status === 'resolved') {
         registryToken = tokenResolution.token
 
@@ -211,32 +216,29 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
           // fail on one.
           registryTokenSource = tokenResolution.source
         }
-      } else if (
-        tokenResolution.status === 'blank' &&
-        tokenProviderSelected &&
-        !hasTrustedPublishingAuth(context.env) &&
-        (await isCargoTokenProviderTriedFirst(context))
-      ) {
+      } else if (blankTokenStopsProviderChain) {
         // A blank token cargo:token is tried first for is not a missing
         // token: cargo returns the blank value and stops its provider
         // chain, so a credential provider cannot authenticate the release
         // instead. Trusted publishing still can: the release injects its
         // exchanged token as CARGO_REGISTRY_TOKEN, which outranks the
-        // blank source. Fail or skip the same way a missing token does,
-        // naming the blank source.
-        if (context.strict) {
-          throw new Error(
-            `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`
+        // blank source. Fail or skip the same way a missing token does
+        // only when trusted publishing cannot authenticate the release.
+        if (!hasTrustedPublishingAuth(context.env)) {
+          if (context.strict) {
+            throw new Error(
+              `A crates.io registry token is required in strict mode, but the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token, then retry the release. ${CARGO_TOKEN_REMEDY}`
+            )
+          }
+
+          publishSkipped = true
+
+          context.logger.warn(
+            colors.yellow(
+              `Crates will not be published: the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token. ${CARGO_TOKEN_REMEDY}`
+            )
           )
         }
-
-        publishSkipped = true
-
-        context.logger.warn(
-          colors.yellow(
-            `Crates will not be published: the ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use, stopping the provider chain there. Set the token's value, remove the blank entry, or configure a credential provider other than cargo:token. ${CARGO_TOKEN_REMEDY}`
-          )
-        )
       } else if (await hasCargoCredentialProvider(context)) {
         usesCredentialProvider = true
 

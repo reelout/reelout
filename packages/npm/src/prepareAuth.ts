@@ -267,10 +267,11 @@ export function getTestedCredentialSource(
  * @throws If the active pnpm release is one of the pnpm 11 releases
  * before 11.6.0, which read no URL-scoped environment credential
  * keys, unless the CLI's exchange covers the environment and registry
- * — naming the trusted-publishing remedy, upgrading pnpm to 11.0.7 or
+ * and the package's exchange did not fall back to static credentials —
+ * naming the trusted-publishing remedy, upgrading pnpm to 11.0.7 or
  * newer, only when the resolved pnpm predates it and OIDC environment
- * tokens cover the publish — or if the pnpm version cannot be
- * resolved to rule those releases out
+ * tokens cover the publish — or if the pnpm version cannot be resolved
+ * to rule those releases out
  */
 export async function prepareAuth(
   context: ReleaseContext,

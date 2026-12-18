@@ -603,6 +603,33 @@ test('publishes through trusted publishing when cargo:token is tried first with 
   expect(context.outcome?.status).toBe('success')
 })
 
+test('publishes through trusted publishing beside a credential provider when the blank token is tried first', async () => {
+  mountManifest()
+
+  resolveCargoToken.mockResolvedValue({
+    status: 'blank',
+    source: 'CARGO_REGISTRY_TOKEN environment variable',
+  })
+
+  hasTrustedPublishingAuth.mockReturnValue(true)
+  hasCargoCredentialProvider.mockResolvedValue(true)
+
+  const plan = createCompletePlan()
+
+  context.plans = [plan]
+
+  await executeReleaseWorkflow(context, [plugin()])
+
+  expect(
+    warnCalls().some((message) => message.includes('carries a blank token'))
+  ).toBe(false)
+  expect(createTrustedPublishingSession).toHaveBeenCalledTimes(1)
+  expect(publishCrate.mock.calls[0]?.[2]).toMatchObject({
+    registryToken: 'mock-publish-token',
+  })
+  expect(context.outcome?.status).toBe('success')
+})
+
 test('publishes through trusted publishing when no registry token exists', async () => {
   mountManifest()
 
