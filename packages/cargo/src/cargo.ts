@@ -245,7 +245,7 @@ const cargo = (options: PluginOptions = {}): ReleasePlugin => {
         if (tokenResolution.status === 'blank' && tokenProviderSelected) {
           context.logger.warn(
             colors.yellow(
-              `The ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use if the providers tried before it decline and stop the provider chain there. The release continues with the configured provider.`
+              `The ${tokenResolution.source} carries a blank token, which cargo's cargo:token credential provider may use if the providers tried before it decline, stopping the provider chain there. The release continues with the configured provider.`
             )
           )
         }

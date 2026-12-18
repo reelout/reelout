@@ -152,8 +152,9 @@ The check is best-effort and cannot cover every registry behavior:
   CircleCI: a rejected exchange fails the
   release only when no `NPM_TOKEN` or ambient registry credentials exist to
   fall back to — otherwise it warns and publishes with those. Packages on
-  other registries fail the release unless `NPM_TOKEN` or ambient registry
-  credentials exist for them.
+  other registries are treated as unauthenticated: a strict release fails,
+  and a non-strict release warns and skips the publish phase, unless
+  `NPM_TOKEN` or ambient registry credentials exist for them.
   Verified releases do not warn about the inconclusive access check, because
   the exchange already proved the registry would issue a publish token.
   Yarn Classic and older Yarn Berry releases are not verified and rely on
@@ -229,10 +230,10 @@ Limitations:
 
 The Cargo plugin checks what it can before publishing — every planned
 crate is probed against the sparse index, trusted-publishing releases
-verify their crates already exist, and the pending publishes are counted
-against the crates.io rate limits — but crates.io offers no publish
-access API, so crates.io itself enforces access at publish time, with
-accepted limitations:
+verify their crates already exist, and token- and provider-authenticated
+pending publishes are counted against the crates.io rate limits — but
+crates.io offers no publish access API, so crates.io itself enforces
+access at publish time, with accepted limitations:
 
 - A crate missing from the sparse index is treated as new: the
   rate-limit check counts it against crates.io's limit of 5 new crate
@@ -241,12 +242,14 @@ accepted limitations:
   Trusted-publishing releases fail earlier with
   `Trusted publishing cannot create the new crate…`, because crates.io
   rejects trusted-publishing tokens for new crates.
-- The pending publishes are counted against the crates.io rate limits —
-  at most 5 new crates per 10 minutes, at most 30 versions of existing
-  crates per minute — and a strict release fails before the token
-  exchange and the first publish when a limit would be exceeded;
-  non-strict releases warn and publish anyway, failing partway when the
-  registry rejects a publish.
+- Token- and provider-authenticated pending publishes are counted against
+  the crates.io rate limits — at most 5 new crates per 10 minutes, at most
+  30 versions of existing crates per minute — and a strict release fails
+  before the first publish when a limit would be exceeded; non-strict
+  releases warn and publish anyway, failing partway when the registry
+  rejects a publish. Trusted-publishing releases skip this check, because
+  crates.io applies those buckets to a user id that trusted publishing
+  does not carry.
 - Sparse-index read failures fail the release before anything is
   published: the probe warns `The sparse index could not be read …`
   and rethrows, before the trusted-publishing identity token is
