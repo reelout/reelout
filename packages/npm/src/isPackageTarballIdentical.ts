@@ -4,10 +4,10 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { isEqual } from 'lodash-es'
-import { Parser, type ReadEntry } from 'tar'
+import { entriesSync, type types } from 'tar'
 
 interface TarballEntry {
-  type: string
+  type: types.EntryTypeName
   content: Buffer
   linkpath: string | undefined
 }
@@ -76,9 +76,10 @@ export function isPackageTarballIdentical(
  * Extract the comparable entries of a tarball buffer into a map keyed by
  * normalized entry path.
  *
- * Treats tar metadata (pax headers) and directory entries as non-comparable,
- * and returns null instead of a map when the buffer triggers any parse
- * warning or error, since corrupted input must never compare as content.
+ * Skips directory entries; pax headers are resolved by the tar reader and
+ * surface as regular entry fields. Returns null instead of a map when the
+ * buffer triggers any parse warning or error, since corrupted input must
+ * never compare as content.
  *
  * @param tarball The tarball buffer to extract
  * @returns A map of entry paths to entry records, or null when the tarball
@@ -89,42 +90,32 @@ function parseTarballEntries(
 ): Map<string, TarballEntry> | null {
   const entries = new Map<string, TarballEntry>()
 
-  const state = { failed: false }
+  let failed = false
 
-  const parser = new Parser()
-
-  parser.on('warn', () => {
-    state.failed = true
-  })
-
-  parser.on('error', () => {
-    state.failed = true
-  })
-
-  parser.on('entry', (entry: ReadEntry) => {
-    if (entry.meta || entry.type === 'Directory') {
-      entry.resume()
-      return
-    }
-
-    const chunks: Buffer[] = []
-
-    entry.on('data', (chunk: Buffer) => {
-      chunks.push(chunk)
+  try {
+    const archiveEntries = entriesSync(tarball, {
+      onwarn: () => {
+        failed = true
+      },
     })
 
-    entry.on('end', () => {
+    for (const entry of archiveEntries) {
+      if (entry.type === 'Directory') {
+        continue
+      }
+
       entries.set(normalizeEntryPath(entry.path), {
         type: entry.type,
-        content: Buffer.concat(chunks),
+        content:
+          entry.type === 'File' ? Buffer.from(entry.bytes()) : Buffer.alloc(0),
         linkpath: entry.linkpath,
       })
-    })
-  })
+    }
+  } catch {
+    return null
+  }
 
-  parser.end(tarball)
-
-  return state.failed ? null : entries
+  return failed ? null : entries
 }
 
 /**
