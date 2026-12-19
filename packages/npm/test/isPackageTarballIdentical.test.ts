@@ -117,6 +117,57 @@ test('ignores directory entries and differing root folder prefixes', async () =>
   })
 })
 
+test('treats tarballs with pax-encoded long paths as identical', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const longPath = `src/${'a'.repeat(120)}.js`
+    const files: FixtureFile[] = [
+      {
+        path: 'package.json',
+        content: JSON.stringify({ name: 'demo-lib', version: '1.0.0' }),
+      },
+      { path: longPath, content: 'export const value = 42\n' },
+    ]
+
+    const published = await packFixture(cwd, files, { prefix: 'package' })
+    const local = await packFixture(cwd, files, { prefix: 'package' })
+
+    expect(isPackageTarballIdentical(published, local)).toBe(true)
+  })
+})
+
+test('reports pax-encoded long paths that differ as not identical', async () => {
+  await temporaryDirectoryTask(async (cwd) => {
+    const manifest: FixtureFile = {
+      path: 'package.json',
+      content: JSON.stringify({ name: 'demo-lib', version: '1.0.0' }),
+    }
+    const published = await packFixture(
+      cwd,
+      [
+        manifest,
+        {
+          path: `src/${'a'.repeat(120)}.js`,
+          content: 'export const value = 42\n',
+        },
+      ],
+      { prefix: 'package' }
+    )
+    const local = await packFixture(
+      cwd,
+      [
+        manifest,
+        {
+          path: `src/${'a'.repeat(119)}b.js`,
+          content: 'export const value = 42\n',
+        },
+      ],
+      { prefix: 'package' }
+    )
+
+    expect(isPackageTarballIdentical(published, local)).toBe(false)
+  })
+})
+
 test('keeps multi-root paths intact instead of stripping the first folder', async () => {
   await temporaryDirectoryTask(async (cwd) => {
     const published = await packFixture(cwd, [

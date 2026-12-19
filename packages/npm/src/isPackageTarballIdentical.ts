@@ -4,10 +4,10 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { isEqual } from 'lodash-es'
-import { entriesSync } from 'tar'
+import { entriesSync, type types } from 'tar'
 
 interface TarballEntry {
-  type: string
+  type: types.EntryTypeName
   content: Buffer
   linkpath: string | undefined
 }
@@ -76,9 +76,10 @@ export function isPackageTarballIdentical(
  * Extract the comparable entries of a tarball buffer into a map keyed by
  * normalized entry path.
  *
- * Treats tar metadata (pax headers) and directory entries as non-comparable,
- * and returns null instead of a map when the buffer triggers any parse
- * warning or error, since corrupted input must never compare as content.
+ * Skips directory entries; pax headers are resolved by the tar reader and
+ * surface as regular entry fields. Returns null instead of a map when the
+ * buffer triggers any parse warning or error, since corrupted input must
+ * never compare as content.
  *
  * @param tarball The tarball buffer to extract
  * @returns A map of entry paths to entry records, or null when the tarball
