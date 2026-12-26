@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1](https://github.com/reelout/reelout/compare/%40reelout%2Fgithub%400.12.0...%40reelout%2Fgithub%400.12.1) (2026-12-26)
+
+### Bug Fixes
+
+- **core:** complete shallow history across merged side branches ([408a8bb](https://github.com/reelout/reelout/commit/408a8bb7a4534ba6d685cce0d4537b28f158beb7))
+
 ## [0.12.0](https://github.com/reelout/reelout/compare/%40reelout%2Fgithub%400.11.9...%40reelout%2Fgithub%400.12.0) (2026-12-18)
 
 ### ⚠ BREAKING CHANGES
