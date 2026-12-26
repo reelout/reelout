@@ -3,6 +3,7 @@
 
 import {
   execGit,
+  isGitShallowRepository,
   isGitAncestor,
   pushGitChanges,
   readGitHistory,
@@ -24,6 +25,7 @@ import {
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../../../../test/mock/git'
 
 async function readCommits(
@@ -572,7 +574,7 @@ test('enumerates the precise commit range bounded between two separate tag refer
   })
 })
 
-test('terminates traversal cleanly without bleeding into unrelated branch histories when a target boundary tag is on a parallel branch', async () => {
+test('terminates traversal at a target boundary tag on a merged side branch and yields no commits for inverted ranges', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -599,6 +601,8 @@ test('terminates traversal cleanly without bleeding into unrelated branch histor
 
       await execGit(cwd, ['checkout', 'main'])
 
+      await mergeGitBranch(cwd, 'feature/v3-patches', 'merge v3 patches')
+
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'v4 release'])
       await execGit(cwd, ['tag', 'v4.0.0'])
 
@@ -609,33 +613,52 @@ test('terminates traversal cleanly without bleeding into unrelated branch histor
       await execGit(cwd, ['tag', 'v6.0.0'])
 
       await pushGitChanges(cwd, 'main', '--tags')
-      await pushGitChanges(cwd, 'feature/v3-patches', '--tags')
 
       expect(await readCommits(cwd, 'v5.0.0', 'v3.0.2')).toMatchInlineSnapshot(`
         [
+          "v3.0.3 patch",
+          "merge v3 patches",
           "v4 release",
           "v5 release",
         ]
       `)
       expect(await readCommits(cwd, 'v6.0.0', 'v3.0.2')).toMatchInlineSnapshot(`
         [
+          "v3.0.3 patch",
+          "merge v3 patches",
           "v4 release",
           "v5 release",
           "v6 release",
         ]
       `)
-      expect(await readCommits(cwd, 'v3.0.2', 'v5.0.0')).toMatchInlineSnapshot(`
-        [
-          "v3.0.1 patch",
-          "v3.0.2 patch",
-        ]
-      `)
-      expect(await readCommits(cwd, 'v3.0.2', 'v6.0.0')).toMatchInlineSnapshot(`
-        [
-          "v3.0.1 patch",
-          "v3.0.2 patch",
-        ]
-      `)
+      expect(await readCommits(cwd, 'v3.0.2', 'v5.0.0')).toMatchInlineSnapshot(
+        `[]`
+      )
+      expect(await readCommits(cwd, 'v3.0.2', 'v6.0.0')).toMatchInlineSnapshot(
+        `[]`
+      )
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+      await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
+
+      expect(sort(await readCommits(cwd, 'v5.0.0', 'v3.0.2'))).toEqual([
+        'merge v3 patches',
+        'v3.0.3 patch',
+        'v4 release',
+        'v5 release',
+      ])
+      expect(sort(await readCommits(cwd, 'v6.0.0', 'v3.0.2'))).toEqual([
+        'merge v3 patches',
+        'v3.0.3 patch',
+        'v4 release',
+        'v5 release',
+        'v6 release',
+      ])
+      expect(await readCommits(cwd, 'v3.0.2', 'v5.0.0')).toEqual([])
+      expect(await readCommits(cwd, 'v3.0.2', 'v6.0.0')).toEqual([])
     })
 
     await temporaryDirectoryTask(async (cwd) => {
@@ -651,12 +674,16 @@ test('terminates traversal cleanly without bleeding into unrelated branch histor
 
       expect(await readCommits(cwd, 'v5.0.0', 'v3.0.2')).toMatchInlineSnapshot(`
         [
+          "v3.0.3 patch",
+          "merge v3 patches",
           "v4 release",
           "v5 release",
         ]
       `)
       expect(await readCommits(cwd, 'v6.0.0', 'v3.0.2')).toMatchInlineSnapshot(`
         [
+          "v3.0.3 patch",
+          "merge v3 patches",
           "v4 release",
           "v5 release",
           "v6 release",
@@ -675,16 +702,12 @@ test('terminates traversal cleanly without bleeding into unrelated branch histor
         '--depth=1',
       ])
 
-      expect(await readCommits(cwd, 'v3.0.2', 'v5.0.0')).toMatchInlineSnapshot(`
-        [
-          "v3.0.2 patch",
-        ]
-      `)
-      expect(await readCommits(cwd, 'v3.0.2', 'v6.0.0')).toMatchInlineSnapshot(`
-        [
-          "v3.0.2 patch",
-        ]
-      `)
+      expect(await readCommits(cwd, 'v3.0.2', 'v5.0.0')).toMatchInlineSnapshot(
+        `[]`
+      )
+      expect(await readCommits(cwd, 'v3.0.2', 'v6.0.0')).toMatchInlineSnapshot(
+        `[]`
+      )
     })
   })
 }, 15_000)
@@ -706,13 +729,7 @@ test('deepens shallow clones across a merged side branch without losing or dupli
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'main commit 1'])
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'main commit 2'])
 
-      await execGit(cwd, [
-        'merge',
-        '--no-ff',
-        'side',
-        '-m',
-        'merge side branch',
-      ])
+      await mergeGitBranch(cwd, 'side', 'merge side branch')
 
       await pushGitChanges(cwd, 'main')
 
@@ -1289,6 +1306,7 @@ test('dynamically resolves and restores file-specific history records inside sha
       await cloneGitRepository(cwd, remote)
 
       await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
 
       expect(await readFileCommits(cwd, pkgFile1, 'foo@1.0.0'))
         .toMatchInlineSnapshot(`
@@ -1303,6 +1321,7 @@ test('dynamically resolves and restores file-specific history records inside sha
       await cloneGitRepository(cwd, remote)
 
       await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
 
       expect(await readFileCommits(cwd, pkgFile1, 'bar@2.1.0'))
         .toMatchInlineSnapshot(`
@@ -1543,13 +1562,7 @@ test('yields every commit exactly once when shallow deepening reveals commits da
 
       await execGit(cwd, ['tag', 'main-tag'])
 
-      await execGit(cwd, [
-        'merge',
-        '--no-ff',
-        'side',
-        '-m',
-        'merge side branch',
-      ])
+      await mergeGitBranch(cwd, 'side', 'merge side branch')
 
       await pushGitChanges(cwd, 'main', '--tags')
 

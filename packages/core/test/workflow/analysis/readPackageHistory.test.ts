@@ -14,7 +14,10 @@ import path from 'node:path'
 import { temporaryDirectoryTask } from 'tempy'
 import { beforeEach, expect, test } from 'vitest'
 import { workspace } from '../../../../../test/mock/context'
-import { initializeGitRepository } from '../../../../../test/mock/git'
+import {
+  initializeGitRepository,
+  mergeGitBranch,
+} from '../../../../../test/mock/git'
 
 async function readCommits(
   cwd: string,
@@ -313,12 +316,7 @@ test('includes commits from both sides of a merge when slicing history at a tag'
     await execGit(cwd, ['commit', '-m', 'chore: start 1.3.0 development'])
     await execGit(cwd, ['tag', 'v1.3.0-dev.0'])
 
-    // The merge conflicts on package.json; the expected failure is
-    // swallowed, and the conflict is resolved by keeping the dev version.
-    await execGit(cwd, ['merge', 'release/1.2.0']).catch(() => {})
-    await writePackageJson(cwd, { version: '1.3.0-dev.0' })
-    await execGit(cwd, ['add', '.'])
-    await execGit(cwd, ['commit', '--no-edit'])
+    await mergeGitBranch(cwd, 'release/1.2.0', 'merge release/1.2.0')
 
     await writeFile(path.join(cwd, 'index.js'), 'export const value = 2;')
     await execGit(cwd, ['add', '.'])

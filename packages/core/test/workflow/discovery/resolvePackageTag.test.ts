@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { execGit, pushGitChanges, resolvePackageTag } from '@reelout/core'
+import {
+  execGit,
+  isGitShallowRepository,
+  pushGitChanges,
+  resolvePackageTag,
+  restoreFullGitHistory,
+} from '@reelout/core'
 import { buildPackage, updatePackageJson, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -11,6 +17,7 @@ import { workspace } from '../../../../../test/mock/context'
 import {
   cloneGitRepository,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../../../../test/mock/git'
 
 beforeEach(() => {
@@ -386,6 +393,12 @@ test('aborts tag discovery when no latest package present', async () => {
         'feat: expand telemetry metrics — telemetry-2f1d',
       ])
 
+      await mergeGitBranch(
+        cwd,
+        'release/v1.1.x',
+        'merge release/v1.1.x side branch'
+      )
+
       await pushGitChanges(cwd, 'main', '--tags')
       await pushGitChanges(cwd, 'release/v1.1.x', '--tags')
     })
@@ -423,7 +436,7 @@ test('aborts tag discovery when no latest package present', async () => {
   })
 })
 
-test('returns null when tag is unreachable', async () => {
+test('resolves the release tag through a merged side branch', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -466,7 +479,12 @@ test('returns null when tag is unreachable', async () => {
 
       await execGit(cwd, ['checkout', 'main'])
 
-      await execGit(cwd, ['cherry-pick', 'release/v1.1.x'])
+      await mergeGitBranch(
+        cwd,
+        'release/v1.1.x',
+        'merge release/v1.1.x side branch',
+        'theirs'
+      )
 
       await writeFile(path.join(cwd, 'index.js'), 'export const count = 2')
       await execGit(cwd, ['add', '.'])
@@ -490,7 +508,22 @@ test('returns null when tag is unreachable', async () => {
         packageManager: 'npm',
       })
 
-      expect(await resolvePackageTag(cwd, pkg)).toBe(null)
+      expect(await resolvePackageTag(cwd, pkg)).toMatchInlineSnapshot(`
+        {
+          "message": "Release stable v1.1.0",
+          "name": "v1.1.0",
+        }
+      `)
+
+      await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
+
+      expect(await resolvePackageTag(cwd, pkg)).toMatchInlineSnapshot(`
+        {
+          "message": "Release stable v1.1.0",
+          "name": "v1.1.0",
+        }
+      `)
     })
 
     await temporaryDirectoryTask(async (cwd) => {

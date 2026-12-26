@@ -4,9 +4,11 @@
 import {
   createGitTag,
   execGit,
+  isGitShallowRepository,
   expandGitHistory,
   isGitAncestor,
   pushGitChanges,
+  restoreFullGitHistory,
 } from '@reelout/core'
 import { updatePackageJson, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
@@ -18,6 +20,7 @@ import {
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../../../../test/mock/git'
 
 test('correctly offsets page size by subtracting existing local depth during incremental deepening', async () => {
@@ -943,7 +946,7 @@ test('successfully deepens the history of a disconnected target reference to res
   })
 }, 15_000)
 
-test('maintains historical continuity across parallel streams when tracking cherry-picked commits', async () => {
+test('maintains historical continuity when a merged side branch rejoins the release branch', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -1019,7 +1022,11 @@ test('maintains historical continuity across parallel streams when tracking cher
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote, 'release-1.6')
       await execGit(cwd, ['fetch', 'origin', 'main:refs/remotes/origin/main'])
-      await execGit(cwd, ['cherry-pick', 'origin/main'])
+      await mergeGitBranch(
+        cwd,
+        'origin/main',
+        'merge main hotfix into release-1.6'
+      )
       await pushGitChanges(cwd, 'release-1.6')
     })
 
@@ -1029,7 +1036,7 @@ test('maintains historical continuity across parallel streams when tracking cher
       expect(await getGitTags(cwd)).toEqual([])
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
-          "fix(pkg1): apply main hotfix",
+          "merge main hotfix into release-1.6",
         ]
       `)
 
@@ -1046,6 +1053,7 @@ test('maintains historical continuity across parallel streams when tracking cher
         [
           "chore(pkg1): release 1.6.0-dev.1",
           "fix(pkg1): apply main hotfix",
+          "merge main hotfix into release-1.6",
         ]
       `)
     })
@@ -1298,7 +1306,7 @@ test('bypasses the remote fetch entirely when the target boundary reference is a
   })
 })
 
-test('throws for unresolvable until refs and completes for resolvable until refs', async () => {
+test('throws for unresolvable from and until refs and completes when until resolves', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -1346,6 +1354,9 @@ test('throws for unresolvable until refs and completes for resolvable until refs
       await expect(
         expandGitHistory(cwd, { until: 'refs/tags/v9.9.9' })
       ).rejects.toThrow()
+      await expect(
+        expandGitHistory(cwd, { from: 'non-existent', until: 'v2.0.0' })
+      ).rejects.toThrow()
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
@@ -1361,7 +1372,7 @@ test('throws for unresolvable until refs and completes for resolvable until refs
   })
 })
 
-test('stops history expansion once shallow fetches reach the common merge base of diverged branches', async () => {
+test('completes the requested range when the release tag sits on a merged side branch', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -1372,10 +1383,12 @@ test('stops history expansion once shallow fetches reach the common merge base o
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'Second commit'])
       await execGit(cwd, ['tag', 'v2.0.0'])
 
+      await execGit(cwd, ['checkout', '-b', 'side'])
+
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'Third commit'])
       await execGit(cwd, ['tag', 'v3.0.0'])
 
-      await execGit(cwd, ['reset', '--hard', 'v2.0.0'])
+      await execGit(cwd, ['checkout', 'main'])
 
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'Fourth commit'])
       await execGit(cwd, ['tag', 'v4.0.0'])
@@ -1383,7 +1396,37 @@ test('stops history expansion once shallow fetches reach the common merge base o
       await execGit(cwd, ['commit', '--allow-empty', '-m', 'Fifth commit'])
       await execGit(cwd, ['tag', 'v5.0.0'])
 
+      await mergeGitBranch(cwd, 'side', 'merge side branch')
+
       await pushGitChanges(cwd, 'main', '--tags')
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote)
+      await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
+
+      expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
+        hasMore: false,
+        isShallow: false,
+      })
+      expect((await getGitTags(cwd)).sort()).toEqual([
+        'v1.0.0',
+        'v2.0.0',
+        'v3.0.0',
+        'v4.0.0',
+        'v5.0.0',
+      ])
+      expect((await getGitCommitSubjects(cwd)).sort()).toEqual(
+        [
+          'Initial commit',
+          'Second commit',
+          'Third commit',
+          'Fourth commit',
+          'Fifth commit',
+          'merge side branch',
+        ].sort()
+      )
     })
 
     await temporaryDirectoryTask(async (cwd) => {
@@ -1399,17 +1442,18 @@ test('stops history expansion once shallow fetches reach the common merge base o
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v3.0.0",
-          "v5.0.0",
         ]
       `)
 
       expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
         hasMore: false,
-        isShallow: true,
+        isShallow: false,
       })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
+          "v1.0.0",
+          "v2.0.0",
           "v3.0.0",
           "v4.0.0",
           "v5.0.0",
@@ -1417,18 +1461,24 @@ test('stops history expansion once shallow fetches reach the common merge base o
       `)
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
           "Fourth commit",
           "Fifth commit",
+          "merge side branch",
         ]
       `)
 
       expect(await expandGitHistory(cwd, { until: 'v3.0.0' })).toEqual({
         hasMore: false,
-        isShallow: true,
+        isShallow: false,
       })
 
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
+          "v1.0.0",
+          "v2.0.0",
           "v3.0.0",
           "v4.0.0",
           "v5.0.0",
@@ -1436,10 +1486,71 @@ test('stops history expansion once shallow fetches reach the common merge base o
       `)
       expect(await getGitCommitSubjects(cwd)).toMatchInlineSnapshot(`
         [
+          "Initial commit",
+          "Second commit",
+          "Third commit",
           "Fourth commit",
           "Fifth commit",
+          "merge side branch",
         ]
       `)
     })
   })
 })
+
+test('fetches merged side-branch commits when the until boundary is already an ancestor', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeGitRepository(cwd, remote)
+
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'A'])
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'B'])
+      await execGit(cwd, ['tag', 'v2.0.0'])
+
+      await execGit(cwd, ['checkout', '-b', 'side'])
+      for (let index = 0; index < 8; index += 1) {
+        await execGit(cwd, ['commit', '--allow-empty', '-m', `s${index}`])
+      }
+
+      await execGit(cwd, ['checkout', 'main'])
+      await execGit(cwd, ['commit', '--allow-empty', '-m', 'C'])
+      await mergeGitBranch(cwd, 'side', 'merge side')
+
+      await pushGitChanges(cwd, 'main', '--tags')
+    })
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await cloneGitRepository(cwd, remote, undefined, 3)
+
+      expect(await isGitAncestor(cwd, 'v2.0.0', 'HEAD')).toBe(true)
+      expect((await getGitCommitSubjects(cwd)).sort()).toEqual([
+        'B',
+        'C',
+        'merge side',
+        's6',
+        's7',
+      ])
+
+      expect(await expandGitHistory(cwd, { until: 'v2.0.0' })).toEqual({
+        hasMore: false,
+        isShallow: true,
+      })
+
+      expect((await getGitCommitSubjects(cwd)).sort()).toEqual(
+        [
+          'B',
+          'C',
+          'merge side',
+          's0',
+          's1',
+          's2',
+          's3',
+          's4',
+          's5',
+          's6',
+          's7',
+        ].sort()
+      )
+    })
+  })
+}, 30_000)

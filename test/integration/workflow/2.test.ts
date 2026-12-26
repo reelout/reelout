@@ -25,21 +25,23 @@ import {
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../mock/git'
 
-// Parallel release tracks for @scope/pkg1 (config rules map main to the
+// Milestone release tracks for @scope/pkg1 (config rules map main to the
 // dev.{date} qualifier and release-* branches to the rc qualifier):
 //
 //   main          B0 -- F1 -- F2 -- A -- F3 -------------- F4
 //                              |         \
-//                              |          +-- F3 is cherry-picked onto
-//                              |              the release track (U7)
+//                              |          +-- main (A, F3)
+//                              |              merged into the
+//                              |              release track (U7)
 //                              |
-//                              +-- release-1.6 (U4): F3' -- F5' -- 1.6.0
+//                              +-- release-1.6 (U4): M -- F5' -- 1.6.0
 //
 //   B0   U1 init (pkg1@1.6.0-0)        F1   U2 feat
 //   F2   U3 feat                       A    U5 advance mainline (1.7.0-0)
-//   F3   U6 fix                        F3'  U7 cherry-pick of F3
+//   F3   U6 fix                        M    U7 merge of origin/main into release-1.6
 //   F5'  U8 fix on the track           F4   U10 feat (on 2026-01-02)
 //
 //   CI outcomes:
@@ -48,7 +50,7 @@ import {
 //                  1.7.0-dev.20260102.0
 //     release-1.6  1.6.0-rc.0, 1.6.0-rc.1, 1.6.0 (manual promotion)
 
-test('simulates parallel release workflows across milestone tracks', async () => {
+test('simulates parallel milestone release tracks', async () => {
   await temporaryDirectoryTask(async (remote) => {
     // User 1: Init repository & project structure
     await temporaryDirectoryTask(async (cwd) => {
@@ -379,11 +381,32 @@ test('simulates parallel release workflows across milestone tracks', async () =>
       await pushGitChanges(cwd, 'main')
     })
 
-    // User 7: Clone main track, fetch milestone track, and cherry-pick the newest fix commit directly from origin/main
+    // User 7: Clone the milestone track and merge the newest fix from main into it,
+    // keeping the milestone track's own version and changelog.
     await temporaryDirectoryTask(async (cwd) => {
       await cloneGitRepository(cwd, remote, 'release-1.6')
       await execGit(cwd, ['fetch', 'origin', 'main:refs/remotes/origin/main'])
-      await execGit(cwd, ['cherry-pick', 'origin/main'])
+      const changelog = await readFile(
+        path.join(cwd, 'packages/pkg1/CHANGELOG.md'),
+        'utf-8'
+      )
+
+      await mergeGitBranch(
+        cwd,
+        'origin/main',
+        'merge main into release-1.6',
+        'ours',
+        async () => {
+          await writePackageJson(path.join(cwd, 'packages/pkg1'), {
+            name: '@scope/pkg1',
+            version: '1.6.0-dev.20260101.1',
+          })
+          await writeFile(
+            path.join(cwd, 'packages/pkg1/CHANGELOG.md'),
+            changelog
+          )
+        }
+      )
       await pushGitChanges(cwd, 'release-1.6')
     })
 
@@ -466,7 +489,7 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         [36m### Bug Fixes[39m
 
-        - **pkg1:** address milestone target blocker ([fb8cecf](https://github.com/mock-owner/mock-repo/commit/fb8cecfdb9f2f40ed4a32dfacce1e74c7b2e1b64))
+        - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))
         ",
           ],
         ]
@@ -529,7 +552,7 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         [36m### Bug Fixes[39m
 
-        - **pkg1:** resolve historical pipeline execution regression ([bfaad25](https://github.com/mock-owner/mock-repo/commit/bfaad253cc9d56e6bd3044f5031aa3512b4e7f08))
+        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))
         ",
           ],
         ]
@@ -636,7 +659,7 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         [36m### Features[39m
 
-        - **pkg1:** implement post-release feature enhancement ([b784f51](https://github.com/mock-owner/mock-repo/commit/b784f51b7da32688a176d27823f528454b1aad10))
+        - **pkg1:** implement post-release feature enhancement ([94de86b](https://github.com/mock-owner/mock-repo/commit/94de86b02e11f7b31dae21ae7769dc9dd4842306))
         ",
           ],
         ]
@@ -662,7 +685,7 @@ test('simulates parallel release workflows across milestone tracks', async () =>
         - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))",
           "@scope/pkg1@1.7.0-dev.20260102.0 ## Features
 
-        - **pkg1:** implement post-release feature enhancement ([b784f51](https://github.com/mock-owner/mock-repo/commit/b784f51b7da32688a176d27823f528454b1aad10))",
+        - **pkg1:** implement post-release feature enhancement ([94de86b](https://github.com/mock-owner/mock-repo/commit/94de86b02e11f7b31dae21ae7769dc9dd4842306))",
         ]
       `)
 
@@ -693,7 +716,7 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         ### Features
 
-        - **pkg1:** implement post-release feature enhancement ([b784f51](https://github.com/mock-owner/mock-repo/commit/b784f51b7da32688a176d27823f528454b1aad10))
+        - **pkg1:** implement post-release feature enhancement ([94de86b](https://github.com/mock-owner/mock-repo/commit/94de86b02e11f7b31dae21ae7769dc9dd4842306))
 
         ## [1.7.0-dev.20260101.0](https://github.com/mock-owner/mock-repo/compare/%40scope%2Fpkg1%401.7.0-0...%40scope%2Fpkg1%401.7.0-dev.20260101.0) (2026-01-01)
 
@@ -729,8 +752,8 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         ## Bug Fixes
 
-        - **pkg1:** address milestone target blocker ([fb8cecf](https://github.com/mock-owner/mock-repo/commit/fb8cecfdb9f2f40ed4a32dfacce1e74c7b2e1b64))
-        - **pkg1:** resolve historical pipeline execution regression ([bfaad25](https://github.com/mock-owner/mock-repo/commit/bfaad253cc9d56e6bd3044f5031aa3512b4e7f08))",
+        - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))
+        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))",
           "@scope/pkg1@1.6.0-dev.20260101.0 ## Features
 
         - **pkg1:** introduce base tracking functionality ([a39f1ae](https://github.com/mock-owner/mock-repo/commit/a39f1aea0b3b0720f128d2b4c5ac90d94778207c))",
@@ -739,17 +762,17 @@ test('simulates parallel release workflows across milestone tracks', async () =>
         - **pkg1:** upgrade core module logic ([3fe11f3](https://github.com/mock-owner/mock-repo/commit/3fe11f313780e515278d48e8bfa0b5ca4f5d94fc))",
           "@scope/pkg1@1.6.0-rc.0 ## Bug Fixes
 
-        - **pkg1:** address milestone target blocker ([fb8cecf](https://github.com/mock-owner/mock-repo/commit/fb8cecfdb9f2f40ed4a32dfacce1e74c7b2e1b64))",
+        - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))",
           "@scope/pkg1@1.6.0-rc.1 ## Bug Fixes
 
-        - **pkg1:** resolve historical pipeline execution regression ([bfaad25](https://github.com/mock-owner/mock-repo/commit/bfaad253cc9d56e6bd3044f5031aa3512b4e7f08))",
+        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))",
           "@scope/pkg1@1.7.0-0",
           "@scope/pkg1@1.7.0-dev.20260101.0 ## Bug Fixes
 
         - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))",
           "@scope/pkg1@1.7.0-dev.20260102.0 ## Features
 
-        - **pkg1:** implement post-release feature enhancement ([b784f51](https://github.com/mock-owner/mock-repo/commit/b784f51b7da32688a176d27823f528454b1aad10))",
+        - **pkg1:** implement post-release feature enhancement ([94de86b](https://github.com/mock-owner/mock-repo/commit/94de86b02e11f7b31dae21ae7769dc9dd4842306))",
         ]
       `)
 
@@ -760,7 +783,9 @@ test('simulates parallel release workflows across milestone tracks', async () =>
           "chore: release @scope/pkg1@1.6.0-dev.20260101.0",
           "feat(pkg1): upgrade core module logic",
           "chore: release @scope/pkg1@1.6.0-dev.20260101.1",
+          "chore: release @scope/pkg1@1.7.0-0",
           "fix(pkg1): address milestone target blocker",
+          "merge main into release-1.6",
           "chore: release @scope/pkg1@1.6.0-rc.0",
           "fix(pkg1): resolve historical pipeline execution regression",
           "chore: release @scope/pkg1@1.6.0-rc.1",
@@ -782,13 +807,13 @@ test('simulates parallel release workflows across milestone tracks', async () =>
 
         ### Bug Fixes
 
-        - **pkg1:** resolve historical pipeline execution regression ([bfaad25](https://github.com/mock-owner/mock-repo/commit/bfaad253cc9d56e6bd3044f5031aa3512b4e7f08))
+        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))
 
         ## [1.6.0-rc.0](https://github.com/mock-owner/mock-repo/compare/%40scope%2Fpkg1%401.6.0-dev.20260101.1...%40scope%2Fpkg1%401.6.0-rc.0) (2026-01-01)
 
         ### Bug Fixes
 
-        - **pkg1:** address milestone target blocker ([fb8cecf](https://github.com/mock-owner/mock-repo/commit/fb8cecfdb9f2f40ed4a32dfacce1e74c7b2e1b64))
+        - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))
 
         ## [1.6.0-dev.20260101.1](https://github.com/mock-owner/mock-repo/compare/%40scope%2Fpkg1%401.6.0-dev.20260101.0...%40scope%2Fpkg1%401.6.0-dev.20260101.1) (2026-01-01)
 
