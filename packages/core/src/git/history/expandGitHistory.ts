@@ -58,34 +58,132 @@ export interface ExpandGitHistoryResult {
 }
 
 /**
- * Determine whether the history range between `from` and `until` is complete.
+ * Read the shallow graft points of the repository at `cwd` as a set.
  *
- * A shallow clone whose graft point falls inside the range can still report
- * `until` as reachable while missing side-branch commits behind a merge. This
- * treats any shallow boundary listed as a root of the range as incomplete.
+ * @param cwd Repository working directory
+ * @returns The commit ids listed in the shallow file
+ */
+async function readShallowBoundaries(cwd: string): Promise<Set<string>> {
+  const contents = await readGitShallowFile(cwd)
+
+  return new Set(contents.trim().split('\n').filter(Boolean))
+}
+
+/**
+ * Determine whether a `rev-list --max-parents=0` result contains a graft point.
+ *
+ * In a shallow clone every graft point is rewritten to have no parents, so it
+ * surfaces as a root of any walk that reaches it.
+ *
+ * @param roots Newline-separated `rev-list --max-parents=0` output
+ * @param boundaries Shallow graft points of the repository
+ * @returns `true` when at least one root is a shallow graft point
+ */
+function hasShallowRoot(
+  roots: string,
+  boundaries: ReadonlySet<string>
+): boolean {
+  return roots
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .some((commit) => boundaries.has(commit))
+}
+
+/**
+ * Determine whether the ancestry of `until` is usable as a range boundary.
+ *
+ * A shallow graft reachable from `until` cuts off true ancestors. When the
+ * graft's recorded parent is both available locally and reachable from
+ * `from`, the graft is stale: its true ancestry was fetched through another
+ * path, so commits released before `until` sit in the range while `until` no
+ * longer appears to reach them, and they would be reported as new. A graft
+ * whose parent is absent or unreachable from `from` is a plain depth boundary
+ * and does not change what `until` excludes.
  *
  * @param cwd Repository working directory
  * @param from Newer boundary of the history range
  * @param until Older boundary of the history range
- * @returns `true` when no shallow graft remains inside the range
+ * @param boundaries Shallow graft points of the repository
+ * @returns `true` when no graft point reachable from `until` hides a parent that is reachable from `from`
  */
-async function isGitHistoryComplete(
+async function isGitUntilComplete(
   cwd: string,
   from: string,
-  until: string
+  until: string,
+  boundaries: ReadonlySet<string>
 ): Promise<boolean> {
-  const boundaries = new Set(
-    (await readGitShallowFile(cwd)).trim().split('\n').filter(Boolean)
-  )
+  if (boundaries.size === 0) {
+    return true
+  }
 
-  const roots = (
-    await execGit(cwd, ['rev-list', '--max-parents=0', from, `^${until}`])
+  const untilRoots = (
+    await execGit(cwd, ['rev-list', '--max-parents=0', until])
   )
     .trim()
     .split('\n')
     .filter(Boolean)
 
-  return roots.every((commit) => !boundaries.has(commit))
+  for (const root of untilRoots) {
+    if (!boundaries.has(root)) {
+      continue
+    }
+
+    const commit = await execGit(cwd, ['cat-file', '-p', root])
+
+    for (const line of commit.split('\n')) {
+      if (!line.startsWith('parent ')) {
+        continue
+      }
+
+      const parent = line.slice('parent '.length).trim()
+
+      try {
+        await execGit(cwd, ['cat-file', '-e', `${parent}^{commit}`], {
+          env: { GIT_NO_LAZY_FETCH: '1' },
+        })
+      } catch {
+        continue
+      }
+
+      if (await isGitAncestor(cwd, parent, from)) {
+        return false
+      }
+    }
+  }
+
+  return true
+}
+
+/**
+ * Determine whether the history range between `from` and `until` is complete.
+ *
+ * A shallow clone whose graft point falls inside the range can still report
+ * `until` as reachable while missing side-branch commits behind a merge. This
+ * treats any shallow boundary listed as a root of the range — or reachable
+ * from `until` with a stale cut-off that would under-exclude released
+ * history — as incomplete.
+ *
+ * @param cwd Repository working directory
+ * @param from Newer boundary of the history range
+ * @param until Older boundary of the history range
+ * @param boundaries Shallow graft points of the repository
+ * @returns `true` when no shallow graft remains inside the range
+ */
+async function isGitHistoryComplete(
+  cwd: string,
+  from: string,
+  until: string,
+  boundaries: ReadonlySet<string>
+): Promise<boolean> {
+  if (!(await isGitUntilComplete(cwd, from, until, boundaries))) {
+    return false
+  }
+
+  return !hasShallowRoot(
+    await execGit(cwd, ['rev-list', '--max-parents=0', from, `^${until}`]),
+    boundaries
+  )
 }
 
 /**
@@ -122,7 +220,9 @@ export async function expandGitHistory(
 
     // If an `until` boundary is provided, try a single fetch using the target commit's date
     if (until) {
-      if (await isGitHistoryComplete(cwd, fromRef, until)) {
+      const boundaries = await readShallowBoundaries(cwd)
+
+      if (await isGitHistoryComplete(cwd, fromRef, until, boundaries)) {
         return { hasMore: false, isShallow: true }
       }
 
@@ -142,7 +242,18 @@ export async function expandGitHistory(
 
         const isShallow = await isGitShallowRepository(cwd)
 
-        if (!isShallow || (await isGitHistoryComplete(cwd, fromRef, until))) {
+        if (!isShallow) {
+          return { hasMore: false, isShallow }
+        }
+
+        if (
+          await isGitHistoryComplete(
+            cwd,
+            fromRef,
+            until,
+            await readShallowBoundaries(cwd)
+          )
+        ) {
           return { hasMore: false, isShallow }
         }
 
