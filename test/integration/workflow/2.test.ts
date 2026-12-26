@@ -504,7 +504,7 @@ test('simulates parallel milestone release tracks', async () => {
 
       await writeFile(
         path.join(cwd, 'packages/pkg1/index.js'),
-        'export const pkg1 = 2; // cherry-picked-patch-2'
+        'export const pkg1 = 2; // milestone-patch-2'
       )
 
       await execGit(cwd, ['add', '.'])
@@ -552,7 +552,7 @@ test('simulates parallel milestone release tracks', async () => {
 
         [36m### Bug Fixes[39m
 
-        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))
+        - **pkg1:** resolve historical pipeline execution regression ([bfd6e90](https://github.com/mock-owner/mock-repo/commit/bfd6e90f9b432d4b0a3ba2b23e4659dd1e20e613))
         ",
           ],
         ]
@@ -753,7 +753,7 @@ test('simulates parallel milestone release tracks', async () => {
         ## Bug Fixes
 
         - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))
-        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))",
+        - **pkg1:** resolve historical pipeline execution regression ([bfd6e90](https://github.com/mock-owner/mock-repo/commit/bfd6e90f9b432d4b0a3ba2b23e4659dd1e20e613))",
           "@scope/pkg1@1.6.0-dev.20260101.0 ## Features
 
         - **pkg1:** introduce base tracking functionality ([a39f1ae](https://github.com/mock-owner/mock-repo/commit/a39f1aea0b3b0720f128d2b4c5ac90d94778207c))",
@@ -765,7 +765,7 @@ test('simulates parallel milestone release tracks', async () => {
         - **pkg1:** address milestone target blocker ([8c02a7c](https://github.com/mock-owner/mock-repo/commit/8c02a7c8129fd4837e95b55477e43eb2e06ff73f))",
           "@scope/pkg1@1.6.0-rc.1 ## Bug Fixes
 
-        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))",
+        - **pkg1:** resolve historical pipeline execution regression ([bfd6e90](https://github.com/mock-owner/mock-repo/commit/bfd6e90f9b432d4b0a3ba2b23e4659dd1e20e613))",
           "@scope/pkg1@1.7.0-0",
           "@scope/pkg1@1.7.0-dev.20260101.0 ## Bug Fixes
 
@@ -807,7 +807,7 @@ test('simulates parallel milestone release tracks', async () => {
 
         ### Bug Fixes
 
-        - **pkg1:** resolve historical pipeline execution regression ([786e7c6](https://github.com/mock-owner/mock-repo/commit/786e7c6c990efd2c66fef8919ca56a9aba1c2ac5))
+        - **pkg1:** resolve historical pipeline execution regression ([bfd6e90](https://github.com/mock-owner/mock-repo/commit/bfd6e90f9b432d4b0a3ba2b23e4659dd1e20e613))
 
         ## [1.6.0-rc.0](https://github.com/mock-owner/mock-repo/compare/%40scope%2Fpkg1%401.6.0-dev.20260101.1...%40scope%2Fpkg1%401.6.0-rc.0) (2026-01-01)
 

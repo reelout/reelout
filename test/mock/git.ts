@@ -250,6 +250,7 @@ beforeEach(() => {
  * @param strategy Git `-X` conflict resolution option, defaults to `ours`
  * @param resolveConflict Optional hook for restoring whole files after the merge
  * @returns Promise that resolves when the merge commit is created
+ * @throws If the merge fails without a provided conflict resolver
  */
 export async function mergeGitBranch(
   cwd: string,
