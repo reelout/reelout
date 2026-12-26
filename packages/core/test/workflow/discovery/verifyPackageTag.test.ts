@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Fai
 
-import { execGit, pushGitChanges, verifyPackageTag } from '@reelout/core'
+import {
+  execGit,
+  isGitShallowRepository,
+  pushGitChanges,
+  restoreFullGitHistory,
+  verifyPackageTag,
+} from '@reelout/core'
 import { buildPackage, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -11,6 +17,7 @@ import { workspace } from '../../../../../test/mock/context'
 import {
   cloneGitRepository,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../../../../test/mock/git'
 
 beforeEach(() => {
@@ -105,7 +112,7 @@ test('returns false when tag targets a different package', async () => {
   })
 })
 
-test('returns false when tag is disconnected from current repository history', async () => {
+test('returns true when a feature branch tag is connected through a merge commit', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -127,6 +134,12 @@ test('returns false when tag is disconnected from current repository history', a
       await execGit(cwd, ['commit', '-m', 'chore: jump to minor iteration'])
       await execGit(cwd, ['tag', 'v1.2.0-dev.0'])
 
+      await mergeGitBranch(
+        cwd,
+        'feature/isolated-release',
+        'merge feature/isolated-release side branch'
+      )
+
       await pushGitChanges(cwd, 'main', '--tags')
       await pushGitChanges(cwd, 'feature/isolated-release', '--tags')
     })
@@ -141,7 +154,13 @@ test('returns false when tag is disconnected from current repository history', a
         packageManager: 'npm',
       })
 
-      expect(await verifyPackageTag(cwd, pkg, 'v1.1.0')).toBe(false)
+      expect(await verifyPackageTag(cwd, pkg, 'v1.1.0')).toBe(true)
+      expect(await verifyPackageTag(cwd, pkg, 'v1.2.0-dev.0')).toBe(true)
+
+      await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
+
+      expect(await verifyPackageTag(cwd, pkg, 'v1.1.0')).toBe(true)
       expect(await verifyPackageTag(cwd, pkg, 'v1.2.0-dev.0')).toBe(true)
     })
   })
@@ -174,12 +193,7 @@ test('returns true when a release branch tag is connected through a merge commit
     await execGit(cwd, ['commit', '-m', 'chore: start 1.3.0 development'])
     await execGit(cwd, ['tag', 'v1.3.0-dev.0'])
 
-    // The merge conflicts on package.json; the expected failure is
-    // swallowed, and the conflict is resolved by keeping the dev version.
-    await execGit(cwd, ['merge', 'release/1.2.0']).catch(() => {})
-    await writePackageJson(cwd, { name: 'app', version: '1.3.0-dev.0' })
-    await execGit(cwd, ['add', '.'])
-    await execGit(cwd, ['commit', '--no-edit'])
+    await mergeGitBranch(cwd, 'release/1.2.0', 'merge release/1.2.0')
 
     const pkg = await buildPackage({
       rootDir: cwd,

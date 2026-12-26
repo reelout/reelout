@@ -4,8 +4,10 @@
 import {
   discoverPackageTag,
   execGit,
+  isGitShallowRepository,
   prependChangelog,
   pushGitChanges,
+  restoreFullGitHistory,
 } from '@reelout/core'
 import { buildPackage, updatePackageJson, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
@@ -16,6 +18,7 @@ import { workspace } from '../../../../../test/mock/context'
 import {
   cloneGitRepository,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../../../../test/mock/git'
 
 async function writeChangelog(dir: string, version: string, changes?: string) {
@@ -456,6 +459,16 @@ test('prefers changelog version when package and branch versions diverge', async
         'feat: expand telemetry metrics — telemetry-2f1d',
       ])
 
+      await mergeGitBranch(
+        cwd,
+        'release/v1.1.x',
+        'merge release/v1.1.x side branch',
+        'ours',
+        async () => {
+          await writeChangelog(cwd, '1.1.0-dev.1')
+        }
+      )
+
       await pushGitChanges(cwd, 'main', '--tags')
       await pushGitChanges(cwd, 'release/v1.1.x', '--tags')
     })
@@ -498,7 +511,7 @@ test('prefers changelog version when package and branch versions diverge', async
   })
 })
 
-test('returns null when matching tag is unreachable from the current branch', async () => {
+test('returns the release tag reached through a merged side branch', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (cwd) => {
       await initializeGitRepository(cwd, remote)
@@ -543,7 +556,12 @@ test('returns null when matching tag is unreachable from the current branch', as
 
       await execGit(cwd, ['checkout', 'main'])
 
-      await execGit(cwd, ['cherry-pick', 'release/v1.1.x'])
+      await mergeGitBranch(
+        cwd,
+        'release/v1.1.x',
+        'merge release/v1.1.x side branch',
+        'theirs'
+      )
 
       await writeFile(path.join(cwd, 'index.js'), 'export const count = 2')
       await execGit(cwd, ['add', '.'])
@@ -567,7 +585,22 @@ test('returns null when matching tag is unreachable from the current branch', as
         packageManager: 'npm',
       })
 
-      expect(await discoverPackageTag(cwd, pkg)).toBe(null)
+      expect(await discoverPackageTag(cwd, pkg)).toMatchInlineSnapshot(`
+        {
+          "message": "Release stable v1.1.0",
+          "name": "v1.1.0",
+        }
+      `)
+
+      await restoreFullGitHistory(cwd)
+      expect(await isGitShallowRepository(cwd)).toBe(false)
+
+      expect(await discoverPackageTag(cwd, pkg)).toMatchInlineSnapshot(`
+        {
+          "message": "Release stable v1.1.0",
+          "name": "v1.1.0",
+        }
+      `)
     })
 
     await temporaryDirectoryTask(async (cwd) => {

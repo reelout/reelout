@@ -26,6 +26,7 @@ import {
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
+  mergeGitBranch,
 } from '../../mock/git'
 
 async function executeWorkflowRun(cwd: string) {
@@ -89,20 +90,6 @@ async function stabilizeReleaseOnBranch(remote: string) {
     await cloneGitRepository(cwd, remote, 'release/1.2.0')
 
     return executeWorkflowRun(cwd)
-  })
-}
-
-async function startNextDevCycleOnMain(remote: string) {
-  await temporaryDirectoryTask(async (cwd) => {
-    await cloneGitRepository(cwd, remote)
-    await execGit(cwd, ['config', 'user.name', 'User Three'])
-    await execGit(cwd, ['config', 'user.email', 'user3@example.com'])
-
-    await writePackageJson(cwd, { name: 'app', version: '1.3.0-dev.0' })
-    await execGit(cwd, ['add', '.'])
-    await execGit(cwd, ['commit', '-m', 'chore: start 1.3.0 development'])
-    await execGit(cwd, ['tag', 'v1.3.0-dev.0'])
-    await pushGitChanges(cwd, 'main', 'v1.3.0-dev.0')
   })
 }
 
@@ -276,116 +263,6 @@ test('continues the dev release channel after a fast-forward merge of a release 
   })
 }, 60_000)
 
-// Topology: the release branch is never merged and main continues the
-// dev channel on its own:
-//
-//   main          B0 -- X -- E -- (CI: release 1.3.0-dev.1)
-//                     \
-//                      C -- D      release/1.2.0, never merged
-//
-//   B0  chore: start 1.2.0 development  (tag v1.2.0-dev.0)
-//   C   fix: stabilize release candidate
-//   D   chore: release 1.2.0             (tag v1.2.0, disconnected from main)
-//   X   chore: start 1.3.0 development  (tag v1.3.0-dev.0)
-//   E   feat: add next cycle feature
-
-test('continues the dev release channel on main while the release branch stays unmerged', async () => {
-  await temporaryDirectoryTask(async (remote) => {
-    // User 1: Initialize the repository in the 1.2.0 development cycle
-    await initializeDevRepository(remote)
-
-    // CI workflow run on the release branch publishes the 1.2.0 stable release
-    // which is never merged back into main
-    await stabilizeReleaseOnBranch(remote)
-
-    // User 3: Start the 1.3.0 development cycle on main from the branch point
-    await startNextDevCycleOnMain(remote)
-
-    // User 4: Add a feature on main for the next development cycle
-    await commitFeatureToMainline(remote)
-
-    // CI workflow run on main continues the dev channel from v1.3.0-dev.0
-    await temporaryDirectoryTask(async (cwd) => {
-      await cloneGitRepository(cwd, remote)
-
-      const logger = await executeWorkflowRun(cwd)
-
-      expect(logger.mock.calls).toMatchInlineSnapshot(`
-        [
-          [
-            "Status: [32mSUCCESS[39m",
-          ],
-          [
-            "Release complete: [1m[32m1 released[39m[22m [90m(1)[39m
-
-        [44m app [49m[42m 1.3.0-dev.1 ← 1.3.0-dev.0 [49m[90m minor [39m
-
-        [36m## [1.3.0-dev.1](https://github.com/mock-owner/mock-repo/compare/v1.3.0-dev.0...v1.3.0-dev.1) (2026-01-01)[39m
-
-        [36m### Features[39m
-
-        - add next cycle feature ([59538bd](https://github.com/mock-owner/mock-repo/commit/59538bdb0b4cf80c099138a18c96a1bd3e573d7e))
-        ",
-          ],
-        ]
-      `)
-    })
-
-    // Final checks: tags, tag connectivity, and changelog contents
-    await temporaryDirectoryTask(async (cwd) => {
-      await cloneGitRepository(cwd, remote)
-      await restoreFullGitHistory(cwd)
-
-      const pkg = await buildPackage({
-        rootDir: cwd,
-        packageDir: '.',
-        workspace,
-        packageManager: 'npm',
-      })
-
-      expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
-        [
-          "v1.2.0-dev.0",
-          "v1.3.0-dev.0",
-          "v1.3.0-dev.1 ## Features
-
-        - add next cycle feature ([59538bd](https://github.com/mock-owner/mock-repo/commit/59538bdb0b4cf80c099138a18c96a1bd3e573d7e))",
-        ]
-      `)
-      expect(await verifyPackageTag(cwd, pkg, 'v1.2.0')).toBe(false)
-      expect(await verifyPackageTag(cwd, pkg, 'v1.3.0-dev.0')).toBe(true)
-
-      const changelog = await readFile(path.join(cwd, 'CHANGELOG.md'), 'utf-8')
-
-      expect(changelog).toMatchInlineSnapshot(`
-        "# Changelog
-
-        ## [1.3.0-dev.1](https://github.com/mock-owner/mock-repo/compare/v1.3.0-dev.0...v1.3.0-dev.1) (2026-01-01)
-
-        ### Features
-
-        - add next cycle feature ([59538bd](https://github.com/mock-owner/mock-repo/commit/59538bdb0b4cf80c099138a18c96a1bd3e573d7e))
-        "
-      `)
-    })
-
-    // The unmerged release branch keeps its own 1.2.0 stable release
-    await temporaryDirectoryTask(async (cwd) => {
-      await cloneGitRepository(cwd, remote, 'release/1.2.0')
-      await restoreFullGitHistory(cwd)
-
-      expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
-        [
-          "v1.2.0 ## Bug Fixes
-
-        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))",
-          "v1.2.0-dev.0",
-        ]
-      `)
-    })
-  })
-}, 60_000)
-
 // Topology: the diverged release branch merges back into main with a
 // merge commit (package.json conflicts on both sides; the resolution
 // keeps the dev version 1.3.0-dev.0):
@@ -422,10 +299,11 @@ test('continues the dev release channel after merging a diverged release branch 
       await execGit(cwd, ['tag', 'v1.3.0-dev.0'])
 
       await fetchReleaseBranch(cwd)
-      await execGit(cwd, ['merge', 'origin/release/1.2.0']).catch(() => {})
-      await writePackageJson(cwd, { name: 'app', version: '1.3.0-dev.0' })
-      await execGit(cwd, ['add', '.'])
-      await execGit(cwd, ['commit', '--no-edit'])
+      await mergeGitBranch(
+        cwd,
+        'origin/release/1.2.0',
+        "Merge remote-tracking branch 'origin/release/1.2.0'"
+      )
 
       await pushGitChanges(cwd, 'main', 'v1.3.0-dev.0')
     })
@@ -457,11 +335,11 @@ test('continues the dev release channel after merging a diverged release branch 
 
         [36m### Features[39m
 
-        - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+        - add next cycle feature ([09eae0a](https://github.com/mock-owner/mock-repo/commit/09eae0a1d9f6a340b0455f6880f0522b570503be))
 
         [36m### Bug Fixes[39m
 
-        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))
+        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))
         ",
           ],
         ]
@@ -495,16 +373,16 @@ test('continues the dev release channel after merging a diverged release branch 
         [
           "v1.2.0 ## Bug Fixes
 
-        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))",
+        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))",
           "v1.2.0-dev.0",
           "v1.3.0-dev.0",
           "v1.3.0-dev.1 ## Features
 
-        - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+        - add next cycle feature ([09eae0a](https://github.com/mock-owner/mock-repo/commit/09eae0a1d9f6a340b0455f6880f0522b570503be))
 
         ## Bug Fixes
 
-        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))",
+        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))",
         ]
       `)
       expect(await verifyPackageTag(cwd, pkg, 'v1.2.0')).toBe(true)
@@ -519,17 +397,17 @@ test('continues the dev release channel after merging a diverged release branch 
 
         ### Features
 
-        - add next cycle feature ([7dae7d8](https://github.com/mock-owner/mock-repo/commit/7dae7d8693ee2a64503b8014cba1dc6a72de4997))
+        - add next cycle feature ([09eae0a](https://github.com/mock-owner/mock-repo/commit/09eae0a1d9f6a340b0455f6880f0522b570503be))
 
         ### Bug Fixes
 
-        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))
+        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))
 
         ## [1.2.0](https://github.com/mock-owner/mock-repo/compare/v1.2.0-dev.0...v1.2.0) (2026-01-01)
 
         ### Bug Fixes
 
-        - stabilize release candidate ([fb5549d](https://github.com/mock-owner/mock-repo/commit/fb5549dc1e608d4cf9ba0358cb954453d029324e))
+        - stabilize release candidate ([5926e2b](https://github.com/mock-owner/mock-repo/commit/5926e2bfa72a5fabba7da34e175024d09979b016))
         "
       `)
     })

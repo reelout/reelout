@@ -240,3 +240,48 @@ export async function initializeGitRepository(
 beforeEach(() => {
   now = Date.parse('2026-01-01T00:00:00Z')
 })
+
+/**
+ * Merge a branch with `--no-ff`, resolving conflicting hunks with an `-X` option.
+ *
+ * @param cwd Repository working directory
+ * @param branch Branch or ref to merge into the current branch
+ * @param message Merge commit message
+ * @param strategy Git `-X` conflict resolution option, defaults to `ours`
+ * @param resolveConflict Optional hook for restoring whole files after the merge
+ * @returns Promise that resolves when the merge commit is created
+ * @throws If the merge fails without a provided conflict resolver
+ */
+export async function mergeGitBranch(
+  cwd: string,
+  branch: string,
+  message: string,
+  strategy: 'ours' | 'theirs' = 'ours',
+  resolveConflict?: () => Promise<void>
+): Promise<void> {
+  try {
+    await execGit(cwd, [
+      'merge',
+      '--no-ff',
+      '-X',
+      strategy,
+      '--no-commit',
+      branch,
+    ])
+  } catch (error) {
+    if (
+      !resolveConflict ||
+      !(error instanceof Error) ||
+      !error.message.includes('CONFLICT')
+    ) {
+      throw error
+    }
+  }
+
+  if (resolveConflict) {
+    await resolveConflict()
+  }
+
+  await execGit(cwd, ['add', '.'])
+  await execGit(cwd, ['commit', '-m', message])
+}

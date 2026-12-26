@@ -18,8 +18,10 @@ export interface ExpandGitHistoryOptions {
   pageSize?: number | undefined
 
   /**
-   * Local reference used to measure current shallow depth (for example HEAD)
+   * Local reference used to measure current shallow depth (for example HEAD).
    * When provided the function accounts for existing depth before fetching more
+   * and uses the resolved commit as the newer boundary of the range-completeness
+   * check.
    */
   from?: string | null | undefined
 
@@ -30,7 +32,8 @@ export interface ExpandGitHistoryOptions {
   until?: string | null | undefined
 
   /**
-   * Optional logger that receives failed fetch attempts at debug level
+   * Optional logger that receives failed fetch attempts and successful fetches
+   * that leave the range incomplete at debug level.
    */
   logger?: ConsolaInstance | undefined
 }
@@ -42,8 +45,9 @@ export interface ExpandGitHistoryResult {
   /**
    * Whether more history may still be fetchable for the current request —
    * false when the clone is already complete, the `until` boundary is already
-   * reachable, the targeted fetch succeeds, or the deepening fetch fails,
-   * completes the clone, or leaves the shallow boundary unchanged
+   * reachable with a complete range, the targeted fetch connects the range,
+   * or the deepening fetch fails, completes the clone, or leaves the shallow
+   * boundary unchanged
    */
   hasMore: boolean
 
@@ -54,10 +58,42 @@ export interface ExpandGitHistoryResult {
 }
 
 /**
+ * Determine whether the history range between `from` and `until` is complete.
+ *
+ * A shallow clone whose graft point falls inside the range can still report
+ * `until` as reachable while missing side-branch commits behind a merge. This
+ * treats any shallow boundary listed as a root of the range as incomplete.
+ *
+ * @param cwd Repository working directory
+ * @param from Newer boundary of the history range
+ * @param until Older boundary of the history range
+ * @returns `true` when no shallow graft remains inside the range
+ */
+async function isGitHistoryComplete(
+  cwd: string,
+  from: string,
+  until: string
+): Promise<boolean> {
+  const boundaries = new Set(
+    (await readGitShallowFile(cwd)).trim().split('\n').filter(Boolean)
+  )
+
+  const roots = (
+    await execGit(cwd, ['rev-list', '--max-parents=0', from, `^${until}`])
+  )
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+
+  return roots.every((commit) => !boundaries.has(commit))
+}
+
+/**
  * Deepen a shallow clone so additional commits become available.
  *
- * Attempts a single `--shallow-since` fetch to reach `until` (if provided)
- * and deepens by `pageSize` when the fetch fails or `until` is absent,
+ * Attempts a targeted `--shallow-since` fetch to reach `until` when `until` is
+ * provided; when `until` is absent, the fetch fails, or the fetch leaves a
+ * shallow graft inside the range, deepens incrementally by `pageSize`,
  * accounting for existing depth when `from` is supplied. Operation is
  * serialized to avoid concurrent deepens.
  *
@@ -78,9 +114,15 @@ export async function expandGitHistory(
     let { from } = options
     let { pageSize = 50 } = options
 
+    if (from) {
+      from = await resolveGitRevision(cwd, from)
+    }
+
+    const fromRef = from || 'HEAD'
+
     // If an `until` boundary is provided, try a single fetch using the target commit's date
     if (until) {
-      if (await isGitAncestor(cwd, until, 'HEAD')) {
+      if (await isGitHistoryComplete(cwd, fromRef, until)) {
         return { hasMore: false, isShallow: true }
       }
 
@@ -98,7 +140,15 @@ export async function expandGitHistory(
           '--filter=blob:none',
         ])
 
-        return { hasMore: false, isShallow: await isGitShallowRepository(cwd) }
+        const isShallow = await isGitShallowRepository(cwd)
+
+        if (!isShallow || (await isGitHistoryComplete(cwd, fromRef, until))) {
+          return { hasMore: false, isShallow }
+        }
+
+        options.logger?.debug(
+          `Shallow fetch to reach "${until}" left the range incomplete: incremental deepening will be attempted`
+        )
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
@@ -108,8 +158,6 @@ export async function expandGitHistory(
 
     // Incremental deepening: account for existing local depth when `from` is set
     if (from) {
-      from = await resolveGitRevision(cwd, from)
-
       const depth = await countGitHistory(cwd, from)
 
       if (depth > pageSize) {
