@@ -227,15 +227,13 @@ export async function expandGitHistory(
       from = await resolveGitRevision(cwd, from)
     }
 
-    const fromRef = from || 'HEAD'
-
     if (until) {
       until = await resolveGitRevision(cwd, until)
 
       if (
         await isGitHistoryComplete(
           cwd,
-          fromRef,
+          from ?? 'HEAD',
           until,
           await readShallowBoundaries(cwd)
         )
@@ -283,7 +281,7 @@ export async function expandGitHistory(
         if (
           await isGitHistoryComplete(
             cwd,
-            fromRef,
+            from ?? 'HEAD',
             until,
             await readShallowBoundaries(cwd)
           )
