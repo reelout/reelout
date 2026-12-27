@@ -29,7 +29,9 @@ export interface ExpandGitHistoryOptions {
    * Target boundary reference where history deepening should stop
    * If provided the function first checks whether the range is already
    * complete locally, attempts a targeted fetch once the existing local depth
-   * fits `pageSize`, and then deepens incrementally
+   * fits `pageSize`, and then deepens incrementally. When `from` is supplied
+   * with a local depth exceeding `pageSize`, it returns `hasMore: true`
+   * without fetching so the caller can widen the request.
    */
   until?: string | null | undefined
 
@@ -233,7 +235,7 @@ export async function expandGitHistory(
       if (
         await isGitHistoryComplete(
           cwd,
-          from ?? 'HEAD',
+          from || 'HEAD',
           until,
           await readShallowBoundaries(cwd)
         )
@@ -243,8 +245,8 @@ export async function expandGitHistory(
     }
 
     // Account for existing local depth before any network fetch: when the
-    // local history already covers the request, let the caller widen its
-    // window instead of repeating the targeted fetch on every call.
+    // local history is longer than the request, let the caller widen its
+    // window instead of fetching again.
     if (from) {
       const depth = await countGitHistory(cwd, from)
 
@@ -281,7 +283,7 @@ export async function expandGitHistory(
         if (
           await isGitHistoryComplete(
             cwd,
-            from ?? 'HEAD',
+            from || 'HEAD',
             until,
             await readShallowBoundaries(cwd)
           )

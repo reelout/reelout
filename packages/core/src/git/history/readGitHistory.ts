@@ -90,10 +90,10 @@ export async function* readGitHistory(
       logger: options.logger,
     })
 
-    // While an `until` boundary is only partially fetched it cannot exclude
-    // the history it really reaches, so any listing would misreport released
-    // commits as new. Hold everything back and widen the request until the
-    // range is complete or no further history can be fetched.
+    // While the range bounded by `until` may still be incomplete, a listing
+    // could include released commits as new. Hold everything back and widen
+    // the request until the range is complete or no further history can be
+    // fetched.
     if (until && hasMore) {
       window += pageSize
       continue
