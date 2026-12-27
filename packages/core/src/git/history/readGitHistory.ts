@@ -23,9 +23,10 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  * not resolve either. A shallow clone whose deepening fetch fails ends
  * silently at its graft point, reporting the failure through
  * `options.logger` at debug level. While the `until` boundary is only
- * partially fetched, commits are held back until its ancestry resolves, so
- * a merge that brought already-released commits back into view is never
- * reported as new. A `pageSize` below 1 is treated as 1.
+ * partially fetched, commits are held back until its ancestry resolves or
+ * no further history can be fetched, so a merge that brought
+ * already-released commits back into view is not reported as new. A
+ * `pageSize` below 1 is treated as 1.
  *
  * @param cwd Repository working directory
  * @param options Supports `from`, `until`, `pageSize`, `filePath`, and

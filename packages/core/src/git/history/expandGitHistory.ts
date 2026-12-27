@@ -27,7 +27,9 @@ export interface ExpandGitHistoryOptions {
 
   /**
    * Target boundary reference where history deepening should stop
-   * If provided the function will first attempt a single fetch to reach this commit
+   * If provided the function first checks whether the range is already
+   * complete locally, attempts a targeted fetch once the existing local depth
+   * fits `pageSize`, and then deepens incrementally
    */
   until?: string | null | undefined
 
@@ -107,11 +109,10 @@ function sameCommits(left: string, right: string): boolean {
 /**
  * Determine whether `until` is a common ancestor of every commit after it.
  *
- * Every commit reachable from `from` but not from `until` normally descends
- * from `until`. The exception is a released commit whose link to `until` is
- * cut off by a shallow graft: it sits after `until` only because `until` no
- * longer appears to reach it. Comparing `from ^until` with the ancestry path
- * `until..from` detects that case without pulling pre-tag history.
+ * Equality proves `until` is a safe boundary without pulling pre-tag
+ * history. Inequality is inconclusive: a side branch forked below `until`
+ * also contributes range commits that do not descend from it, so callers
+ * fall back to checking `until`'s own grafts.
  *
  * @param cwd Repository working directory
  * @param from Newer boundary of the history range
@@ -175,7 +176,8 @@ async function isGitUntilComplete(
  * @param from Newer boundary of the history range
  * @param until Older boundary of the history range
  * @param boundaries Shallow graft points of the repository
- * @returns `true` when no shallow graft remains inside the range
+ * @returns `true` when neither the range nor `until`'s ancestry contains a
+ * shallow graft
  */
 async function isGitHistoryComplete(
   cwd: string,
@@ -286,6 +288,10 @@ export async function expandGitHistory(
         ) {
           return { hasMore: false, isShallow }
         }
+
+        options.logger?.debug(
+          `Shallow fetch to reach "${until}" left the range incomplete: incremental deepening will be attempted`
+        )
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
