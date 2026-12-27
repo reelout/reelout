@@ -152,10 +152,6 @@ async function isGitUntilComplete(
   until: string,
   boundaries: ReadonlySet<string>
 ): Promise<boolean> {
-  if (boundaries.size === 0) {
-    return true
-  }
-
   if (await isGitCommonAncestor(cwd, from, until)) {
     return true
   }
@@ -290,10 +286,6 @@ export async function expandGitHistory(
         ) {
           return { hasMore: false, isShallow }
         }
-
-        options.logger?.debug(
-          `Shallow fetch to reach "${until}" left the range incomplete: incremental deepening will be attempted`
-        )
       } catch (error: unknown) {
         options.logger?.debug(
           `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
