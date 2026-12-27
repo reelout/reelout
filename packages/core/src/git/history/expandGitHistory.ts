@@ -220,7 +220,6 @@ export async function expandGitHistory(
     }
 
     let { until } = options
-    const untilRef = options.until
     let { from } = options
     let { pageSize = 50 } = options
 
@@ -293,11 +292,11 @@ export async function expandGitHistory(
         }
 
         options.logger?.debug(
-          `Shallow fetch to reach "${untilRef ?? until}" left the range incomplete: incremental deepening will be attempted`
+          `Shallow fetch to reach "${until}" left the range incomplete: incremental deepening will be attempted`
         )
       } catch (error: unknown) {
         options.logger?.debug(
-          `Shallow fetch to reach "${untilRef ?? until}" failed and incremental deepening will be attempted: ${formatError(error)}`
+          `Shallow fetch to reach "${until}" failed and incremental deepening will be attempted: ${formatError(error)}`
         )
       }
     }
