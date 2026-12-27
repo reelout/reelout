@@ -1863,7 +1863,7 @@ test('yields only the mainline commits after a tag at HEAD~N', async () => {
   })
 }, 30_000)
 
-test('yields the side-branch range when main is checked out deep and the tag ancestry is cut', async () => {
+test('yields the side-branch range when main is checked out at depth 1 or 4 and the tag ancestry is cut', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (repo) => {
       await initializeGitRepository(repo, remote)
@@ -1919,7 +1919,7 @@ test('yields the side-branch range when main is checked out deep and the tag anc
   })
 }, 30_000)
 
-test('yields the side-branch range when release is checked out deep and the tag ancestry is cut', async () => {
+test('yields the side-branch range when release is checked out at depth 1 or 4 and the tag ancestry is cut', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await temporaryDirectoryTask(async (repo) => {
       await initializeGitRepository(repo, remote)

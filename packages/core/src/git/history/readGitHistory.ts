@@ -22,11 +22,10 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  * it. Resolving `until` first keeps that silent end even when `from` does
  * not resolve either. A shallow clone whose deepening fetch fails ends
  * silently at its graft point, reporting the failure through
- * `options.logger` at debug level. While the `until` boundary is only
- * partially fetched, commits are held back until its ancestry resolves or
- * no further history can be fetched, so a merge that brought
- * already-released commits back into view is not reported as new. A
- * `pageSize` below 1 is treated as 1.
+ * `options.logger` at debug level. While the range bounded by `until` is
+ * incomplete, commits are held back until it resolves or no further history
+ * can be fetched, so a merge that brought already-released commits back into
+ * view is not reported as new. A `pageSize` below 1 is treated as 1.
  *
  * @param cwd Repository working directory
  * @param options Supports `from`, `until`, `pageSize`, `filePath`, and
@@ -94,7 +93,7 @@ export async function* readGitHistory(
     // While an `until` boundary is only partially fetched it cannot exclude
     // the history it really reaches, so any listing would misreport released
     // commits as new. Hold everything back and widen the request until the
-    // boundary resolves or no further history can be fetched.
+    // range is complete or no further history can be fetched.
     if (until && hasMore) {
       window += pageSize
       continue
