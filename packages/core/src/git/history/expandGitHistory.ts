@@ -62,9 +62,11 @@ export interface ExpandGitHistoryResult {
 }
 
 /**
- * Resolve the explicit fetch target for the current `HEAD` so `git fetch`
- * does not fall back to wildcard `remote.origin.fetch` rules (such as those
- * left by `actions/checkout`) or resolve `origin HEAD` to the default branch.
+ * Resolve the explicit fetch target for the current `HEAD`.
+ *
+ * Prevents `git fetch` from falling back to wildcard `remote.origin.fetch`
+ * rules (such as those left by `actions/checkout`) or from resolving
+ * `origin HEAD` to the default branch.
  *
  * @param cwd Repository working directory
  * @returns A branch refspec, a tag refspec, or the resolved `HEAD` commit id
@@ -237,7 +239,9 @@ async function isGitHistoryComplete(
  * attempts a targeted `--shallow-since` fetch to reach it. When `until` is
  * absent, the fetch fails, or the range or `until`'s ancestry remains cut,
  * deepens incrementally by `pageSize`, accounting for existing depth when
- * `from` is supplied. Operation is serialized to avoid concurrent deepens.
+ * `from` is supplied. Fetches use the `origin` remote and assume it exposes
+ * the checked-out branch, tag, or commit. Operation is serialized to avoid
+ * concurrent deepens.
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
