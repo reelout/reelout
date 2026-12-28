@@ -81,7 +81,7 @@ async function readFileCommits(
 
 // The order in which a still-shallow clone yields commits is not stable
 // across deepen steps, so shallow-clone assertions compare the complete set
-// of subjects rather than the sequence.
+// of commits rather than the sequence.
 function sort(arr: readonly string[]): string[] {
   return arr.toSorted()
 }
