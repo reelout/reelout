@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.2](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.10.1...%40reelout%2Fconfig%400.10.2) (2026-12-28)
+
+### Bug Fixes
+
+- **core:** keep released commits out of shallow history ranges ([#75](https://github.com/reelout/reelout/issues/75)) ([5b2af6c](https://github.com/reelout/reelout/commit/5b2af6c58a662b7bf641b4f2b1303a71fddce53e))
+
 ## [0.10.1](https://github.com/reelout/reelout/compare/%40reelout%2Fconfig%400.10.0...%40reelout%2Fconfig%400.10.1) (2026-12-26)
 
 ### Bug Fixes
