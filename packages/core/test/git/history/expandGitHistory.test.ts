@@ -1252,6 +1252,14 @@ test('bypasses the remote fetch entirely when the target boundary reference is a
         isShallow: true,
       })
 
+      expect(
+        await expandGitHistory(cwd, {
+          from: 'HEAD',
+          until: 'v3.0.0',
+          pageSize: 1,
+        })
+      ).toEqual({ hasMore: false, isShallow: true })
+
       expect(await getGitTags(cwd)).toMatchInlineSnapshot(`
         [
           "v3.0.0",
