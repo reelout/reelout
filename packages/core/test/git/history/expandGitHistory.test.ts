@@ -1580,7 +1580,7 @@ async function createRemote(remote: string): Promise<void> {
 
     await execGit(cwd, ['checkout', '-b', 'release'])
     await execGit(cwd, ['commit', '--allow-empty', '-m', RELEASE_SUBJECT])
-    await execGit(cwd, ['tag', 'v2.0.0'])
+    await execGit(cwd, ['tag', '-a', 'v2.0.0', '-m', 'v2'])
 
     await execGit(cwd, ['checkout', 'main'])
     await execGit(cwd, ['commit', '--allow-empty', '-m', MAIN_SUBJECT])
@@ -1689,7 +1689,33 @@ test('fetches the checked-out branch for a targeted shallow-since boundary', asy
   })
 }, 15_000)
 
-test('fetches a disconnected from ref with the checked-out branch', async () => {
+test('fetches the checked-out tag for a targeted shallow-since boundary', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await checkoutTag(cwd, remote, 'v2.0.0')
+      await execGit(cwd, [
+        'fetch',
+        '--no-tags',
+        '--depth=1',
+        'origin',
+        '+refs/tags/v1.0.0:refs/tags/v1.0.0',
+      ])
+
+      expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(false)
+      await expectNoMainTrackingRef(cwd)
+
+      await expandGitHistory(cwd, { until: 'v1.0.0', pageSize: 1 })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(true)
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
+
+test('deepens a disconnected `from` ref alongside the checked-out branch', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await createRemote(remote)
 
