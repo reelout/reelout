@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.21.3](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.21.2...%40reelout%2Fnpm%400.21.3) (2026-12-28)
+
+### Bug Fixes
+
+- **core:** fetch the checked-out ref in shallow clones ([e377408](https://github.com/reelout/reelout/commit/e37740878d2d40b30b62bcb74e947bb1bd27a513))
+
 ## [0.21.2](https://github.com/reelout/reelout/compare/%40reelout%2Fnpm%400.21.1...%40reelout%2Fnpm%400.21.2) (2026-12-28)
 
 ### Bug Fixes
