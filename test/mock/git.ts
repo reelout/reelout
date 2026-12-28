@@ -202,6 +202,7 @@ export async function cloneGitRepository(
   ref?: string,
   depth?: number | null
 ): Promise<void> {
+  // `null` requests a full clone; `undefined` keeps the shallow default.
   await execGit(cwd, [
     'clone',
     ...(depth === null ? [] : [`--depth=${depth ?? 1}`]),
@@ -213,6 +214,14 @@ export async function cloneGitRepository(
   await execGit(cwd, ['config', 'user.name', 'Test User'])
 
   await execGit(cwd, ['config', 'user.email', 'test@example.com'])
+}
+
+export function cloneFullGitRepository(
+  cwd: string,
+  remote: string,
+  ref?: string
+): Promise<void> {
+  return cloneGitRepository(cwd, remote, ref, null)
 }
 
 export async function initializeGitRepository(
