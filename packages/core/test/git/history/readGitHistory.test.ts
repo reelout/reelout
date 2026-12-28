@@ -19,7 +19,6 @@ import { createConsola } from 'consola/core'
 import { fromAsync } from 'from-async'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
 import {
@@ -87,19 +86,13 @@ function sort(arr: readonly string[]): string[] {
   return arr.toSorted()
 }
 
-async function readFullRangeHashes(
+async function readFullCloneRangeHashes(
   remote: string,
   ref: string,
   until: string | undefined
 ): Promise<string[]> {
   return temporaryDirectoryTask(async (cwd) => {
-    await execGit(cwd, [
-      'clone',
-      '--branch',
-      ref,
-      pathToFileURL(remote).href,
-      '.',
-    ])
+    await cloneGitRepository(cwd, remote, ref, null)
 
     const commits = await getGitCommitHashes(
       cwd,
@@ -123,16 +116,19 @@ async function readShallowRangeHashes(
       expect(await ensureGitTag(cwd, until)).toBe(true)
     }
 
-    const commits: string[] = []
-
-    for await (const commitId of readGitHistory(cwd, {
-      pageSize: 1,
-      until,
-    })) {
-      commits.push(commitId)
+    if (depth === 1) {
+      expect(await isGitShallowRepository(cwd)).toBe(true)
     }
 
-    return sort(commits)
+    if (ref !== 'main') {
+      const branches = (await execGit(cwd, ['branch', '--remotes']))
+        .split('\n')
+        .map((branch) => branch.trim())
+
+      expect(branches).not.toContain('origin/main')
+    }
+
+    return sort(await fromAsync(readGitHistory(cwd, { pageSize: 1, until })))
   })
 }
 
@@ -147,7 +143,7 @@ async function expectMatchesFullRange(
       await setup(seed)
     })
 
-    const expected = await readFullRangeHashes(remote, ref, until)
+    const expected = await readFullCloneRangeHashes(remote, ref, until)
 
     for (const depth of [1, 4]) {
       expect(
