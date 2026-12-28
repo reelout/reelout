@@ -19,10 +19,12 @@ import { createConsola } from 'consola/core'
 import { fromAsync } from 'from-async'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
 import {
   cloneGitRepository,
+  getGitCommitHashes,
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
@@ -83,6 +85,77 @@ async function readFileCommits(
 // of subjects rather than the sequence.
 function sort(arr: readonly string[]): string[] {
   return arr.toSorted()
+}
+
+async function readFullRangeHashes(
+  remote: string,
+  ref: string,
+  until: string | undefined
+): Promise<string[]> {
+  return temporaryDirectoryTask(async (cwd) => {
+    await execGit(cwd, [
+      'clone',
+      '--branch',
+      ref,
+      pathToFileURL(remote).href,
+      '.',
+    ])
+
+    const commits = await getGitCommitHashes(
+      cwd,
+      until ? `${until}..HEAD` : undefined
+    )
+
+    return sort(commits.filter(Boolean))
+  })
+}
+
+async function readShallowRangeHashes(
+  remote: string,
+  ref: string,
+  depth: number,
+  until: string | undefined
+): Promise<string[]> {
+  return temporaryDirectoryTask(async (cwd) => {
+    await cloneGitRepository(cwd, remote, ref, depth)
+
+    if (until) {
+      expect(await ensureGitTag(cwd, until)).toBe(true)
+    }
+
+    const commits: string[] = []
+
+    for await (const commitId of readGitHistory(cwd, {
+      pageSize: 1,
+      until,
+    })) {
+      commits.push(commitId)
+    }
+
+    return sort(commits)
+  })
+}
+
+async function expectMatchesFullRange(
+  setup: (seed: string) => Promise<void>,
+  ref: string,
+  until?: string
+): Promise<void> {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (seed) => {
+      await initializeGitRepository(seed, remote)
+      await setup(seed)
+    })
+
+    const expected = await readFullRangeHashes(remote, ref, until)
+
+    for (const depth of [1, 4]) {
+      expect(
+        await readShallowRangeHashes(remote, ref, depth, until),
+        `depth=${depth}`
+      ).toEqual(expected)
+    }
+  })
 }
 
 test('automatically expands shallow clones during traversal to expose the full repository history', async () => {
@@ -2024,4 +2097,157 @@ test('yields the exact range when a side branch forked below a mainline tag', as
       })
     }
   })
+}, 30_000)
+
+test('matches the full-clone range for a side branch merged into main without until', async () => {
+  await expectMatchesFullRange(async (seed) => {
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+    await execGit(seed, ['checkout', '-b', 'side1'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Side1 commit 1'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Side1 commit 2'])
+
+    await execGit(seed, ['checkout', 'main'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+    await mergeGitBranch(seed, 'side1', 'Merge side1 into main')
+
+    await pushGitChanges(seed, 'main')
+  }, 'main')
+}, 30_000)
+
+test('matches the full-clone range when main is remote-only and release merges a side branch', async () => {
+  await expectMatchesFullRange(async (seed) => {
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+    await execGit(seed, ['checkout', '-b', 'release'])
+    await execGit(seed, ['checkout', '-b', 'side2'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Side2 commit 1'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Side2 commit 2'])
+
+    await execGit(seed, ['checkout', 'main'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Main-only commit'])
+
+    await execGit(seed, ['checkout', 'release'])
+    await execGit(seed, ['commit', '--allow-empty', '-m', 'Release commit 1'])
+    await mergeGitBranch(seed, 'side2', 'Merge side2 into release')
+
+    await pushGitChanges(seed, 'main')
+    await pushGitChanges(seed, 'release')
+  }, 'release')
+}, 30_000)
+
+test('matches the full-clone range after a tag on a side branch merged into main', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+
+      await execGit(seed, ['checkout', '-b', 'side1'])
+
+      for (let index = 1; index <= 5; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Side1 commit ${index}`,
+        ])
+
+        if (index === 3) {
+          await execGit(seed, ['tag', 'v1.0.0'])
+        }
+      }
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 2'])
+      await mergeGitBranch(seed, 'side1', 'Merge side1 into main')
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v1.0.0'
+  )
+}, 30_000)
+
+test('matches the full-clone range after a tag on a side branch merged into a remote-only-main release', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+      await execGit(seed, ['checkout', '-b', 'release'])
+      await execGit(seed, ['checkout', '-b', 'side2'])
+
+      for (let index = 1; index <= 5; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Side2 commit ${index}`,
+        ])
+
+        if (index === 3) {
+          await execGit(seed, ['tag', 'v2.0.0'])
+        }
+      }
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main-only commit'])
+
+      await execGit(seed, ['checkout', 'release'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Release commit 1'])
+      await mergeGitBranch(seed, 'side2', 'Merge side2 into release')
+
+      await pushGitChanges(seed, 'main')
+      await pushGitChanges(seed, 'release', '--tags')
+    },
+    'release',
+    'v2.0.0'
+  )
+}, 30_000)
+
+test('matches the full-clone range after a tag at HEAD~N on main', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      for (let index = 1; index <= 8; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Commit ${index}`,
+        ])
+
+        if (index === 5) {
+          await execGit(seed, ['tag', 'v3.0.0'])
+        }
+      }
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v3.0.0'
+  )
+}, 30_000)
+
+test('matches the full-clone range when a side branch forked below a released tag', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+      await execGit(seed, ['checkout', '-b', 'side'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side commit 2'])
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 2'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 3'])
+      await execGit(seed, ['tag', 'v6.0.0'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 4'])
+
+      await mergeGitBranch(seed, 'side', 'Merge side into main')
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v6.0.0'
+  )
 }, 30_000)
