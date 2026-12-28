@@ -27,11 +27,14 @@ export interface ExpandGitHistoryOptions {
 
   /**
    * Target boundary reference where history deepening should stop
-   * If provided the function first checks whether the range is already
-   * complete locally, attempts a targeted fetch once the existing local depth
-   * fits `pageSize`, and then deepens incrementally. When `from` is supplied
-   * with a local depth exceeding `pageSize`, it returns `hasMore: true`
-   * without fetching so the caller can widen the request.
+   * In a shallow clone, the boundary must be reachable from `from` (the
+   * checked-out reference when `from` is omitted) in the history available on
+   * `origin`; the local clone may still have it disconnected. If provided the
+   * function first checks whether the range is already complete locally,
+   * attempts a targeted fetch once the existing local depth fits `pageSize`,
+   * and then deepens incrementally. When `from` is supplied with a local depth
+   * exceeding `pageSize`, it returns `hasMore: true` without fetching so the
+   * caller can widen the request.
    */
   until?: string | null | undefined
 
@@ -59,6 +62,39 @@ export interface ExpandGitHistoryResult {
    * Whether the repository is a shallow clone when the call returns
    */
   isShallow: boolean
+}
+
+/**
+ * Resolve the explicit fetch target for the current `HEAD`.
+ *
+ * Prevents `git fetch` from falling back to wildcard `remote.origin.fetch`
+ * rules (such as those left by `actions/checkout`) or from resolving
+ * `origin HEAD` to the default branch.
+ *
+ * @param cwd Repository working directory
+ * @returns A branch refspec, a tag refspec, or the resolved `HEAD` commit id
+ */
+async function resolveHeadFetchTarget(cwd: string): Promise<string> {
+  const symbolic = (
+    await execGit(cwd, ['rev-parse', '--symbolic-full-name', 'HEAD'])
+  ).trim()
+
+  if (symbolic.startsWith('refs/heads/')) {
+    return `${symbolic}:refs/remotes/origin/${symbolic.slice('refs/heads/'.length)}`
+  }
+
+  const tag = (
+    await execGit(cwd, ['tag', '--points-at', 'HEAD', '--format=%(refname)'])
+  )
+    .trim()
+    .split('\n')
+    .find(Boolean)
+
+  if (tag) {
+    return `${tag}:${tag}`
+  }
+
+  return resolveGitRevision(cwd, 'HEAD')
 }
 
 /**
@@ -206,7 +242,9 @@ async function isGitHistoryComplete(
  * attempts a targeted `--shallow-since` fetch to reach it. When `until` is
  * absent, the fetch fails, or the range or `until`'s ancestry remains cut,
  * deepens incrementally by `pageSize`, accounting for existing depth when
- * `from` is supplied. Operation is serialized to avoid concurrent deepens.
+ * `from` is supplied. Fetches use the `origin` remote and assume it exposes
+ * the checked-out branch, tag, or commit. Operation is serialized to avoid
+ * concurrent deepens.
  *
  * @param cwd Repository working directory
  * @param options Options: { pageSize?, from?, until? }
@@ -272,6 +310,8 @@ export async function expandGitHistory(
           `--shallow-since=${commitDate}`,
           '--update-shallow',
           '--filter=blob:none',
+          'origin',
+          await resolveHeadFetchTarget(cwd),
         ])
 
         const isShallow = await isGitShallowRepository(cwd)
@@ -305,6 +345,8 @@ export async function expandGitHistory(
     try {
       const shallowBefore = await readGitShallowFile(cwd)
 
+      // When a commit id is fetched in the same command, `--deepen` ignores
+      // refspecs that include a destination, so fetch the source form here.
       await execGit(cwd, [
         '-c',
         'fetch.negotiationAlgorithm=skipping',
@@ -312,9 +354,10 @@ export async function expandGitHistory(
         `--deepen=${pageSize}`,
         '--update-shallow',
         '--filter=blob:none',
+        'origin',
         ...(from && !(await isGitAncestor(cwd, from, 'HEAD'))
-          ? ['origin', from, 'HEAD']
-          : []),
+          ? [from, (await resolveHeadFetchTarget(cwd)).replace(/:.*$/, '')]
+          : [await resolveHeadFetchTarget(cwd)]),
       ])
 
       const shallowAfter = await readGitShallowFile(cwd)
