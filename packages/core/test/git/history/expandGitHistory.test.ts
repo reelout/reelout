@@ -1564,22 +1564,26 @@ test('fetches merged side-branch commits when the until boundary is already an a
   })
 }, 30_000)
 
-const RELEASE_SUBJECTS = ['Initial commit', 'Second commit', 'Release commit']
+const INITIAL_SUBJECT = 'Initial commit'
+const SECOND_SUBJECT = 'Second commit'
+const RELEASE_SUBJECT = 'Release commit'
+const MAIN_SUBJECT = 'Main only commit'
+const RELEASE_SUBJECTS = [INITIAL_SUBJECT, SECOND_SUBJECT, RELEASE_SUBJECT]
 
 async function createRemote(remote: string): Promise<void> {
   await temporaryDirectoryTask(async (cwd) => {
     await initializeGitRepository(cwd, remote)
 
-    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', INITIAL_SUBJECT])
     await execGit(cwd, ['tag', 'v1.0.0'])
-    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Second commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', SECOND_SUBJECT])
 
     await execGit(cwd, ['checkout', '-b', 'release'])
-    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Release commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', RELEASE_SUBJECT])
     await execGit(cwd, ['tag', 'v2.0.0'])
 
     await execGit(cwd, ['checkout', 'main'])
-    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Main only commit'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', MAIN_SUBJECT])
 
     await pushGitChanges(cwd, 'main', '--tags')
     await pushGitChanges(cwd, 'release')
@@ -1638,7 +1642,7 @@ async function expectNoMainTrackingRef(cwd: string): Promise<void> {
   ).rejects.toThrow()
 }
 
-test('deepens only the checked-out branch in an actions/checkout layout', async () => {
+test('deepens the checked-out branch in an actions/checkout layout', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await createRemote(remote)
 
@@ -1676,7 +1680,7 @@ test('fetches the checked-out branch for a targeted shallow-since boundary', asy
       expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(false)
       await expectNoMainTrackingRef(cwd)
 
-      await expandGitHistory(cwd, { until: 'v1.0.0', pageSize: 99 })
+      await expandGitHistory(cwd, { until: 'v1.0.0', pageSize: 1 })
 
       expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
       expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(true)
@@ -1685,7 +1689,38 @@ test('fetches the checked-out branch for a targeted shallow-since boundary', asy
   })
 }, 15_000)
 
-test('deepens only the checked-out tag when HEAD is detached', async () => {
+test('fetches a disconnected from ref with the checked-out branch', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await checkoutBranch(cwd, remote, 'release')
+
+      const remoteMain = (
+        await execGit(cwd, ['ls-remote', 'origin', 'refs/heads/main'])
+      ).trim()
+      const from = remoteMain.split(/\s+/)[0] ?? ''
+
+      expect(from).not.toBe('')
+      await execGit(cwd, ['fetch', '--no-tags', '--depth=1', 'origin', from])
+
+      expect(await isGitAncestor(cwd, from, 'HEAD')).toBe(false)
+      await expectNoMainTrackingRef(cwd)
+
+      await expandGitHistory(cwd, { from, pageSize: 99 })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      expect(await getGitCommitSubjects(cwd, from)).toEqual([
+        INITIAL_SUBJECT,
+        SECOND_SUBJECT,
+        MAIN_SUBJECT,
+      ])
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
+
+test('deepens the checked-out tag when HEAD is detached', async () => {
   await temporaryDirectoryTask(async (remote) => {
     await createRemote(remote)
 

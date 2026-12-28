@@ -342,8 +342,8 @@ export async function expandGitHistory(
     try {
       const shallowBefore = await readGitShallowFile(cwd)
 
-      // `--deepen` skips a destination refspec when a commit id is fetched in
-      // the same command, so the disconnected branch fetches the source ref.
+      // `--deepen` only deepens refspecs without a destination when a commit id
+      // is fetched in the same command, so this branch fetches the source form.
       await execGit(cwd, [
         '-c',
         'fetch.negotiationAlgorithm=skipping',
