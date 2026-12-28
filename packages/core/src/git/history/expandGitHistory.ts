@@ -27,10 +27,12 @@ export interface ExpandGitHistoryOptions {
 
   /**
    * Target boundary reference where history deepening should stop
-   * Must be reachable from the checked-out reference. If provided the function
-   * first checks whether the range is already complete locally, attempts a
-   * targeted fetch once the existing local depth fits `pageSize`, and then
-   * deepens incrementally. When `from` is supplied with a local depth
+   * In a shallow clone, the boundary must be reachable from `from` (the
+   * checked-out reference when `from` is omitted) in the history available on
+   * `origin`; the local clone may still have it disconnected. If provided the
+   * function first checks whether the range is already complete locally,
+   * attempts a targeted fetch once the existing local depth fits `pageSize`,
+   * and then deepens incrementally. When `from` is supplied with a local depth
    * exceeding `pageSize`, it returns `hasMore: true` without fetching so the
    * caller can widen the request.
    */
