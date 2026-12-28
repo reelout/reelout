@@ -62,6 +62,37 @@ export interface ExpandGitHistoryResult {
 }
 
 /**
+ * Resolve the explicit fetch target for the current `HEAD` so `git fetch`
+ * does not fall back to wildcard `remote.origin.fetch` rules (such as those
+ * left by `actions/checkout`) or resolve `origin HEAD` to the default branch.
+ *
+ * @param cwd Repository working directory
+ * @returns A branch refspec, a tag refspec, or the resolved `HEAD` commit id
+ */
+async function resolveHeadFetchTarget(cwd: string): Promise<string> {
+  const symbolic = (
+    await execGit(cwd, ['rev-parse', '--symbolic-full-name', 'HEAD'])
+  ).trim()
+
+  if (symbolic.startsWith('refs/heads/')) {
+    return `${symbolic}:refs/remotes/origin/${symbolic.slice('refs/heads/'.length)}`
+  }
+
+  const tag = (
+    await execGit(cwd, ['tag', '--points-at', 'HEAD', '--format=%(refname)'])
+  )
+    .trim()
+    .split('\n')
+    .find(Boolean)
+
+  if (tag) {
+    return `${tag}:${tag}`
+  }
+
+  return resolveGitRevision(cwd, 'HEAD')
+}
+
+/**
  * Read the shallow graft points of the repository at `cwd` as a set.
  *
  * @param cwd Repository working directory
@@ -272,6 +303,8 @@ export async function expandGitHistory(
           `--shallow-since=${commitDate}`,
           '--update-shallow',
           '--filter=blob:none',
+          'origin',
+          await resolveHeadFetchTarget(cwd),
         ])
 
         const isShallow = await isGitShallowRepository(cwd)
@@ -305,6 +338,8 @@ export async function expandGitHistory(
     try {
       const shallowBefore = await readGitShallowFile(cwd)
 
+      // `--deepen` skips a destination refspec when a commit id is fetched in
+      // the same command, so the disconnected branch fetches the source ref.
       await execGit(cwd, [
         '-c',
         'fetch.negotiationAlgorithm=skipping',
@@ -312,9 +347,10 @@ export async function expandGitHistory(
         `--deepen=${pageSize}`,
         '--update-shallow',
         '--filter=blob:none',
+        'origin',
         ...(from && !(await isGitAncestor(cwd, from, 'HEAD'))
-          ? ['origin', from, 'HEAD']
-          : []),
+          ? [from, (await resolveHeadFetchTarget(cwd)).replace(/:.*$/, '')]
+          : [await resolveHeadFetchTarget(cwd)]),
       ])
 
       const shallowAfter = await readGitShallowFile(cwd)

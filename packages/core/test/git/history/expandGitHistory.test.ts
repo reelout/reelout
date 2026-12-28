@@ -13,6 +13,7 @@ import {
 import { updatePackageJson, writePackageJson } from '@reelout/npm'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { temporaryDirectoryTask } from 'tempy'
 import { expect, test } from 'vitest'
 import {
@@ -1562,3 +1563,177 @@ test('fetches merged side-branch commits when the until boundary is already an a
     })
   })
 }, 30_000)
+
+const RELEASE_SUBJECTS = ['Initial commit', 'Second commit', 'Release commit']
+
+async function createRemote(remote: string): Promise<void> {
+  await temporaryDirectoryTask(async (cwd) => {
+    await initializeGitRepository(cwd, remote)
+
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Initial commit'])
+    await execGit(cwd, ['tag', 'v1.0.0'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Second commit'])
+
+    await execGit(cwd, ['checkout', '-b', 'release'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Release commit'])
+    await execGit(cwd, ['tag', 'v2.0.0'])
+
+    await execGit(cwd, ['checkout', 'main'])
+    await execGit(cwd, ['commit', '--allow-empty', '-m', 'Main only commit'])
+
+    await pushGitChanges(cwd, 'main', '--tags')
+    await pushGitChanges(cwd, 'release')
+  })
+}
+
+async function initializeCheckout(cwd: string, remote: string): Promise<void> {
+  await execGit(cwd, ['init', '--initial-branch=main'])
+  await execGit(cwd, ['remote', 'add', 'origin', pathToFileURL(remote).href])
+
+  expect(
+    (await execGit(cwd, ['config', '--get', 'remote.origin.fetch'])).trim()
+  ).toBe('+refs/heads/*:refs/remotes/origin/*')
+}
+
+async function checkoutBranch(
+  cwd: string,
+  remote: string,
+  branch: string
+): Promise<void> {
+  await initializeCheckout(cwd, remote)
+  await execGit(cwd, [
+    'fetch',
+    '--no-tags',
+    '--depth=1',
+    'origin',
+    `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+  ])
+  await execGit(cwd, [
+    'checkout',
+    '-B',
+    branch,
+    `refs/remotes/origin/${branch}`,
+  ])
+}
+
+async function checkoutTag(
+  cwd: string,
+  remote: string,
+  tag: string
+): Promise<void> {
+  await initializeCheckout(cwd, remote)
+  await execGit(cwd, [
+    'fetch',
+    '--no-tags',
+    '--depth=1',
+    'origin',
+    `+refs/tags/${tag}:refs/tags/${tag}`,
+  ])
+  await execGit(cwd, ['checkout', '--detach', `refs/tags/${tag}`])
+}
+
+async function expectNoMainTrackingRef(cwd: string): Promise<void> {
+  await expect(
+    execGit(cwd, ['rev-parse', '--verify', 'refs/remotes/origin/main'])
+  ).rejects.toThrow()
+}
+
+test('deepens only the checked-out branch in an actions/checkout layout', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await checkoutBranch(cwd, remote, 'release')
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(['Release commit'])
+      await expectNoMainTrackingRef(cwd)
+
+      expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
+        hasMore: false,
+        isShallow: false,
+      })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
+
+test('fetches the checked-out branch for a targeted shallow-since boundary', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await checkoutBranch(cwd, remote, 'release')
+      await execGit(cwd, [
+        'fetch',
+        '--no-tags',
+        '--depth=1',
+        'origin',
+        '+refs/tags/v1.0.0:refs/tags/v1.0.0',
+      ])
+
+      expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(false)
+      await expectNoMainTrackingRef(cwd)
+
+      await expandGitHistory(cwd, { until: 'v1.0.0', pageSize: 99 })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      expect(await isGitAncestor(cwd, 'v1.0.0', 'HEAD')).toBe(true)
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
+
+test('deepens only the checked-out tag when HEAD is detached', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await checkoutTag(cwd, remote, 'v2.0.0')
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(['Release commit'])
+      await expectNoMainTrackingRef(cwd)
+
+      expect(await expandGitHistory(cwd, { pageSize: 99 })).toEqual({
+        hasMore: false,
+        isShallow: false,
+      })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
+
+test('deepens a detached commit without a tag', async () => {
+  await temporaryDirectoryTask(async (remote) => {
+    await createRemote(remote)
+
+    await temporaryDirectoryTask(async (cwd) => {
+      await initializeCheckout(cwd, remote)
+      await execGit(cwd, [
+        'fetch',
+        '--no-tags',
+        '--depth=1',
+        'origin',
+        '+refs/heads/release:refs/remotes/origin/release',
+      ])
+
+      const commit = (
+        await execGit(cwd, ['rev-parse', 'refs/remotes/origin/release'])
+      ).trim()
+
+      await execGit(cwd, ['checkout', '--detach', commit])
+      expect((await execGit(cwd, ['tag', '--points-at', 'HEAD'])).trim()).toBe(
+        ''
+      )
+      await expectNoMainTrackingRef(cwd)
+
+      await expandGitHistory(cwd, { pageSize: 99 })
+
+      expect(await getGitCommitSubjects(cwd)).toEqual(RELEASE_SUBJECTS)
+      await expectNoMainTrackingRef(cwd)
+    })
+  })
+}, 15_000)
