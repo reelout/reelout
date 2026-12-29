@@ -216,14 +216,6 @@ export async function cloneGitRepository(
   await execGit(cwd, ['config', 'user.email', 'test@example.com'])
 }
 
-export function cloneFullGitRepository(
-  cwd: string,
-  remote: string,
-  ref?: string
-): Promise<void> {
-  return cloneGitRepository(cwd, remote, ref, null)
-}
-
 export async function initializeGitRepository(
   cwd: string,
   remote?: string,
