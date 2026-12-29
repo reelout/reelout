@@ -200,11 +200,12 @@ export async function cloneGitRepository(
   cwd: string,
   remote: string,
   ref?: string,
-  depth?: number
+  depth?: number | null
 ): Promise<void> {
+  // `null` requests a full clone; `undefined` keeps the shallow default.
   await execGit(cwd, [
     'clone',
-    `--depth=${depth ?? 1}`,
+    ...(depth === null ? [] : [`--depth=${depth ?? 1}`]),
     ...(ref ? ['--branch', ref] : []),
     pathToFileURL(remote).href,
     '.',

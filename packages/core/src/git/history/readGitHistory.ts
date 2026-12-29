@@ -17,15 +17,20 @@ export interface ReadGitHistoryOptions extends ExpandGitHistoryOptions {
  *
  * Ensures commits are available via `expandGitHistory`, resolves `until`
  * and then `from` to commit ids, and pages from `from` toward `until`,
- * yielding each commit SHA. An unresolvable `until` boundary and the root
- * commit both end the generator silently; any other git failure rejects
- * it. Resolving `until` first keeps that silent end even when `from` does
- * not resolve either. A shallow clone whose deepening fetch fails ends
- * silently at its graft point, reporting the failure through
- * `options.logger` at debug level. While the range bounded by `until` is
- * incomplete, commits are held back until it resolves or no further history
- * can be fetched, so a merge that brought already-released commits back into
- * view is not reported as new. A `pageSize` below 1 is treated as 1.
+ * yielding each commit SHA. An unresolvable `until` boundary ends the
+ * generator silently, while the root commit ends the traversal after being
+ * yielded; any other git failure rejects it. Resolving `until` first keeps
+ * that silent end even when `from` does not resolve either. In a shallow
+ * clone, released ancestors of `until` are excluded only when `until` is
+ * reachable from `from` (`HEAD` by default) on `origin`, or when its
+ * ancestry is already complete locally; otherwise deepening cannot connect
+ * it and some released ancestors may still appear in the range. A shallow
+ * clone whose deepening fetch fails ends silently at its graft point,
+ * reporting the failure through `options.logger` at debug level. While the
+ * range bounded by `until` is incomplete, commits are held back until it
+ * resolves or no further history can be fetched, so a merge that brought
+ * already-released commits back into view is not reported as new. A
+ * `pageSize` below 1 is treated as 1.
  *
  * @param cwd Repository working directory
  * @param options Supports `from`, `until`, `pageSize`, `filePath`, and

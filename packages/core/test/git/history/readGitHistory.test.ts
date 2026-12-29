@@ -23,6 +23,7 @@ import { temporaryDirectoryTask } from 'tempy'
 import { expect, test, vi } from 'vitest'
 import {
   cloneGitRepository,
+  getGitCommitHashes,
   getGitCommitSubjects,
   getGitTags,
   initializeGitRepository,
@@ -80,7 +81,7 @@ async function readFileCommits(
 
 // The order in which a still-shallow clone yields commits is not stable
 // across deepen steps, so shallow-clone assertions compare the complete set
-// of subjects rather than the sequence.
+// of commits rather than the sequence.
 function sort(arr: readonly string[]): string[] {
   return arr.toSorted()
 }
@@ -2024,4 +2025,346 @@ test('yields the exact range when a side branch forked below a mainline tag', as
       })
     }
   })
+}, 30_000)
+
+interface RangeExpectation {
+  shallowDepth4?: boolean
+  verify?: (seed: string) => Promise<void>
+}
+
+async function readFullCloneRangeHashes(
+  remote: string,
+  ref: string,
+  until: string | undefined
+): Promise<string[]> {
+  return temporaryDirectoryTask(async (cwd) => {
+    await cloneGitRepository(cwd, remote, ref, null)
+
+    const commits = await getGitCommitHashes(
+      cwd,
+      until ? `${until}..HEAD` : undefined
+    )
+
+    return sort(commits.filter(Boolean))
+  })
+}
+
+async function readShallowRangeHashes(
+  remote: string,
+  ref: string,
+  depth: number,
+  pageSize: number,
+  until: string | undefined,
+  assertShallow: boolean
+): Promise<string[]> {
+  return temporaryDirectoryTask(async (cwd) => {
+    await cloneGitRepository(cwd, remote, ref, depth)
+
+    if (until) {
+      expect(await ensureGitTag(cwd, until)).toBe(true)
+    }
+
+    if (assertShallow) {
+      expect(await isGitShallowRepository(cwd)).toBe(true)
+    }
+
+    const hasRemoteMain = async (): Promise<boolean> => {
+      const branches = (await execGit(cwd, ['branch', '--remotes']))
+        .split('\n')
+        .map((branch) => branch.trim())
+
+      return branches.includes('origin/main')
+    }
+
+    if (ref !== 'main') {
+      expect(await hasRemoteMain()).toBe(false)
+    }
+
+    const commits = sort(
+      await fromAsync(readGitHistory(cwd, { pageSize, until }))
+    )
+
+    if (ref !== 'main') {
+      expect(await hasRemoteMain()).toBe(false)
+    }
+
+    return commits
+  })
+}
+
+async function expectMatchesFullRange(
+  setup: (seed: string) => Promise<void>,
+  ref: string,
+  until?: string,
+  expectation: RangeExpectation = {}
+): Promise<void> {
+  await temporaryDirectoryTask(async (remote) => {
+    await temporaryDirectoryTask(async (seed) => {
+      await initializeGitRepository(seed, remote)
+      await setup(seed)
+      await expectation.verify?.(seed)
+    })
+
+    const expected = await readFullCloneRangeHashes(remote, ref, until)
+
+    for (const depth of [1, 4]) {
+      for (const pageSize of [1, 2, 3]) {
+        expect(
+          await readShallowRangeHashes(
+            remote,
+            ref,
+            depth,
+            pageSize,
+            until,
+            depth === 1 || (depth === 4 && expectation.shallowDepth4 === true)
+          ),
+          `depth=${depth} pageSize=${pageSize}`
+        ).toEqual(expected)
+      }
+    }
+  })
+}
+
+test('matches the full-clone range for a side branch merged into main without until', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+      await execGit(seed, ['checkout', '-b', 'side1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side1 commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side1 commit 2'])
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+      await mergeGitBranch(seed, 'side1', 'Merge side1 into main')
+
+      await pushGitChanges(seed, 'main')
+    },
+    'main',
+    undefined,
+    {
+      verify: async (seed) => {
+        const commits = await getGitCommitSubjects(seed, 'main')
+
+        expect(commits).toContain('Side1 commit 2')
+        expect(commits).toContain('Merge side1 into main')
+      },
+    }
+  )
+}, 30_000)
+
+test('matches the full-clone range when release has merged a side branch and main is remote-only', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+      await execGit(seed, ['checkout', '-b', 'release'])
+      await execGit(seed, ['checkout', '-b', 'side2'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side2 commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side2 commit 2'])
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main-only commit'])
+
+      await execGit(seed, ['checkout', 'release'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Release commit 1'])
+      await mergeGitBranch(seed, 'side2', 'Merge side2 into release')
+
+      await pushGitChanges(seed, 'main')
+      await pushGitChanges(seed, 'release')
+    },
+    'release',
+    undefined,
+    {
+      verify: async (seed) => {
+        const commits = await getGitCommitSubjects(seed, 'release')
+
+        expect(commits).toContain('Side2 commit 2')
+        expect(commits).toContain('Merge side2 into release')
+        expect(
+          (
+            await execGit(seed, [
+              'ls-remote',
+              '--heads',
+              'origin',
+              'refs/heads/main',
+            ])
+          ).trim()
+        ).not.toBe('')
+      },
+    }
+  )
+}, 30_000)
+
+test('matches the full-clone range after a tag on a side branch merged into main', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+
+      await execGit(seed, ['checkout', '-b', 'side1'])
+
+      for (let index = 1; index <= 5; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Side1 commit ${index}`,
+        ])
+
+        if (index === 3) {
+          await execGit(seed, ['tag', 'v1.0.0'])
+        }
+      }
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 2'])
+      await mergeGitBranch(seed, 'side1', 'Merge side1 into main')
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v1.0.0',
+    {
+      shallowDepth4: true,
+      verify: async (seed) => {
+        expect(await isGitAncestor(seed, 'v1.0.0', 'side1')).toBe(true)
+        expect(await isGitAncestor(seed, 'v1.0.0', 'main^1')).toBe(false)
+        expect(await getGitCommitSubjects(seed, 'v1.0.0..main')).toContain(
+          'Side1 commit 5'
+        )
+      },
+    }
+  )
+}, 30_000)
+
+test('matches the full-clone range in a release checkout when main is remote-only and the side branch has a tag', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+
+      await execGit(seed, ['checkout', '-b', 'release'])
+      await execGit(seed, ['checkout', '-b', 'side2'])
+
+      for (let index = 1; index <= 5; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Side2 commit ${index}`,
+        ])
+
+        if (index === 3) {
+          await execGit(seed, ['tag', 'v2.0.0'])
+        }
+      }
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main-only commit'])
+
+      await execGit(seed, ['checkout', 'release'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Release commit 1'])
+      await mergeGitBranch(seed, 'side2', 'Merge side2 into release')
+
+      await pushGitChanges(seed, 'main')
+      await pushGitChanges(seed, 'release', '--tags')
+    },
+    'release',
+    'v2.0.0',
+    {
+      shallowDepth4: true,
+      verify: async (seed) => {
+        expect(await isGitAncestor(seed, 'v2.0.0', 'side2')).toBe(true)
+        expect(await isGitAncestor(seed, 'v2.0.0', 'release^1')).toBe(false)
+        expect(await getGitCommitSubjects(seed, 'v2.0.0..release')).toContain(
+          'Side2 commit 5'
+        )
+        expect(
+          (
+            await execGit(seed, [
+              'ls-remote',
+              '--heads',
+              'origin',
+              'refs/heads/main',
+            ])
+          ).trim()
+        ).not.toBe('')
+      },
+    }
+  )
+}, 30_000)
+
+test('matches the full-clone range after a tag at HEAD~N on main', async () => {
+  await expectMatchesFullRange(
+    async (seed) => {
+      for (let index = 1; index <= 8; index += 1) {
+        await execGit(seed, [
+          'commit',
+          '--allow-empty',
+          '-m',
+          `Commit ${index}`,
+        ])
+
+        if (index === 5) {
+          await execGit(seed, ['tag', 'v3.0.0'])
+        }
+      }
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v3.0.0',
+    {
+      shallowDepth4: true,
+      verify: async (seed) => {
+        const tag = (await execGit(seed, ['rev-parse', 'v3.0.0'])).trim()
+        const head = (await execGit(seed, ['rev-parse', 'HEAD~3'])).trim()
+
+        expect(tag).toBe(head)
+      },
+    }
+  )
+}, 30_000)
+
+test('matches the full-clone range when a side branch forked below a released tag', async () => {
+  let fork = ''
+
+  await expectMatchesFullRange(
+    async (seed) => {
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Base commit'])
+      fork = (await execGit(seed, ['rev-parse', 'HEAD'])).trim()
+
+      await execGit(seed, ['checkout', '-b', 'side'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Side commit 2'])
+
+      await execGit(seed, ['checkout', 'main'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 1'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 2'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 3'])
+      await execGit(seed, ['tag', 'v6.0.0'])
+      await execGit(seed, ['commit', '--allow-empty', '-m', 'Main commit 4'])
+
+      await mergeGitBranch(seed, 'side', 'Merge side into main')
+
+      await pushGitChanges(seed, 'main', '--tags')
+    },
+    'main',
+    'v6.0.0',
+    {
+      shallowDepth4: true,
+      verify: async (seed) => {
+        const mergeBase = (
+          await execGit(seed, ['merge-base', 'side', 'main^1'])
+        ).trim()
+
+        expect(mergeBase).toBe(fork)
+        expect(await isGitAncestor(seed, 'v6.0.0', 'main^1')).toBe(true)
+        expect(await isGitAncestor(seed, fork, 'v6.0.0')).toBe(true)
+        expect(await isGitAncestor(seed, 'v6.0.0', fork)).toBe(false)
+        expect(await isGitAncestor(seed, 'side', 'v6.0.0')).toBe(false)
+        expect(await isGitAncestor(seed, 'side', 'main')).toBe(true)
+      },
+    }
+  )
 }, 30_000)
