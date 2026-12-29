@@ -2040,6 +2040,8 @@ async function readFullCloneRangeHashes(
   return temporaryDirectoryTask(async (cwd) => {
     await cloneGitRepository(cwd, remote, ref, null)
 
+    expect(await isGitShallowRepository(cwd)).toBe(false)
+
     const commits = await getGitCommitHashes(
       cwd,
       until ? `${until}..HEAD` : undefined
@@ -2059,6 +2061,10 @@ async function readShallowRangeHashes(
 ): Promise<string[]> {
   return temporaryDirectoryTask(async (cwd) => {
     await cloneGitRepository(cwd, remote, ref, depth)
+
+    if (assertShallow) {
+      expect(await isGitShallowRepository(cwd)).toBe(true)
+    }
 
     if (until) {
       expect(await ensureGitTag(cwd, until)).toBe(true)
