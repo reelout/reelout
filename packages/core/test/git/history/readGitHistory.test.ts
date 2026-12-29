@@ -128,16 +128,24 @@ async function readShallowRangeHashes(
       expect(await isGitShallowRepository(cwd)).toBe(true)
     }
 
+    const hasRemoteMain = async (): Promise<boolean> => {
+      const branches = (await execGit(cwd, ['branch', '--remotes']))
+        .split('\n')
+        .map((branch) => branch.trim())
+
+      return branches.includes('origin/main')
+    }
+
+    if (ref !== 'main') {
+      expect(await hasRemoteMain()).toBe(false)
+    }
+
     const commits = sort(
       await fromAsync(readGitHistory(cwd, { pageSize, until }))
     )
 
     if (ref !== 'main') {
-      const branches = (await execGit(cwd, ['branch', '--remotes']))
-        .split('\n')
-        .map((branch) => branch.trim())
-
-      expect(branches).not.toContain('origin/main')
+      expect(await hasRemoteMain()).toBe(false)
     }
 
     return commits
@@ -1800,6 +1808,16 @@ test('matches the full-clone range when release has merged a side branch and mai
 
         expect(commits).toContain('Side2 commit 2')
         expect(commits).toContain('Merge side2 into release')
+        expect(
+          (
+            await execGit(seed, [
+              'ls-remote',
+              '--heads',
+              'origin',
+              'refs/heads/main',
+            ])
+          ).trim()
+        ).not.toBe('')
       },
     }
   )
@@ -1838,6 +1856,7 @@ test('matches the full-clone range after a tag on a side branch merged into main
       shallowDepth4: true,
       verify: async (seed) => {
         expect(await isGitAncestor(seed, 'v1.0.0', 'side1')).toBe(true)
+        expect(await isGitAncestor(seed, 'v1.0.0', 'main^1')).toBe(false)
         expect(await getGitCommitSubjects(seed, 'v1.0.0..main')).toContain(
           'Side1 commit 5'
         )
@@ -1883,9 +1902,20 @@ test('matches the full-clone range in a release checkout when main is remote-onl
       shallowDepth4: true,
       verify: async (seed) => {
         expect(await isGitAncestor(seed, 'v2.0.0', 'side2')).toBe(true)
+        expect(await isGitAncestor(seed, 'v2.0.0', 'release^1')).toBe(false)
         expect(await getGitCommitSubjects(seed, 'v2.0.0..release')).toContain(
           'Side2 commit 5'
         )
+        expect(
+          (
+            await execGit(seed, [
+              'ls-remote',
+              '--heads',
+              'origin',
+              'refs/heads/main',
+            ])
+          ).trim()
+        ).not.toBe('')
       },
     }
   )
@@ -1951,7 +1981,13 @@ test('matches the full-clone range when a side branch forked below a released ta
     {
       shallowDepth4: true,
       verify: async (seed) => {
+        const mergeBase = (
+          await execGit(seed, ['merge-base', 'side', 'main^1'])
+        ).trim()
+
+        expect(mergeBase).toBe(fork)
         expect(await isGitAncestor(seed, fork, 'v6.0.0')).toBe(true)
+        expect(await isGitAncestor(seed, 'v6.0.0', fork)).toBe(false)
         expect(await isGitAncestor(seed, 'side', 'v6.0.0')).toBe(false)
         expect(await isGitAncestor(seed, 'side', 'main')).toBe(true)
       },
