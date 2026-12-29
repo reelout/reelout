@@ -2359,6 +2359,7 @@ test('matches the full-clone range when a side branch forked below a released ta
         ).trim()
 
         expect(mergeBase).toBe(fork)
+        expect(await isGitAncestor(seed, 'v6.0.0', 'main^1')).toBe(true)
         expect(await isGitAncestor(seed, fork, 'v6.0.0')).toBe(true)
         expect(await isGitAncestor(seed, 'v6.0.0', fork)).toBe(false)
         expect(await isGitAncestor(seed, 'side', 'v6.0.0')).toBe(false)
