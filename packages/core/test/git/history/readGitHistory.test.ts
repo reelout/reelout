@@ -1975,10 +1975,15 @@ async function readShallowRangeHashes(
   return temporaryDirectoryTask(async (cwd) => {
     await cloneGitRepository(cwd, query.remote, query.ref, query.depth)
 
-    expect(await isGitShallowRepository(cwd)).toBe(query.expectShallow)
+    const expectShallowState = async (): Promise<void> => {
+      expect(await isGitShallowRepository(cwd)).toBe(query.expectShallow)
+    }
+
+    await expectShallowState()
 
     if (query.until) {
       expect(await ensureGitTag(cwd, query.until)).toBe(true)
+      await expectShallowState()
     }
 
     const hasRemoteMain = async (): Promise<boolean> => {
@@ -2100,10 +2105,13 @@ test('matches the full-clone range for a side branch merged into main without un
     undefined,
     {
       verify: async (seed) => {
-        const commits = await getGitCommitSubjects(seed, 'main')
-
-        expect(commits).toContain('Side1 commit 2')
-        expect(commits).toContain('Merge side1 into main')
+        expect(sort(await getGitCommitSubjects(seed, 'main'))).toEqual([
+          'Base commit',
+          'Main commit 1',
+          'Merge side1 into main',
+          'Side1 commit 1',
+          'Side1 commit 2',
+        ])
       },
     }
   )
@@ -2133,10 +2141,13 @@ test('matches the full-clone range when release has merged a side branch and mai
     undefined,
     {
       verify: async (seed) => {
-        const commits = await getGitCommitSubjects(seed, 'release')
-
-        expect(commits).toContain('Side2 commit 2')
-        expect(commits).toContain('Merge side2 into release')
+        expect(sort(await getGitCommitSubjects(seed, 'release'))).toEqual([
+          'Base commit',
+          'Merge side2 into release',
+          'Release commit 1',
+          'Side2 commit 1',
+          'Side2 commit 2',
+        ])
         await expectRemoteMainOnOrigin(seed)
       },
     }
